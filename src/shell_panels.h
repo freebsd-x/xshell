@@ -298,14 +298,6 @@ struct ShellContext {
     std::shared_ptr<FlexRow>      qs_ns_hdr_row, qs_ns_slider_row;
     std::function<void()>         send_ns_config;
 
-    // Screen Saver
-    std::shared_ptr<bool>         ss_on;
-    std::shared_ptr<SwitchWidget> ss_switch;
-    std::shared_ptr<uint32_t>     ss_timeout_cur, ss_mode_cur;
-    std::shared_ptr<std::array<std::shared_ptr<ButtonWidget>, 4>> ss_timeout_btns;
-    std::shared_ptr<std::array<std::shared_ptr<ButtonWidget>, 3>> ss_mode_btns;
-    std::function<void(uint32_t, uint32_t)> update_ss_ui;
-
     // Dock Layout + Dev Overlay presets
     std::shared_ptr<uint32_t>     dock_pos_cur;
     std::shared_ptr<std::array<std::shared_ptr<ButtonWidget>, 3>> dock_pos_btns;
@@ -1406,7 +1398,6 @@ void buildAutoLockPanel(ShellContext& ctx);
 void buildKeyboardBacklightPanel(ShellContext& ctx);
 void buildPowerProfilePanel(ShellContext& ctx);
 void buildNightShiftPanel(ShellContext& ctx);
-void buildScreenSaverPanel(ShellContext& ctx);
 void buildDockLayoutPanel(ShellContext& ctx);
 void buildXWaylandPanel(ShellContext& ctx);
 void buildDisplaySettingsPanel(ShellContext& ctx);

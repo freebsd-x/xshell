@@ -2738,17 +2738,6 @@ int main() {
     auto& unlock_inputs_row = ctx.unlock_inputs_row;
     auto& unlock_status_lbl = ctx.unlock_status_lbl;
 
-    // ── Screen Saver ── (carved into buildScreenSaverPanel; aliases keep the
-    // card/broadcast/timer references unchanged)
-    buildScreenSaverPanel(ctx);
-    auto& ss_on          = ctx.ss_on;
-    auto& ss_switch      = ctx.ss_switch;
-    auto& ss_timeout_cur = ctx.ss_timeout_cur;
-    auto& ss_mode_cur    = ctx.ss_mode_cur;
-    auto& ss_timeout_btns = ctx.ss_timeout_btns;
-    auto& ss_mode_btns   = ctx.ss_mode_btns;
-    auto& update_ss_ui   = ctx.update_ss_ui;
-
     // ── Dock Layout ── (Dock Layout + Dev Overlay presets carved into
     // buildDockLayoutPanel; aliases keep the card/broadcast/timer refs unchanged)
     buildDockLayoutPanel(ctx);
@@ -3788,25 +3777,6 @@ int main() {
             (*dock_pos_btns)[2],
             std::make_shared<Spacer>(8, 1),
             dock_autohide,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Screen Saver ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x96\xa5 Screen Saver", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            ss_switch,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            (*ss_mode_btns)[0], std::make_shared<Spacer>(4, 1),
-            (*ss_mode_btns)[1], std::make_shared<Spacer>(4, 1),
-            (*ss_mode_btns)[2], std::make_shared<Spacer>(1, 1, true),
-            (*ss_timeout_btns)[0], std::make_shared<Spacer>(4, 1),
-            (*ss_timeout_btns)[1], std::make_shared<Spacer>(4, 1),
-            (*ss_timeout_btns)[2], std::make_shared<Spacer>(4, 1),
-            (*ss_timeout_btns)[3],
         }),
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
@@ -9898,8 +9868,6 @@ int main() {
          du_col, du_status_lbl, rebuild_disk_usage,
          locale_cur, locale_btns, locale_sub_lbl, update_locale_ui,
          fs_col, fs_count_lbl, rebuild_file_sync,
-         ss_on, ss_switch, ss_timeout_cur, ss_timeout_btns,
-         ss_mode_cur, ss_mode_btns, update_ss_ui,
          kc_col, kc_count_lbl, kc_lock_btn, rebuild_keychain,
          xwl_running, xwl_switch, xwl_info_lbl, update_xwl_ui,
          iapps_col, iapps_count_lbl, iapps_prog_lbl, rebuild_iapps,
@@ -10392,14 +10360,6 @@ int main() {
             });
         // Initial file sync job list
         if (rebuild_file_sync && *rebuild_file_sync) (*rebuild_file_sync)();
-        // Initial screen saver config
-        xbus.Call("com.freebsdx.ScreenSaver",
-            static_cast<uint32_t>(ScreenSaverOpcode::GetConfig), {},
-            [update_ss_ui](const XBusMessage& r) {
-                ScreenSaverConfig cfg{};
-                std::memcpy(&cfg, r.payload_, sizeof(cfg));
-                update_ss_ui(cfg.timeout_secs_, cfg.mode_);
-            });
         // Initial keychain list
         if (rebuild_keychain && *rebuild_keychain) (*rebuild_keychain)();
         // Initial XWayland status
@@ -11782,8 +11742,6 @@ int main() {
                      du_col, du_status_lbl, rebuild_disk_usage,
                      locale_cur, locale_btns, locale_sub_lbl, update_locale_ui,
                      fs_col, fs_count_lbl, rebuild_file_sync,
-                     ss_on, ss_switch, ss_timeout_cur, ss_timeout_btns,
-                     ss_mode_cur, ss_mode_btns, update_ss_ui,
                      kc_col, kc_count_lbl, kc_lock_btn, rebuild_keychain,
                      xwl_running, xwl_switch, xwl_info_lbl, update_xwl_ui,
                      iapps_col, iapps_count_lbl, iapps_prog_lbl, rebuild_iapps,

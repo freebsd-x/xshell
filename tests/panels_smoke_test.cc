@@ -551,12 +551,6 @@ TEST(PanelsSmokeTest, NightShiftPanel) {
     SUCCEED();
 }
 
-TEST(PanelsSmokeTest, ScreenSaverPanel) {
-    SmokeEnv e;
-    buildScreenSaverPanel(e.ctx);
-    SUCCEED();
-}
-
 TEST(PanelsSmokeTest, DockLayoutPanel) {
     SmokeEnv e;
     buildDockLayoutPanel(e.ctx);

@@ -239,7 +239,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& update_gpu_ui = ctx.update_gpu_ui;
     auto& update_locale_ui = ctx.update_locale_ui;
     auto& update_pkgsign_ui = ctx.update_pkgsign_ui;
-    auto& update_ss_ui = ctx.update_ss_ui;
     auto& update_xwl_ui = ctx.update_xwl_ui;
     auto& store_search_input = ctx.store_search_input;
 
@@ -1507,15 +1506,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
             if (std::strcmp(msg.service_name_, "com.freebsdx.FileSync") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(FileSyncOpcode::JobsChanged)) {
                 if (rebuild_file_sync && *rebuild_file_sync) (*rebuild_file_sync)();
-                return;
-            }
-
-            // Screen saver config changed (another client called SetConfig)
-            if (std::strcmp(msg.service_name_, "com.freebsdx.ScreenSaver") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(ScreenSaverOpcode::StateChanged)) {
-                ScreenSaverState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_ss_ui(st.timeout_secs_, st.mode_);
                 return;
             }
 
