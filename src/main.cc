@@ -782,8 +782,9 @@ static std::vector<std::string> childEnv(const std::vector<std::string>& session
         return kv.size() > key.size() && kv.substr(0, key.size()) == key && kv[key.size()] == '=';
     };
     std::vector<std::string> keys{"WAYLAND_DISPLAY", "XBUS_SOCKET", "XAPP_ID"};
+    const char* xbus = std::getenv("XBUS_SOCKET");   // (the compositor's, inherited)
     std::vector<std::string> extra{"WAYLAND_DISPLAY=wayland-0",
-                                   "XBUS_SOCKET=/tmp/freebsdx.sock"};
+                                   std::string("XBUS_SOCKET=") + (xbus && *xbus ? xbus : "/tmp/freebsdx.sock")};
     for (const auto& kv : session_extra) {
         keys.push_back(kv.substr(0, kv.find('=')));
         extra.push_back(kv);
@@ -874,9 +875,12 @@ void launchApp(const std::string& exec_or_id,
 static void runAutostart() {
     const char* home = std::getenv("HOME");
     if (!home) return;
-    std::string marker = std::string("/tmp/freebsdx-autostart.") + std::to_string(getuid());
+    const char* bus = std::getenv("XBUS_SOCKET");
+    std::string marker = std::string("/tmp/freebsdx-autostart.") + std::to_string(getuid()) + "." +
+                         std::to_string(std::hash<std::string>{}(bus && *bus ? bus : "/tmp/freebsdx.sock") & 0xffffffu);
     struct stat sock_st{}, mark_st{};
-    if (::stat("/tmp/freebsdx.sock", &sock_st) == 0 && ::lstat(marker.c_str(), &mark_st) == 0 &&
+    const char* xbus = std::getenv("XBUS_SOCKET");
+    if (::stat(xbus && *xbus ? xbus : "/tmp/freebsdx.sock", &sock_st) == 0 && ::lstat(marker.c_str(), &mark_st) == 0 &&
         S_ISREG(mark_st.st_mode) && mark_st.st_uid == getuid() &&
         mark_st.st_mtime >= sock_st.st_mtime) {
         LOG_INFO("Autostart: already ran this session");
