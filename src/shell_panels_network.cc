@@ -794,7 +794,7 @@ void buildScreenCastPanel(ShellContext& ctx) {
                                         : r.signal_ >= 40 ? "▂▄▆░"
                                         : r.signal_ >= 20 ? "▂▄░░"
                                         :                   "▂░░░";
-                        std::string proto = r.protocol_ == 1 ? "AirPlay" : "Miracast";
+                        std::string proto = r.protocol_ == 1 ? "AirPlay" : r.protocol_ == 2 ? "Google Cast" : "Miracast";
                         std::string rname(r.name_);
                         auto btn = std::make_shared<ButtonWidget>(
                             rname + "  " + sig + "  " + proto,
