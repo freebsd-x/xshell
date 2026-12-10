@@ -11871,9 +11871,14 @@ int main() {
                         {reinterpret_cast<const uint8_t*>(key_buf), sizeof(key_buf)},
                         [pinned_data, rebuild_pinned, apps](const XBusMessage& r) {
                             const char* val = reinterpret_cast<const char*>(r.payload_);
+                            // (Asked every second: the same as ever, nearly always.)
+                            static std::optional<std::string> last;
+                            const std::string said(val, strnlen(val, sizeof(r.payload_)));
+                            if (last == said) return;
+                            last = said;
                             pinned_data->clear();
                             // Parse comma-separated identifiers, look up metadata in apps
-                            std::string ids(val);
+                            const std::string& ids = said;
                             size_t pos = 0;
                             while (pos < ids.size()) {
                                 size_t comma = ids.find(',', pos);
