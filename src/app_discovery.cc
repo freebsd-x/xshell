@@ -4,6 +4,32 @@
 #include <fstream>
 #include <filesystem>
 #include <algorithm>
+#include <climits>
+#include <string>
+#ifdef __FreeBSD__
+#include <sys/types.h>
+#include <sys/sysctl.h>
+#endif
+
+// The folder this shell was started from, when it is a FreeBSD-X build or
+// install (it holds freebsdx too), or "". Apps are looked for there first: a
+// shell from builddir/ starts builddir/'s apps, and an installed shell starts
+// the installed ones, which the compositor recognises as its own (it trusts
+// binaries next to itself). Without the freebsdx test, a folder such as
+// /usr/local/bin could offer an unrelated program that shares an app's name.
+static std::filesystem::path ownFolder() {
+#ifdef __FreeBSD__
+    char path[PATH_MAX] = {};
+    size_t len = sizeof(path) - 1;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    if (::sysctl(mib, 4, path, &len, nullptr, 0) == 0) {
+        const auto dir = std::filesystem::path(path).parent_path();
+        std::error_code ec;
+        if (std::filesystem::exists(dir / "freebsdx", ec)) return dir;
+    }
+#endif
+    return {};
+}
 
 namespace fbx::xshell {
 
@@ -86,14 +112,17 @@ std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& ap
                 std::transform(base.begin(), base.end(), base.begin(),
                                [](unsigned char c){ return std::tolower(c); });
 
-                // Prefer the freshly-built binary in the build dir (out/) so a stale
+                // Prefer the freshly-built binary next to this shell, then in out/, so a stale
                 // binary committed inside the bundle never shadows the current build.
                 // Meson names some targets <base> and some <base>_app; try both, then
                 // fall back to a binary staged inside the bundle (a packaged install
                 // has no out/ dir). An app with no runnable binary is skipped rather
                 // than listed as a dead icon.
                 std::filesystem::path exec_path;
+                static const std::filesystem::path own = ownFolder();
                 std::filesystem::path candidates[] = {
+                    own.empty() ? std::filesystem::path{} : own / base,
+                    own.empty() ? std::filesystem::path{} : own / (base + "_app"),
                     std::filesystem::path("out") / base,
                     std::filesystem::path("out") / (base + "_app"),
                     exec_field.empty() ? std::filesystem::path{} : entry.path() / exec_field,
