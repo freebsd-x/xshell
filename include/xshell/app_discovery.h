@@ -20,6 +20,10 @@ struct AppMetadata {
 class AppDiscoveryService {
 public:
     static std::vector<AppMetadata> discoverApps(const std::string& apps_dir) noexcept;
+    // Where the app bundles are. Installed: <prefix>/share/freebsdx/apps (the
+    // system's) and ~/.local/share/freebsdx/apps (the user's, which AppManager
+    // installs into). From a build folder: the source tree's apps/.
+    static std::vector<std::string> appsFolders() noexcept;
 };
 
 } // namespace fbx::xshell

@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
 #include <string>
 #ifdef __FreeBSD__
 #include <sys/types.h>
@@ -69,6 +70,21 @@ static std::vector<std::string> getJsonArray(const std::string& json, const std:
         i = q2 + 1;
     }
     return result;
+}
+
+std::vector<std::string> AppDiscoveryService::appsFolders() noexcept {
+    std::error_code ec;
+    const std::filesystem::path own = ownFolder();
+    if (!own.empty() && std::filesystem::exists(own / ".." / "share" / "freebsdx" / "apps", ec)) {
+        const char* home = std::getenv("HOME");
+        const char* data = std::getenv("XDG_DATA_HOME");
+        const std::string user = data && *data ? std::string(data) + "/freebsdx/apps"
+                               : std::string(home ? home : "") + "/.local/share/freebsdx/apps";
+        std::vector<std::string> folders{(own / ".." / "share" / "freebsdx" / "apps").lexically_normal().string()};
+        if (std::filesystem::exists(user, ec)) folders.push_back(user);   // none until an app is installed
+        return folders;
+    }
+    return {std::filesystem::exists("./apps", ec) ? "./apps" : "../apps"};
 }
 
 std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& apps_dir) noexcept {

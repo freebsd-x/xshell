@@ -2736,8 +2736,9 @@ void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& 
         std::string mgr_exec;
         for (const auto& a : apps)
             if (a.identifier == "com.freebsdx.AppManager") { mgr_exec = a.executable_path; break; }
-        if (mgr_exec.empty()) mgr_exec = "./out/appmanager"; // fallback
-        *ctx.updates_btn = ButtonWidget(ctx.updates_btn->child(), [mgr_exec]() { launchApp(mgr_exec); });
+        // (No AppManager found: the button does nothing rather than start
+        // whatever ./out/appmanager is.)
+        *ctx.updates_btn = ButtonWidget(ctx.updates_btn->child(), [mgr_exec]() { if (!mgr_exec.empty()) launchApp(mgr_exec); });
         ctx.updates_btn->setPadding(6);
         ctx.updates_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f}); // reassignment reset styling
     }

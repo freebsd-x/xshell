@@ -1430,8 +1430,11 @@ int main() {
     fbx::xrender::FontManager::init();
 
     AppDiscoveryService discovery;
-    auto apps = discovery.discoverApps("./apps");
-    if (apps.empty()) apps = discovery.discoverApps("../apps");
+    std::vector<AppMetadata> apps;
+    for (const auto& folder : AppDiscoveryService::appsFolders()) {
+        auto found = discovery.discoverApps(folder);
+        apps.insert(apps.end(), found.begin(), found.end());
+    }
     for (const auto& a : apps)
         if (!a.identifier.empty()) g_app_ids[a.executable_path] = a.identifier;
 
