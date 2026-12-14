@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+#include "xshell/shell_sandbox.h"
+
 // ── Recursive-descent math evaluator ─────────────────────────────────────────
 // Supports: +  -  *  /  ^  unary-minus  ()
 // Functions: sqrt abs floor ceil round sin cos tan log ln log2 pow ; consts pi e
@@ -137,8 +139,9 @@ inline std::string quickMathEval(const std::string& expr) noexcept {
     return std::format("= {:.8g}", result);
 }
 
-// Searches $HOME recursively up to maxdepth=5 for files matching query.
-// Stops after max_results or 300ms. Returns list of absolute paths.
+// Searches $HOME up to 5 folders deep for files matching query (through the
+// sandbox's read-only root: shell_sandbox.h). Stops after max_results or
+// 300ms. Returns absolute paths.
 inline std::vector<std::string> searchFiles(const std::string& query, int max_results = 8) noexcept {
     std::vector<std::string> results;
     const char* home = std::getenv("HOME");
@@ -149,25 +152,26 @@ inline std::vector<std::string> searchFiles(const std::string& query, int max_re
 
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
 
-    try {
-        for (auto it = std::filesystem::recursive_directory_iterator(
-                home,
-                std::filesystem::directory_options::skip_permission_denied);
-             it != std::filesystem::recursive_directory_iterator(); ++it)
-        {
-            if (std::chrono::steady_clock::now() > deadline) break;
-            if (static_cast<int>(it.depth()) > 5) { it.disable_recursion_pending(); continue; }
-
-            const auto& path = it->path();
-            std::string name = path.filename().string();
-            std::string namel = name;
+    // Depth-first, as the recursive_directory_iterator it replaces walked.
+    std::vector<std::pair<std::string, int>> todo{{home, 0}};
+    while (!todo.empty()) {
+        auto [dir, depth] = todo.back();
+        todo.pop_back();
+        std::vector<fbx::xshell::sandbox::Entry> entries;
+        if (!fbx::xshell::sandbox::list(dir, entries)) continue;
+        std::sort(entries.begin(), entries.end(),
+                  [](const auto& a, const auto& b) { return a.name > b.name; });   // popped in name order
+        for (const auto& e : entries) {
+            if (std::chrono::steady_clock::now() > deadline) return results;
+            const std::string path = dir + "/" + e.name;
+            std::string namel = e.name;
             std::transform(namel.begin(), namel.end(), namel.begin(), ::tolower);
-
             if (namel.find(ql) != std::string::npos) {
-                results.push_back(path.string());
-                if (static_cast<int>(results.size()) >= max_results) break;
+                results.push_back(path);
+                if (static_cast<int>(results.size()) >= max_results) return results;
             }
+            if (e.is_dir && depth < 5) todo.emplace_back(path, depth + 1);
         }
-    } catch (...) {}
+    }
     return results;
 }

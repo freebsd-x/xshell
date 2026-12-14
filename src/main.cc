@@ -7,6 +7,7 @@
 #include "xrender/font_manager.h"
 #include "shared/logger.h"
 #include "shared/user_env.h"
+#include "xshell/shell_sandbox.h"
 #include "shared/autostart.h"
 #include "shell_helpers.h"
 #include "shell_query.h"    // MathParser, quickMathEval, searchFiles (carved out)
@@ -53,15 +54,24 @@ bool g_dnd = false;
 uint32_t g_accent_idx = 0;
 
 // Recent files — prepended on each file launch, max 20 entries {display_name, full_path}
+// The shell's state files live in its own folder, reached through a handle
+// (it is sandboxed: shell_sandbox.h). StateIn/StateOut read and write one
+// whole, as the ifstream/ofstream they replace did.
+struct StateIn : std::istringstream {
+    explicit StateIn(std::string_view name) : std::istringstream(fbx::xshell::sandbox::readState(name)) {}
+    bool is_open() const { return !str().empty(); }
+};
+struct StateOut : std::ostringstream {
+    explicit StateOut(std::string_view name) : name_(name) {}
+    ~StateOut() override { (void)fbx::xshell::sandbox::writeState(name_, str()); }
+    bool is_open() const { return true; }
+    std::string name_;
+};
+
 std::vector<std::pair<std::string,std::string>> g_recent_files;
 
-static std::string recentFilesPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-recent-files"
-                : "/tmp/.freebsdx-recent-files";
-}
 static void loadRecentFiles() noexcept {
-    std::ifstream f(recentFilesPath());
+    StateIn f("recent-files");
     if (!f.is_open()) return;
     g_recent_files.clear();
     std::string line;
@@ -72,7 +82,7 @@ static void loadRecentFiles() noexcept {
     }
 }
 void saveRecentFiles() noexcept {
-    std::ofstream f(recentFilesPath(), std::ios::trunc);
+    StateOut f("recent-files");
     if (!f.is_open()) return;
     for (const auto& [name, path] : g_recent_files)
         f << name << '|' << path << '\n';
@@ -82,20 +92,15 @@ void saveRecentFiles() noexcept {
 // kNumClipSlots now lives in shell_panels.h (inline constexpr, shared with ShellContext)
 std::array<std::string, kNumClipSlots> g_clip_slots;
 
-static std::string clipSlotsPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-clip-slots"
-                : "/tmp/.freebsdx-clip-slots";
-}
 static void loadClipSlots() noexcept {
-    std::ifstream f(clipSlotsPath());
+    StateIn f("clip-slots");
     if (!f.is_open()) return;
     std::string line;
     for (int i = 0; i < kNumClipSlots && std::getline(f, line); ++i)
         g_clip_slots[i] = line;
 }
 void saveClipSlots() noexcept {
-    std::ofstream f(clipSlotsPath(), std::ios::trunc);
+    StateOut f("clip-slots");
     if (!f.is_open()) return;
     for (const auto& s : g_clip_slots) f << s << '\n';
 }
@@ -103,13 +108,8 @@ void saveClipSlots() noexcept {
 // Recent search queries — saved/loaded to disk, max 10 entries
 static std::vector<std::string> g_recent_queries;
 
-static std::string recentQueriesPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-recent-queries"
-                : "/tmp/.freebsdx-recent-queries";
-}
 static void loadRecentQueries() noexcept {
-    std::ifstream f(recentQueriesPath());
+    StateIn f("recent-queries");
     if (!f.is_open()) return;
     g_recent_queries.clear();
     std::string line;
@@ -117,7 +117,7 @@ static void loadRecentQueries() noexcept {
         if (!line.empty()) g_recent_queries.push_back(line);
 }
 static void saveRecentQueries() noexcept {
-    std::ofstream f(recentQueriesPath(), std::ios::trunc);
+    StateOut f("recent-queries");
     if (!f.is_open()) return;
     for (const auto& q : g_recent_queries) f << q << '\n';
 }
@@ -150,13 +150,8 @@ bool g_dnd_sched_on    = false;
 int  g_dnd_sched_start = 22; // hour to begin DND (default 10 PM)
 int  g_dnd_sched_end   = 7;  // hour to end DND   (default  7 AM)
 
-static std::string dndSchedPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-dnd-sched"
-                : "/tmp/.freebsdx-dnd-sched";
-}
 static void loadDndSched() noexcept {
-    std::ifstream f(dndSchedPath());
+    StateIn f("dnd-sched");
     if (!f.is_open()) return;
     std::string line;
     auto readInt = [&](int& out) {
@@ -169,7 +164,7 @@ static void loadDndSched() noexcept {
     readInt(g_dnd_sched_end);
 }
 void saveDndSched() noexcept {
-    std::ofstream f(dndSchedPath(), std::ios::trunc);
+    StateOut f("dnd-sched");
     if (!f.is_open()) return;
     f << (g_dnd_sched_on ? 1 : 0) << '\n'
       << g_dnd_sched_start << '\n'
@@ -189,13 +184,8 @@ int  g_ns_sched_start    = 20; // hour to enable  (default 8 PM)
 int  g_ns_sched_end      =  7; // hour to disable (default 7 AM)
 static int  g_ns_sched_intensity = 50; // % warmth applied when schedule enables NS
 
-static std::string nsSchedPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-ns-sched"
-                : "/tmp/.freebsdx-ns-sched";
-}
 static void loadNsSched() noexcept {
-    std::ifstream f(nsSchedPath());
+    StateIn f("ns-sched");
     if (!f.is_open()) return;
     std::string line;
     auto readInt = [&](int& out) {
@@ -209,7 +199,7 @@ static void loadNsSched() noexcept {
     readInt(g_ns_sched_intensity);
 }
 void saveNsSched() noexcept {
-    std::ofstream f(nsSchedPath(), std::ios::trunc);
+    StateOut f("ns-sched");
     if (!f.is_open()) return;
     f << (g_ns_sched_on ? 1 : 0) << '\n'
       << g_ns_sched_start        << '\n'
@@ -238,13 +228,8 @@ std::function<void(const AppSandboxConsentRequest&)> g_show_consent;
 // ── Startup apps ──────────────────────────────────────────────────────────────
 static std::set<std::string> g_startup_apps; // app identifiers to auto-launch at login
 
-static std::string startupAppsPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-startup-apps"
-                : "/tmp/.freebsdx-startup-apps";
-}
 static void loadStartupApps() noexcept {
-    std::ifstream f(startupAppsPath());
+    StateIn f("startup-apps");
     if (!f.is_open()) return;
     g_startup_apps.clear();
     std::string line;
@@ -252,7 +237,7 @@ static void loadStartupApps() noexcept {
         if (!line.empty()) g_startup_apps.insert(line);
 }
 static void saveStartupApps() noexcept {
-    std::ofstream f(startupAppsPath(), std::ios::trunc);
+    StateOut f("startup-apps");
     if (!f.is_open()) return;
     for (const auto& id : g_startup_apps) f << id << '\n';
 }
@@ -268,13 +253,8 @@ std::time_t g_focus_start  = 0;
 // ── Color theme presets ───────────────────────────────────────────────────────
 int g_theme_preset = -1; // -1 = custom; 0-4 = one of kPresets[]
 
-static std::string themePresetPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-theme-preset"
-                : "/tmp/.freebsdx-theme-preset";
-}
 static void loadThemePreset() noexcept {
-    std::ifstream f(themePresetPath());
+    StateIn f("theme-preset");
     if (!f.is_open()) return;
     std::string line;
     if (std::getline(f, line)) {
@@ -282,7 +262,7 @@ static void loadThemePreset() noexcept {
     }
 }
 void saveThemePreset() noexcept {
-    std::ofstream f(themePresetPath(), std::ios::trunc);
+    StateOut f("theme-preset");
     if (!f.is_open()) return;
     f << g_theme_preset << '\n';
 }
@@ -294,13 +274,8 @@ static int                g_notif_day = -1; // last day reminders were sent; res
 // ── DND priority apps (exceptions) ───────────────────────────────────────────
 std::set<std::string> g_dnd_exceptions; // app names allowed through DND
 
-static std::string dndExceptionsPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-dnd-exceptions"
-                : "/tmp/.freebsdx-dnd-exceptions";
-}
 static void loadDndExceptions() noexcept {
-    std::ifstream f(dndExceptionsPath());
+    StateIn f("dnd-exceptions");
     if (!f.is_open()) return;
     g_dnd_exceptions.clear();
     std::string line;
@@ -308,7 +283,7 @@ static void loadDndExceptions() noexcept {
         if (!line.empty()) g_dnd_exceptions.insert(line);
 }
 static void saveDndExceptions() noexcept {
-    std::ofstream f(dndExceptionsPath(), std::ios::trunc);
+    StateOut f("dnd-exceptions");
     if (!f.is_open()) return;
     for (const auto& s : g_dnd_exceptions) f << s << '\n';
 }
@@ -341,13 +316,8 @@ static std::vector<std::string> g_wp_files;
 static size_t                   g_wp_rotate_idx      = 0;
 int                      g_wp_rotate_countdown = 0;   // ticks until next rotation
 
-static std::string wpRotatePath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-wp-rotate"
-                : "/tmp/.freebsdx-wp-rotate";
-}
 static void loadWpRotate() noexcept {
-    std::ifstream f(wpRotatePath());
+    StateIn f("wp-rotate");
     if (!f.is_open()) return;
     std::string line;
     auto readInt = [&](int& v) { if (std::getline(f, line)) try { v=std::stoi(line); } catch (...) {} };
@@ -357,7 +327,7 @@ static void loadWpRotate() noexcept {
     int idx = 0; readInt(idx); g_wp_rotate_idx = static_cast<size_t>(idx);
 }
 void saveWpRotate() noexcept {
-    std::ofstream f(wpRotatePath(), std::ios::trunc);
+    StateOut f("wp-rotate");
     if (!f.is_open()) return;
     f << (g_wp_rotate_on ? 1 : 0) << '\n'
       << g_wp_rotate_interval << '\n'
@@ -367,13 +337,14 @@ void saveWpRotate() noexcept {
 static void scanWpFolder() noexcept {
     g_wp_files.clear();
     if (g_wp_rotate_folder.empty()) return;
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator(g_wp_rotate_folder, ec)) {
-        if (!entry.is_regular_file(ec)) continue;
-        auto ext = entry.path().extension().string();
+    std::vector<fbx::xshell::sandbox::Entry> entries;   // (read-only, through the sandbox)
+    fbx::xshell::sandbox::list(g_wp_rotate_folder, entries);
+    for (const auto& entry : entries) {
+        if (!entry.is_file) continue;
+        auto ext = std::filesystem::path(entry.name).extension().string();
         for (auto& c : ext) c = static_cast<char>(std::tolower(c));
         if (ext == ".png" || ext == ".jpg" || ext == ".jpeg")
-            g_wp_files.push_back(entry.path().string());
+            g_wp_files.push_back(g_wp_rotate_folder + "/" + entry.name);
     }
     std::sort(g_wp_files.begin(), g_wp_files.end());
     if (g_wp_rotate_idx >= g_wp_files.size()) g_wp_rotate_idx = 0;
@@ -389,18 +360,14 @@ std::mutex     g_countdown_mtx;
 // ── Volume preset ────────────────────────────────────────────────────────────
 static int g_vol_preset = -1; // index into {25,50,75,100}; -1 = none active
 
-static std::string volPresetPath() noexcept {
-    const char* h = getenv("HOME");
-    return std::string(h ? h : "/root") + "/.freebsdx-vol-preset";
-}
 static void loadVolPreset() noexcept {
-    std::ifstream f(volPresetPath());
+    StateIn f("vol-preset");
     if (!f) return;
     int v = -1; f >> v;
     if (v >= -1 && v <= 3) g_vol_preset = v;
 }
 static void saveVolPreset() noexcept {
-    std::ofstream f(volPresetPath(), std::ios::trunc);
+    StateOut f("vol-preset");
     if (f) f << g_vol_preset << '\n';
 }
 
@@ -412,18 +379,14 @@ uint32_t g_bat_saver_prev_lock = 300;  // lock timeout before saver engaged
 
 int  g_keymap_idx = 0;
 
-static std::string keymapPath() noexcept {
-    const char* h = getenv("HOME");
-    return std::string(h ? h : "/root") + "/.freebsdx-keymap";
-}
 static void loadKeymap() noexcept {
-    std::ifstream f(keymapPath());
+    StateIn f("keymap");
     if (!f) return;
     int v = 0; f >> v;
     if (v >= 0 && v < kNumLayouts) g_keymap_idx = v;
 }
 void saveKeymap() noexcept {
-    std::ofstream f(keymapPath(), std::ios::trunc);
+    StateOut f("keymap");
     if (f) f << g_keymap_idx << '\n';
 }
 
@@ -446,17 +409,13 @@ static std::string dndCountdownText() noexcept {
 std::array<uint32_t, 24> g_app_hourly{};
 static std::function<void()>    g_heat_update_fn; // wired to UI label after construction
 
-static std::string appHeatmapPath() noexcept {
-    const char* h = getenv("HOME");
-    return std::string(h ? h : "/root") + "/.freebsdx-app-heatmap";
-}
 static void loadAppHeatmap() noexcept {
-    std::ifstream f(appHeatmapPath());
+    StateIn f("app-heatmap");
     if (!f) return;
     for (int i = 0; i < 24; ++i) { uint32_t v = 0; f >> v; g_app_hourly[i] = v; }
 }
 void saveAppHeatmap() noexcept {
-    std::ofstream f(appHeatmapPath(), std::ios::trunc);
+    StateOut f("app-heatmap");
     if (!f) return;
     for (int i = 0; i < 24; ++i) f << g_app_hourly[i] << (i < 23 ? ' ' : '\n');
 }
@@ -475,12 +434,8 @@ bool                     g_session_enabled = false;
 std::vector<std::string> g_session_execs;
 static bool                     g_session_restored = false;
 
-static std::string sessionPath() noexcept {
-    const char* h = getenv("HOME");
-    return std::string(h ? h : "/root") + "/.freebsdx-session";
-}
 static void loadSession() noexcept {
-    std::ifstream f(sessionPath());
+    StateIn f("session");
     if (!f) return;
     std::string line;
     if (std::getline(f, line)) g_session_enabled = (line == "1");
@@ -489,7 +444,7 @@ static void loadSession() noexcept {
         if (!line.empty()) g_session_execs.push_back(line);
 }
 void saveSession() noexcept {
-    std::ofstream f(sessionPath(), std::ios::trunc);
+    StateOut f("session");
     if (!f) return;
     f << (g_session_enabled ? "1" : "0") << '\n';
     for (const auto& e : g_session_execs) f << e << '\n';
@@ -502,14 +457,9 @@ void saveSession() noexcept {
 std::map<uint32_t, std::pair<uint32_t,uint32_t>> g_hotkey_overrides;
 std::atomic<int> g_hotkey_capture_action{-1}; // -1 = idle; ≥0 = capturing for action
 
-static std::string hotkeyPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-hotkeys"
-                : "/tmp/.freebsdx-hotkeys";
-}
 // Format: action_id|keycode|modifiers  (one per line)
 static void loadHotkeys() noexcept {
-    std::ifstream f(hotkeyPath());
+    StateIn f("hotkeys");
     if (!f.is_open()) return;
     g_hotkey_overrides.clear();
     std::string line;
@@ -526,7 +476,7 @@ static void loadHotkeys() noexcept {
     }
 }
 void saveHotkeys() noexcept {
-    std::ofstream f(hotkeyPath(), std::ios::trunc);
+    StateOut f("hotkeys");
     if (!f.is_open()) return;
     for (const auto& [act, km] : g_hotkey_overrides)
         f << act << '|' << km.first << '|' << km.second << '\n';
@@ -555,14 +505,9 @@ std::string fmtHotkey(uint32_t kc, uint32_t mods) noexcept {
 std::vector<WinRule>  g_win_rules;
 std::set<uint32_t>    g_rule_applied_ids; // surface_ids already processed — no re-apply
 
-static std::string winRulesPath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-win-rules"
-                : "/tmp/.freebsdx-win-rules";
-}
 // Format per line: title_match|maximize|always_on_top|workspace
 static void loadWinRules() noexcept {
-    std::ifstream f(winRulesPath());
+    StateIn f("win-rules");
     if (!f.is_open()) return;
     g_win_rules.clear();
     std::string line;
@@ -588,7 +533,7 @@ static void loadWinRules() noexcept {
     }
 }
 static void saveWinRules() noexcept {
-    std::ofstream f(winRulesPath(), std::ios::trunc);
+    StateOut f("win-rules");
     if (!f.is_open()) return;
     for (const auto& r : g_win_rules)
         f << r.title_match << '|'
@@ -611,13 +556,8 @@ static std::vector<SnoozedNotif> g_snoozed;
 // ── Quick notes scratch pad ───────────────────────────────────────────────────
 std::string g_scratch_note;
 
-static std::string scratchNotePath() noexcept {
-    const char* home = std::getenv("HOME");
-    return home ? std::string(home) + "/.freebsdx-scratch"
-                : "/tmp/.freebsdx-scratch";
-}
 static void loadScratchNote() noexcept {
-    std::ifstream f(scratchNotePath());
+    StateIn f("scratch");
     if (!f.is_open()) return;
     g_scratch_note.assign(std::istreambuf_iterator<char>(f),
                           std::istreambuf_iterator<char>());
@@ -625,7 +565,7 @@ static void loadScratchNote() noexcept {
         g_scratch_note.pop_back();
 }
 void saveScratchNote() noexcept {
-    std::ofstream f(scratchNotePath(), std::ios::trunc);
+    StateOut f("scratch");
     if (!f.is_open()) return;
     f << g_scratch_note << '\n';
 }
@@ -635,34 +575,9 @@ static constexpr int kSparkLen = 10;
 static std::array<int, kSparkLen> g_cpu_history{};
 static std::array<int, kSparkLen> g_ram_history{};
 static int      g_spark_idx     = 0;    // rolling write index
-static uint64_t g_prev_cp[5]   = {};   // kern.cp_time snapshot (user,nice,sys,intr,idle)
-static bool     g_prev_cp_valid = false;
 
-static int sampleCpuPct() noexcept {
-    uint64_t cp[5]{};
-    size_t sz = sizeof(cp);
-    if (sysctlbyname("kern.cp_time", cp, &sz, nullptr, 0) != 0) return -1;
-    if (!g_prev_cp_valid) {
-        std::memcpy(g_prev_cp, cp, sizeof(cp));
-        g_prev_cp_valid = true;
-        return 0;
-    }
-    uint64_t idle_d  = cp[4] - g_prev_cp[4];
-    uint64_t total_d = 0;
-    for (int i = 0; i < 5; ++i) total_d += cp[i] - g_prev_cp[i];
-    std::memcpy(g_prev_cp, cp, sizeof(cp));
-    if (total_d == 0) return 0;
-    return std::clamp(static_cast<int>(100 - idle_d * 100 / total_d), 0, 100);
-}
-static int sampleRamPct() noexcept {
-    uint32_t total = 0, free_p = 0;
-    size_t sz = sizeof(uint32_t);
-    sysctlbyname("vm.stats.vm.v_page_count", &total, &sz, nullptr, 0);
-    sz = sizeof(uint32_t);
-    sysctlbyname("vm.stats.vm.v_free_count", &free_p, &sz, nullptr, 0);
-    if (total == 0) return 0;
-    return std::clamp(static_cast<int>((total - free_p) * 100u / total), 0, 100);
-}
+// CPU and memory come from the compositor's System service: the shell is
+// sandboxed, and capability mode refuses kern.cp_time and vm.stats.
 static std::string fmtSparkBar(const std::array<int, kSparkLen>& h, int tail) noexcept {
     static const char* kBars[] = {"▁","▂","▃","▄","▅","▆","▇","█"};
     std::string s;
@@ -683,12 +598,8 @@ static int g_net_spark_idx = 0;
 std::vector<PomoLogEntry> g_pomo_log;
 std::mutex                g_pomo_log_mtx;
 
-static std::string pomoLogPath() noexcept {
-    const char* h = getenv("HOME");
-    return std::string(h ? h : "/root") + "/.freebsdx-pomo-log";
-}
 static void loadPomoLog() noexcept {
-    std::ifstream f(pomoLogPath());
+    StateIn f("pomo-log");
     if (!f) return;
     std::lock_guard<std::mutex> lk(g_pomo_log_mtx);
     g_pomo_log.clear();
@@ -706,7 +617,7 @@ static void loadPomoLog() noexcept {
     }
 }
 void savePomoLog() noexcept {
-    std::ofstream f(pomoLogPath(), std::ios::trunc);
+    StateOut f("pomo-log");
     if (!f) return;
     std::lock_guard<std::mutex> lk(g_pomo_log_mtx);
     for (const auto& e : g_pomo_log)
@@ -773,40 +684,7 @@ static std::string fmtBps(uint64_t bps) noexcept {
 // permissions are keyed by it).
 static std::map<std::string, std::string> g_app_ids;
 
-// Environment for anything the shell launches: ours + the user's overrides
-// (Settings → Environment) + the two session vars and `session_extra`
-// ("KEY=value"), which always win. XAPP_ID is never inherited.
-static std::vector<std::string> childEnv(const std::vector<std::string>& session_extra = {}) {
-    std::vector<std::string> env_strs;
-    auto overridden = [](std::string_view kv, std::string_view key) {
-        return kv.size() > key.size() && kv.substr(0, key.size()) == key && kv[key.size()] == '=';
-    };
-    std::vector<std::string> keys{"WAYLAND_DISPLAY", "XBUS_SOCKET", "XAPP_ID"};
-    const char* xbus = std::getenv("XBUS_SOCKET");   // (the compositor's, inherited)
-    std::vector<std::string> extra{"WAYLAND_DISPLAY=wayland-0",
-                                   std::string("XBUS_SOCKET=") + (xbus && *xbus ? xbus : "/tmp/freebsdx.sock")};
-    for (const auto& kv : session_extra) {
-        keys.push_back(kv.substr(0, kv.find('=')));
-        extra.push_back(kv);
-    }
-    if (const char* home = std::getenv("HOME")) {
-        std::ifstream f(fbx::shared::userenv::filePath(home));
-        std::stringstream body;
-        body << f.rdbuf();
-        for (auto& v : fbx::shared::userenv::parse(body.str())) {
-            if (v.key == "WAYLAND_DISPLAY" || v.key == "XBUS_SOCKET" || v.key == "XAPP_ID") continue;
-            keys.push_back(v.key);
-            extra.push_back(v.key + "=" + v.value);
-        }
-    }
-    for (char** e = environ; e && *e; ++e) {
-        bool skip = false;
-        for (const auto& k : keys) skip = skip || overridden(*e, k);
-        if (!skip) env_strs.emplace_back(*e);
-    }
-    env_strs.insert(env_strs.end(), extra.begin(), extra.end());
-    return env_strs;
-}
+using fbx::xshell::sandbox::childEnv;   // (shell_sandbox.cc)
 
 // fork + execve `args` with childEnv(). argv/envp are built before fork: the
 // child of a threaded process may only call async-signal-safe functions, so no
@@ -850,12 +728,10 @@ void launchApp(const std::string& exec_or_id,
     }
     LOG_INFO("Launching: {}{}", exec_path, file_path.empty() ? "" : " --open " + file_path);
     recordAppLaunch();
-    std::vector<std::string> args{exec_path};
-    if (!file_path.empty()) { args.push_back("--open"); args.push_back(file_path); }
-    std::vector<std::string> session_extra;
-    if (auto it = g_app_ids.find(exec_path); it != g_app_ids.end())
-        session_extra.push_back("XAPP_ID=" + it->second);
-    pid_t pid = spawnChild(std::move(args), session_extra);
+    // The launcher starts it (and sets its XAPP_ID): the shell is sandboxed
+    // and can't run programs itself (shell_sandbox.h).
+    pid_t pid = fbx::xshell::sandbox::launch(exec_path, file_path);
+    if (pid <= 0) LOG_WARN("Launching {}: the launcher refused or failed", exec_path);
     if (pid > 0) {
         // Parent: track child for crash detection (cap at 64 to avoid unbounded growth)
         std::string display = std::filesystem::path(exec_path).filename().string();
@@ -1423,6 +1299,12 @@ int main() {
     // notifications, screen time, running-app checks). SIG_IGN would make the
     // kernel auto-reap them, so waitpid() never saw an exit.
     signal(SIGCHLD, SIG_DFL);
+    // The launcher first, while this process has one thread: it starts apps
+    // for the shell once the shell is sandboxed (shell_sandbox.h).
+    if (!fbx::xshell::sandbox::startLauncher())
+        std::fprintf(stderr, "[xshell] couldn't start the app launcher: %s\n", std::strerror(errno));
+    // Its state folder and the read-only root, before any state file is read.
+    fbx::xshell::sandbox::openFolders();
     ShellContext ctx;
 
     Logger::init("xshell");
@@ -8567,7 +8449,7 @@ int main() {
     auto fc_save_field = std::make_shared<TextInputWidget>("");
 
     // rebuild_fc — populates fc_list_col from a directory path.
-    // Uses std::filesystem directly (xshell is a trusted, non-sandboxed process).
+    // Lists through the sandbox's read-only root (shell_sandbox.h).
     auto rebuild_fc = std::make_shared<std::function<void(const std::string&)>>();
     auto fc_confirm = std::make_shared<std::function<void()>>();   // what the Open/Save button does
     *rebuild_fc = [fc_list_col, fc_current_path, fc_path_w, fc_filter_mime,
@@ -8590,14 +8472,14 @@ int main() {
 
         // Collect directory entries — dirs first, then files
         std::vector<std::pair<std::string, bool>> entries; // {name, is_dir}
-        try {
-            for (const auto& e : fs::directory_iterator(
-                    path, fs::directory_options::skip_permission_denied)) {
-                std::string name = e.path().filename().string();
-                if (name.empty() || name[0] == '.') continue; // skip hidden
-                entries.emplace_back(name, e.is_directory());
+        {
+            std::vector<fbx::xshell::sandbox::Entry> found;   // read-only, through the sandbox
+            fbx::xshell::sandbox::list(path, found);
+            for (const auto& e : found) {
+                if (e.name.empty() || e.name[0] == '.') continue; // skip hidden
+                entries.emplace_back(e.name, e.is_dir);
             }
-        } catch (...) {}
+        }
         std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
             if (a.second != b.second) return a.second > b.second; // dirs first
             return a.first < b.first;
@@ -8917,8 +8799,7 @@ int main() {
                     fname.find('/') != std::string::npos) return;
                 path = *fc_current_path + "/" + fname;
                 // Saving over a file needs a second press: it would be replaced.
-                std::error_code ec;
-                if (std::filesystem::exists(path, ec) && *fc_selected != path) {
+                if (fbx::xshell::sandbox::exists(path) && *fc_selected != path) {
                     *fc_selected = path;
                     fc_sel_w->setText("\"" + fname + "\" exists. Press Save again to replace it.");
                     return;
@@ -9931,6 +9812,10 @@ int main() {
         g_shell_xbus = &xbus;
         LOG_INFO("Shell connected to XBus. Starting status polling...");
         runAutostart();   // the session's compositor is up: launch login items
+        // Sandboxed once this returns, like the apps (shell_sandbox.h).
+        // FBX_NO_SANDBOX=1 keeps it out, for debugging.
+        if (const char* no = std::getenv("FBX_NO_SANDBOX"); !(no && std::strcmp(no, "1") == 0))
+            XApplication::sandboxShell();
         loadRecentFiles();
         loadRecentQueries();
         loadClipSlots();
@@ -11982,19 +11867,25 @@ int main() {
                 }
 
                 // CPU/RAM sparklines — sample every 10 seconds
-                if (loop_tick % 10 == 0) {
-                    int cpu = sampleCpuPct();
-                    int ram = sampleRamPct();
-                    if (cpu >= 0) {
-                        g_cpu_history[g_spark_idx] = cpu;
-                        g_ram_history[g_spark_idx] = ram;
-                        g_spark_idx = (g_spark_idx + 1) % kSparkLen;
-                    }
-                    int ci = (g_spark_idx + kSparkLen - 1) % kSparkLen;
-                    spark_cpu_lbl->setText(std::format("CPU  {}  {}%",
-                        fmtSparkBar(g_cpu_history, g_spark_idx), g_cpu_history[ci]));
-                    spark_ram_lbl->setText(std::format("RAM  {}  {}%",
-                        fmtSparkBar(g_ram_history, g_spark_idx), g_ram_history[ci]));
+                if (loop_tick % 10 == 0 && g_shell_xbus) {
+                    g_shell_xbus->Call("com.freebsdx.System",
+                        static_cast<uint32_t>(SystemOpcode::GetStats), {},
+                        [spark_cpu_lbl, spark_ram_lbl](const XBusMessage& r) {
+                            SystemInfo si{};
+                            std::memcpy(&si, r.payload_, sizeof(si));
+                            const int cpu = std::clamp(static_cast<int>(si.cpu_usage_), 0, 100);
+                            const int ram = si.mem_total_mb_
+                                ? std::clamp(static_cast<int>(si.mem_used_mb_ * 100ull / si.mem_total_mb_), 0, 100)
+                                : 0;
+                            g_cpu_history[g_spark_idx] = cpu;
+                            g_ram_history[g_spark_idx] = ram;
+                            g_spark_idx = (g_spark_idx + 1) % kSparkLen;
+                            const int ci = (g_spark_idx + kSparkLen - 1) % kSparkLen;
+                            spark_cpu_lbl->setText(std::format("CPU  {}  {}%",
+                                fmtSparkBar(g_cpu_history, g_spark_idx), g_cpu_history[ci]));
+                            spark_ram_lbl->setText(std::format("RAM  {}  {}%",
+                                fmtSparkBar(g_ram_history, g_spark_idx), g_ram_history[ci]));
+                        });
                 }
 
                 // Energy impact — refresh every 5 seconds (alongside thermal)
@@ -12365,9 +12256,15 @@ int main() {
                     std::vector<std::string> crashed;
                     {
                         std::lock_guard<std::mutex> lk(g_child_pids_mtx);
-                        int wstatus = 0;
-                        pid_t done;
-                        while ((done = waitpid(-1, &wstatus, WNOHANG)) > 0) {
+                        // Apps exit as children of the launcher, which reports them;
+                        // login items (started before the sandbox) are our own.
+                        std::vector<std::pair<pid_t, int>> gone = fbx::xshell::sandbox::exited();
+                        {
+                            int ws = 0;
+                            pid_t p;
+                            while ((p = waitpid(-1, &ws, WNOHANG)) > 0) gone.emplace_back(p, ws);
+                        }
+                        for (const auto& [done, wstatus] : gone) {
                             auto it = g_child_pids.find(done);
                             if (it != g_child_pids.end()) {
                                 bool ok = WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0;

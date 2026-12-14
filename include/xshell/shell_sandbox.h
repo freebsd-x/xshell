@@ -1,0 +1,66 @@
+#pragma once
+
+// The shell runs in a Capsicum sandbox like the apps (review #5): it decodes
+// what apps and the network hand it (icons, notifications, window titles,
+// names of Wi-Fi networks and Bluetooth devices), so a bug there must not
+// reach the user's files or start programs. What it still needs is here:
+//
+//  - a launcher: a process forked before anything else, outside the sandbox,
+//    that starts installed apps (and only those) for the shell and tells it
+//    when they exit;
+//  - its own state folder, ~/.local/state/freebsdx/shell, read and written
+//    through a folder handle that reaches nothing else;
+//  - read-only access to the file system by path, for the file chooser, file
+//    search and wallpaper rotation: they list and read, never write or run.
+//
+// Without the sandbox (FBX_NO_SANDBOX=1, or before it starts) the same calls
+// work the same way.
+
+#include <string>
+#include <string_view>
+#include <sys/types.h>
+#include <utility>
+#include <vector>
+
+namespace fbx::xshell::sandbox {
+
+// Fork the launcher. Call first thing in main(), while the shell has one
+// thread (the child runs ordinary code until it execs an app). False if it
+// couldn't; launch() then fails.
+bool startLauncher() noexcept;
+
+// Start the installed app whose executable is `exec_path` (as app discovery
+// gives it), with `--open file_path` when that isn't empty. The launcher
+// refuses anything else. Returns the app's pid, or -1.
+pid_t launch(const std::string& exec_path, const std::string& file_path) noexcept;
+
+// Apps the launcher started that have exited since the last call: {pid,
+// wait status}. Never blocks.
+std::vector<std::pair<pid_t, int>> exited() noexcept;
+
+// Open the state folder (moving ~/.freebsdx-<name> files into it, once) and
+// the read-only root. Call before the sandbox starts (the shell's on_init).
+void openFolders() noexcept;
+
+// The state file `name` ("recent-files"), whole; "" if there is none.
+std::string readState(std::string_view name) noexcept;
+// Replace the state file `name` with `data` (written beside it, then renamed).
+bool writeState(std::string_view name, std::string_view data) noexcept;
+
+// Read-only file system access by absolute path.
+struct Entry {
+    std::string name;
+    bool is_dir = false;
+    bool is_file = false;
+};
+// The entries of folder `dir` (no "." or ".."); false if it can't be read.
+bool list(const std::string& dir, std::vector<Entry>& out) noexcept;
+bool exists(const std::string& path) noexcept;
+bool isDir(const std::string& path) noexcept;
+
+// The environment an app is started with: ours, the user's overrides
+// (Settings → Environment), the session's two variables and `extra`
+// ("KEY=value"), which win. XAPP_ID is never inherited.
+std::vector<std::string> childEnv(const std::vector<std::string>& extra = {});
+
+}  // namespace fbx::xshell::sandbox

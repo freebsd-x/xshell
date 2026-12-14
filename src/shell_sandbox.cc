@@ -1,0 +1,346 @@
+#include "xshell/shell_sandbox.h"
+
+#include "shared/user_env.h"
+#include "xshell/app_discovery.h"
+
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <dirent.h>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <poll.h>
+#include <sstream>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#ifdef __FreeBSD__
+#include <sys/capsicum.h>
+#endif
+
+extern "C" char** environ;
+
+namespace fbx::xshell::sandbox {
+namespace {
+
+// ---- the launcher -----------------------------------------------------------
+//
+// Messages on a SOCK_SEQPACKET pair (one message each):
+//   shell → launcher   "L" exec_path '\0' file_path
+//   launcher → shell   "P<pid>" (started) or "E" (refused or failed)
+//                      "X<pid> <wait status>" (an app it started exited)
+
+int g_launcher = -1;                              // the shell's end
+std::mutex g_launch_mtx;
+std::vector<std::pair<pid_t, int>> g_exits;       // read while waiting for a "P"
+
+bool parseExit(const char* m, size_t n, std::pair<pid_t, int>& out) {
+    if (n < 2 || m[0] != 'X') return false;
+    std::string s(m + 1, n - 1);
+    long pid = 0, st = 0;
+    if (std::sscanf(s.c_str(), "%ld %ld", &pid, &st) != 2) return false;
+    out = {static_cast<pid_t>(pid), static_cast<int>(st)};
+    return true;
+}
+
+void sendText(int fd, const std::string& s) {
+    (void)::send(fd, s.data(), s.size(), MSG_EOR);
+}
+
+// The launcher's loop: single-threaded, outside the sandbox. It starts only
+// the apps it found itself, so a shell that was taken over can't make it run
+// anything else.
+[[noreturn]] void launcherMain(int fd) {
+    std::map<std::string, std::string> apps;      // executable → identifier
+    for (const auto& folder : AppDiscoveryService::appsFolders())
+        for (const auto& a : AppDiscoveryService::discoverApps(folder))
+            if (!a.executable_path.empty()) apps[a.executable_path] = a.identifier;
+
+    std::vector<char> buf(16384);
+    for (;;) {
+        pollfd p{fd, POLLIN, 0};
+        const int r = ::poll(&p, 1, 250);
+        if (r > 0 && (p.revents & (POLLIN | POLLHUP | POLLERR))) {
+            const ssize_t n = ::recv(fd, buf.data(), buf.size(), 0);
+            if (n <= 0) break;                    // the shell is gone
+            std::string exec, file;
+            bool ok = buf[0] == 'L';
+            if (ok) {
+                const char* m = buf.data() + 1;
+                const size_t len = static_cast<size_t>(n) - 1;
+                const void* nul = std::memchr(m, 0, len);
+                ok = nul != nullptr;
+                if (ok) {
+                    const size_t el = static_cast<const char*>(nul) - m;
+                    exec.assign(m, el);
+                    file.assign(m + el + 1, len - el - 1);
+                }
+            }
+            auto it = ok ? apps.find(exec) : apps.end();
+            // A file argument is a path, never another option.
+            ok = it != apps.end() && (file.empty() || file[0] != '-') &&
+                 file.find('\0') == std::string::npos;
+            if (!ok) {
+                sendText(fd, "E");
+            } else {
+                std::vector<std::string> extra;
+                if (!it->second.empty()) extra.push_back("XAPP_ID=" + it->second);
+                std::vector<std::string> env_strs = childEnv(extra);
+                std::vector<std::string> args{exec};
+                if (!file.empty()) { args.push_back("--open"); args.push_back(file); }
+                std::vector<char*> envp, argv;
+                for (auto& e : env_strs) envp.push_back(e.data());
+                envp.push_back(nullptr);
+                for (auto& a : args) argv.push_back(a.data());
+                argv.push_back(nullptr);
+                const pid_t pid = ::fork();
+                if (pid == 0) {
+                    ::closefrom(STDERR_FILENO + 1);
+                    ::execve(argv[0], argv.data(), envp.data());
+                    static const char kMsg[] = "[xshell launcher] execve failed\n";
+                    (void)!::write(STDERR_FILENO, kMsg, sizeof(kMsg) - 1);
+                    ::_exit(127);
+                }
+                sendText(fd, pid > 0 ? "P" + std::to_string(pid) : std::string("E"));
+            }
+        }
+        int st = 0;
+        pid_t done;
+        while ((done = ::waitpid(-1, &st, WNOHANG)) > 0)
+            sendText(fd, "X" + std::to_string(done) + " " + std::to_string(st));
+    }
+    ::_exit(0);
+}
+
+// ---- folders ----------------------------------------------------------------
+
+int g_state = -1;   // ~/.local/state/freebsdx/shell
+int g_root = -1;    // "/", read-only
+
+// The shell's state files, once ~/.freebsdx-<name>.
+constexpr const char* kStateNames[] = {
+    "app-heatmap", "clip-slots", "dnd-exceptions", "dnd-sched", "hotkeys", "keymap",
+    "ns-sched", "pomo-log", "recent-files", "recent-queries", "scratch", "session",
+    "startup-apps", "theme-preset", "vol-preset", "win-rules", "wp-rotate",
+};
+
+// `path` as a folder handle and a path relative to it: an absolute path goes
+// through the read-only root once it is open; before that, or for a relative
+// path (which works only outside the sandbox), the working folder.
+std::pair<int, std::string> at(const std::string& path) {
+    if (!path.empty() && path[0] == '/' && g_root >= 0) {
+        size_t i = path.find_first_not_of('/');
+        return {g_root, i == std::string::npos ? std::string(".") : path.substr(i)};
+    }
+    return {AT_FDCWD, path};
+}
+
+bool readAll(int fd, std::string& out) {
+    char b[8192];
+    for (;;) {
+        const ssize_t n = ::read(fd, b, sizeof(b));
+        if (n < 0) { if (errno == EINTR) continue; return false; }
+        if (n == 0) return true;
+        out.append(b, static_cast<size_t>(n));
+    }
+}
+
+#ifdef __FreeBSD__
+void limit(int fd, cap_rights_t* rights) {
+    if (fd >= 0 && ::cap_rights_limit(fd, rights) < 0 && errno != ENOSYS)
+        std::fprintf(stderr, "[xshell] cap_rights_limit: %s\n", std::strerror(errno));
+}
+#endif
+
+}  // namespace
+
+bool startLauncher() noexcept {
+    int sv[2];
+    if (::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return false;
+    const pid_t pid = ::fork();
+    if (pid < 0) {
+        ::close(sv[0]);
+        ::close(sv[1]);
+        return false;
+    }
+    if (pid == 0) {
+        ::close(sv[0]);
+        launcherMain(sv[1]);
+    }
+    ::close(sv[1]);
+    g_launcher = sv[0];
+    return true;
+}
+
+pid_t launch(const std::string& exec_path, const std::string& file_path) noexcept {
+    std::lock_guard<std::mutex> lk(g_launch_mtx);
+    if (g_launcher < 0) return -1;
+    std::string req = "L" + exec_path;
+    req.push_back('\0');
+    req += file_path;
+    if (::send(g_launcher, req.data(), req.size(), MSG_EOR) < 0) return -1;
+    char m[64];
+    for (int waited = 0; waited < 50; ) {                 // 5 s
+        pollfd p{g_launcher, POLLIN, 0};
+        if (::poll(&p, 1, 100) <= 0) { ++waited; continue; }
+        const ssize_t n = ::recv(g_launcher, m, sizeof(m) - 1, 0);
+        if (n <= 0) return -1;
+        std::pair<pid_t, int> ex;
+        if (parseExit(m, static_cast<size_t>(n), ex)) { g_exits.push_back(ex); continue; }
+        if (m[0] == 'P') { m[n] = '\0'; return static_cast<pid_t>(std::atol(m + 1)); }
+        return -1;
+    }
+    return -1;
+}
+
+std::vector<std::pair<pid_t, int>> exited() noexcept {
+    std::lock_guard<std::mutex> lk(g_launch_mtx);
+    std::vector<std::pair<pid_t, int>> out;
+    out.swap(g_exits);
+    if (g_launcher < 0) return out;
+    char m[64];
+    ssize_t n;
+    while ((n = ::recv(g_launcher, m, sizeof(m), MSG_DONTWAIT)) > 0) {
+        std::pair<pid_t, int> ex;
+        if (parseExit(m, static_cast<size_t>(n), ex)) out.push_back(ex);
+    }
+    return out;
+}
+
+void openFolders() noexcept {
+    const char* home = std::getenv("HOME");
+    const char* xdg = std::getenv("XDG_STATE_HOME");
+    std::string dir;
+    if (xdg && *xdg == '/') dir = std::string(xdg) + "/freebsdx/shell";
+    else if (home && *home == '/') dir = std::string(home) + "/.local/state/freebsdx/shell";
+    if (!dir.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        ::chmod(dir.c_str(), 0700);
+        g_state = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    }
+    if (g_state >= 0 && home && *home) {
+        for (const char* name : kStateNames) {
+            struct stat st{};
+            if (::fstatat(g_state, name, &st, AT_SYMLINK_NOFOLLOW) == 0) continue;
+            const std::string old = std::string(home) + "/.freebsdx-" + name;
+            if (::lstat(old.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) continue;
+            if (::renameat(AT_FDCWD, old.c_str(), g_state, name) != 0)
+                std::fprintf(stderr, "[xshell] couldn't move %s: %s\n", old.c_str(), std::strerror(errno));
+        }
+    }
+    g_root = ::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+#ifdef __FreeBSD__
+    cap_rights_t state_rights, root_rights, launcher_rights;
+    cap_rights_init(&state_rights, CAP_LOOKUP, CAP_READ, CAP_WRITE, CAP_CREATE, CAP_FSTAT,
+                    CAP_FSTATAT, CAP_FTRUNCATE, CAP_SEEK, CAP_FCNTL, CAP_FSYNC,
+                    CAP_RENAMEAT_SOURCE, CAP_RENAMEAT_TARGET, CAP_UNLINKAT);
+    cap_rights_init(&root_rights, CAP_LOOKUP, CAP_READ, CAP_FSTAT, CAP_FSTATAT, CAP_SEEK, CAP_FCNTL);
+    cap_rights_init(&launcher_rights, CAP_READ, CAP_WRITE, CAP_RECV, CAP_SEND, CAP_EVENT, CAP_FCNTL);
+    limit(g_state, &state_rights);
+    limit(g_root, &root_rights);
+    limit(g_launcher, &launcher_rights);
+#endif
+}
+
+std::string readState(std::string_view name) noexcept {
+    std::string out;
+    if (g_state < 0) return out;
+    const int fd = ::openat(g_state, std::string(name).c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return out;
+    if (!readAll(fd, out)) out.clear();
+    ::close(fd);
+    return out;
+}
+
+bool writeState(std::string_view name, std::string_view data) noexcept {
+    if (g_state < 0) return false;
+    const std::string n(name), tmp = "." + n + ".tmp";
+    const int fd = ::openat(g_state, tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return false;
+    size_t off = 0;
+    while (off < data.size()) {
+        const ssize_t w = ::write(fd, data.data() + off, data.size() - off);
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            ::close(fd);
+            ::unlinkat(g_state, tmp.c_str(), 0);
+            return false;
+        }
+        off += static_cast<size_t>(w);
+    }
+    ::close(fd);
+    return ::renameat(g_state, tmp.c_str(), g_state, n.c_str()) == 0;
+}
+
+bool list(const std::string& dir, std::vector<Entry>& out) noexcept {
+    auto [base, rel] = at(dir);
+    const int fd = ::openat(base, rel.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return false;
+    DIR* d = ::fdopendir(fd);
+    if (!d) { ::close(fd); return false; }
+    while (dirent* e = ::readdir(d)) {
+        if (!std::strcmp(e->d_name, ".") || !std::strcmp(e->d_name, "..")) continue;
+        Entry en{e->d_name, e->d_type == DT_DIR, e->d_type == DT_REG};
+        if (e->d_type == DT_UNKNOWN || e->d_type == DT_LNK) {
+            struct stat st{};
+            if (::fstatat(fd, e->d_name, &st, 0) == 0) {
+                en.is_dir = S_ISDIR(st.st_mode);
+                en.is_file = S_ISREG(st.st_mode);
+            }
+        }
+        out.push_back(std::move(en));
+    }
+    ::closedir(d);
+    return true;
+}
+
+bool exists(const std::string& path) noexcept {
+    auto [base, rel] = at(path);
+    struct stat st{};
+    return ::fstatat(base, rel.c_str(), &st, 0) == 0;
+}
+
+bool isDir(const std::string& path) noexcept {
+    auto [base, rel] = at(path);
+    struct stat st{};
+    return ::fstatat(base, rel.c_str(), &st, 0) == 0 && S_ISDIR(st.st_mode);
+}
+
+std::vector<std::string> childEnv(const std::vector<std::string>& session_extra) {
+    std::vector<std::string> env_strs;
+    auto overridden = [](std::string_view kv, std::string_view key) {
+        return kv.size() > key.size() && kv.substr(0, key.size()) == key && kv[key.size()] == '=';
+    };
+    std::vector<std::string> keys{"WAYLAND_DISPLAY", "XBUS_SOCKET", "XAPP_ID"};
+    const char* xbus = std::getenv("XBUS_SOCKET");   // (the compositor's, inherited)
+    std::vector<std::string> extra{"WAYLAND_DISPLAY=wayland-0",
+                                   std::string("XBUS_SOCKET=") + (xbus && *xbus ? xbus : "/tmp/freebsdx.sock")};
+    for (const auto& kv : session_extra) {
+        keys.push_back(kv.substr(0, kv.find('=')));
+        extra.push_back(kv);
+    }
+    if (const char* home = std::getenv("HOME")) {
+        std::ifstream f(fbx::shared::userenv::filePath(home));
+        std::stringstream body;
+        body << f.rdbuf();
+        for (auto& v : fbx::shared::userenv::parse(body.str())) {
+            if (v.key == "WAYLAND_DISPLAY" || v.key == "XBUS_SOCKET" || v.key == "XAPP_ID") continue;
+            keys.push_back(v.key);
+            extra.push_back(v.key + "=" + v.value);
+        }
+    }
+    for (char** e = environ; e && *e; ++e) {
+        bool skip = false;
+        for (const auto& k : keys) skip = skip || overridden(*e, k);
+        if (!skip) env_strs.emplace_back(*e);
+    }
+    env_strs.insert(env_strs.end(), extra.begin(), extra.end());
+    return env_strs;
+}
+
+}  // namespace fbx::xshell::sandbox
