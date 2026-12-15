@@ -146,25 +146,6 @@ struct WinRule {
     bool        always_on_top{false};
     int         workspace{-1};        // -1 = don't assign; 0-based workspace index
 };
-struct HotkeyDef {
-    const char*  name;
-    uint32_t     action_id;  // InputEventType value
-    uint32_t     def_kc;     // default keycode (K_* constant)
-    uint32_t     def_mods;   // default modifiers (Super=8)
-};
-inline constexpr HotkeyDef kHotkeyDefs[] = {
-    {"Search",        6,  57, 8},  // Super+Space
-    {"Dashboard",     7,  30, 8},  // Super+A
-    {"Quick Note",   45,  49, 8},  // Super+N
-    {"Clipboard",    37,  47, 8},  // Super+V
-    {"Color Picker", 38,  25, 8},  // Super+P
-    {"Help",         44,  53, 8},  // Super+/
-};
-inline constexpr int kNumHotkeys = 6;
-std::string fmtHotkey(uint32_t kc, uint32_t mods) noexcept;
-void saveHotkeys() noexcept;
-extern std::atomic<int> g_hotkey_capture_action;   // -1 = idle; ≥0 = capturing for that action
-extern std::map<uint32_t, std::pair<uint32_t, uint32_t>> g_hotkey_overrides;
 extern std::vector<WinRule> g_win_rules;
 extern std::set<uint32_t>   g_rule_applied_ids;    // surface ids already processed
 extern bool g_shell_dark;                          // follows the Theme service
@@ -1247,8 +1228,6 @@ struct ShellContext {
     std::shared_ptr<ContainerWidget> notes_overlay;
     std::shared_ptr<FlexColumn> win_rules_col;
     std::shared_ptr<std::function<void ()>> rebuild_win_rules;
-    std::shared_ptr<TextWidget> hotkey_status_lbl;
-    std::shared_ptr<std::function<void ()>> rebuild_hotkeys;
     std::function<void(const DnsResolverConfig&)> update_dns_cfg_ui;
     std::function<void (const SystemSoundsState &)> update_sndfx_ui;
     std::function<void (const DoNotDisturbState &)> update_silence_ui;

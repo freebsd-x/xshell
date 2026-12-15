@@ -217,8 +217,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& rebuild_audio_vol = ctx.rebuild_audio_vol;
     auto& win_rules_col = ctx.win_rules_col;
     auto& rebuild_win_rules = ctx.rebuild_win_rules;
-    auto& hotkey_status_lbl = ctx.hotkey_status_lbl;
-    auto& rebuild_hotkeys = ctx.rebuild_hotkeys;
     auto& ws_wp_update_hl = ctx.ws_wp_update_hl;
     auto& forecast_rebuild = ctx.forecast_rebuild;
     auto& live_titles = ctx.live_titles;
@@ -670,31 +668,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
             }
 
             // Raw InputMessage broadcasts (SearchToggle, DashboardToggle, ThemeChanged …)
-            const auto* input = reinterpret_cast<const InputMessage*>(msg.payload_);
-            // Key capture for hotkey remapper — intercept before other handlers
-            if (input->type_ == InputEventType::KeyPress && input->value_b_ == 1) {
-                int cap = g_hotkey_capture_action.load();
-                if (cap >= 0 && cap < kNumHotkeys) {
-                    g_hotkey_capture_action.store(-1);
-                    uint32_t kc   = static_cast<uint32_t>(input->value_a_);
-                    uint32_t mods = input->modifiers_;
-                    uint32_t aid  = kHotkeyDefs[cap].action_id;
-                    g_hotkey_overrides[aid] = {kc, mods};
-                    saveHotkeys();
-                    hotkey_status_lbl->setText("Bound: " + fmtHotkey(kc, mods));
-                    if (*rebuild_hotkeys) (*rebuild_hotkeys)();
-                    if (g_shell_xbus) {
-                        HotkeyRequest hkr{};
-                        hkr.action_id_  = aid;
-                        hkr.keycode_    = kc;
-                        hkr.modifiers_  = mods;
-                        g_shell_xbus->Call("com.freebsdx.Shell",
-                            static_cast<uint32_t>(ShellOpcode::RegisterHotkey),
-                            {reinterpret_cast<const uint8_t*>(&hkr), sizeof(hkr)}, nullptr);
-                    }
-                }
-            }
-
+            // They have no service name. A service's own message isn't one, whatever number
+            // its payload starts with: a 6 or a 7 opened the search or the notifications.
+            static constexpr InputMessage kNone{};
+            const auto* input = msg.service_name_[0] ? &kNone : reinterpret_cast<const InputMessage*>(msg.payload_);
             if (input->type_ == InputEventType::ThemeChanged) {
                 g_accent_idx = static_cast<uint32_t>(input->value_b_);
                 g_shell_dark = input->value_a_ != 0;

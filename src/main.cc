@@ -452,54 +452,6 @@ void saveSession() noexcept {
 
 // parseCalInput — defined in shell_helpers.h
 
-// ── Hotkey remapper ───────────────────────────────────────────────────────────
-// Maps shell action id (InputEventType value) → {keycode, modifiers}
-std::map<uint32_t, std::pair<uint32_t,uint32_t>> g_hotkey_overrides;
-std::atomic<int> g_hotkey_capture_action{-1}; // -1 = idle; ≥0 = capturing for action
-
-// Format: action_id|keycode|modifiers  (one per line)
-static void loadHotkeys() noexcept {
-    StateIn f("hotkeys");
-    if (!f.is_open()) return;
-    g_hotkey_overrides.clear();
-    std::string line;
-    while (std::getline(f, line)) {
-        if (line.empty()) continue;
-        size_t a = line.find('|'), b = line.find('|', a + 1);
-        if (a == std::string::npos || b == std::string::npos) continue;
-        try {
-            uint32_t act = static_cast<uint32_t>(std::stoul(line.substr(0, a)));
-            uint32_t kc  = static_cast<uint32_t>(std::stoul(line.substr(a+1, b-a-1)));
-            uint32_t mod = static_cast<uint32_t>(std::stoul(line.substr(b+1)));
-            g_hotkey_overrides[act] = {kc, mod};
-        } catch (...) {}
-    }
-}
-void saveHotkeys() noexcept {
-    StateOut f("hotkeys");
-    if (!f.is_open()) return;
-    for (const auto& [act, km] : g_hotkey_overrides)
-        f << act << '|' << km.first << '|' << km.second << '\n';
-}
-// Returns "Super+N" style display string for a binding
-std::string fmtHotkey(uint32_t kc, uint32_t mods) noexcept {
-    std::string s;
-    if (mods & 8u) s += "Super+";
-    if (mods & 4u) s += "Alt+";
-    if (mods & 2u) s += "Ctrl+";
-    if (mods & 1u) s += "Shift+";
-    static const std::pair<uint32_t,const char*> kMap[] = {
-        {57,"Space"},{49,"N"},{47,"V"},{25,"P"},{53,"/"},{30,"A"},
-        {31,"S"},{32,"D"},{18,"E"},{19,"R"},{20,"T"},{33,"F"},{34,"G"},
-        {2,"1"},{3,"2"},{4,"3"},{5,"4"},{6,"5"},{7,"6"},{8,"7"},{9,"8"},{10,"9"},{11,"0"},
-        {0, nullptr}
-    };
-    for (int i = 0; kMap[i].second; ++i)
-        if (kMap[i].first == kc) { s += kMap[i].second; return s; }
-    s += "Key" + std::to_string(kc);
-    return s;
-}
-
 // ── Window rules ──────────────────────────────────────────────────────────────
 // (struct WinRule: shell_panels.h)
 std::vector<WinRule>  g_win_rules;
@@ -5181,57 +5133,6 @@ int main() {
         win_rule_input, std::make_shared<Spacer>(6, 1), win_rule_add_btn
     });
 
-    // ── Hotkey remapper section ───────────────────────────────────────────────
-    // (HotkeyDef, kHotkeyDefs, kNumHotkeys: shell_panels.h)
-
-    auto hotkey_hdr_lbl = std::make_shared<TextWidget>("🎹 Hotkey Remapper", 14.0f);
-    hotkey_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
-    auto hotkey_status_lbl = std::make_shared<TextWidget>("", 11.0f);
-    hotkey_status_lbl->setColor({0.55f, 0.75f, 1.0f, 1.0f});
-
-    // One binding label per action; updated by rebuild_hotkeys
-    auto hotkey_binding_lbls = std::make_shared<std::array<std::shared_ptr<TextWidget>, kNumHotkeys>>();
-    auto hotkey_rows_col = std::make_shared<FlexColumn>();
-    hotkey_rows_col->setGap(4);
-
-    auto rebuild_hotkeys = std::make_shared<std::function<void()>>();
-    *rebuild_hotkeys = [hotkey_rows_col, hotkey_binding_lbls,
-                        hotkey_status_lbl]() {
-        hotkey_rows_col->clearChildren();
-        for (int i = 0; i < kNumHotkeys; ++i) {
-            const auto& def = kHotkeyDefs[i];
-            uint32_t kc   = def.def_kc,  mods = def.def_mods;
-            auto it = g_hotkey_overrides.find(def.action_id);
-            if (it != g_hotkey_overrides.end()) { kc = it->second.first; mods = it->second.second; }
-
-            auto name_lbl = std::make_shared<TextWidget>(std::string(def.name), 12.0f);
-            name_lbl->setColor({0.88f, 0.88f, 0.88f, 1.0f});
-
-            auto bind_lbl = std::make_shared<TextWidget>(fmtHotkey(kc, mods), 11.0f);
-            bind_lbl->setColor({0.55f, 0.75f, 1.0f, 1.0f});
-            (*hotkey_binding_lbls)[i] = bind_lbl;
-
-            int ai = i;
-            auto remap_btn = std::make_shared<ButtonWidget>("Remap",
-                [ai, hotkey_status_lbl]() {
-                    g_hotkey_capture_action.store(ai);
-                    hotkey_status_lbl->setText("Press new key combo…");
-                });
-            remap_btn->setFontSize(10.0f);
-            remap_btn->setFixedSize(54, 22);
-
-            auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                name_lbl,
-                std::make_shared<Spacer>(1, 1, true),
-                bind_lbl,
-                std::make_shared<Spacer>(6, 1),
-                remap_btn
-            });
-            row->setPadding(3);
-            hotkey_rows_col->addChild(row);
-        }
-    };
-
     // ── Scratch pad section ── (carved into buildScratchPadPanel; aliases keep
     // the card/broadcast/OnConnect refs unchanged. hdr_lbl + clear_btn stay
     // local to the builder.)
@@ -6714,14 +6615,6 @@ int main() {
         win_rules_col,
         std::make_shared<Spacer>(1, 6),
         win_rule_add_row,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        hotkey_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        hotkey_rows_col,
-        std::make_shared<Spacer>(1, 4),
-        hotkey_status_lbl,
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
@@ -8357,11 +8250,7 @@ int main() {
     pc_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
     auto pc_msg = std::make_shared<TextWidget>("", 12.0f);
     pc_msg->setColor({0.75f, 0.78f, 0.86f, 1.0f});
-    std::array<std::shared_ptr<TextWidget>, 4> pc_hosts;   // network: each host it asks for
-    for (auto& h : pc_hosts) {
-        h = std::make_shared<TextWidget>("", 12.0f);
-        h->setColor({1.0f, 1.0f, 1.0f, 1.0f});
-    }
+    auto pc_hosts = std::make_shared<FlexColumn>();   // network: each host it asks for
     auto pc_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
     auto pc_answer = [pc_app_id, pc_perm, pc_overlay_ptr](bool allow) {
         if (*pc_overlay_ptr) (*pc_overlay_ptr)->setVisibility(false);
@@ -8380,7 +8269,7 @@ int main() {
         pc_deny_btn, std::make_shared<Spacer>(10, 1), pc_allow_btn
     });
     auto pc_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        pc_title, std::make_shared<Spacer>(1, 8), pc_msg, pc_hosts[0], pc_hosts[1], pc_hosts[2], pc_hosts[3],
+        pc_title, std::make_shared<Spacer>(1, 8), pc_msg, pc_hosts,
         std::make_shared<Spacer>(1, 16), pc_btn_row
     });
     pc_col->setPadding(16);
@@ -8407,12 +8296,11 @@ int main() {
         std::memcpy(detail, r.detail_, sizeof(r.detail_));
         std::istringstream lines(r.permission_ == 0 ? detail : "");
         size_t n = 0;
-        for (auto& h : pc_hosts) {
-            std::string line;
-            std::getline(lines, line);
-            h->setText(line);
-            h->setVisibility(!line.empty());
-            n += !line.empty();
+        pc_hosts->clearChildren();
+        for (std::string line; n < 4 && std::getline(lines, line); ++n) {
+            auto h = std::make_shared<TextWidget>(line, 12.0f);
+            h->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+            pc_hosts->addChild(h);
         }
         pc_overlay->setFixedSize(460, 150 + 18 * static_cast<float>(n));
         pc_overlay->setVisibility(true);
@@ -9149,7 +9037,7 @@ int main() {
          rebuild_rf, cs_preview_lbls,
          qs_hdr_switch, qs_vrr_switch, qs_hdr_lbl, qs_vrr_lbl, qs_disp_row,
          win_rules_col, rebuild_win_rules,
-         hotkey_rows_col, hotkey_status_lbl, hotkey_binding_lbls, rebuild_hotkeys,
+
          ws_wp_btns, ws_wp_update_hl, ws_wp_open_fn,
          fc_wp_ws_idx,
          qp_data_w, wp_rotate_switch, wp_folder_lbl, update_wp_interval_lbl,
@@ -10055,19 +9943,6 @@ int main() {
             if (*rebuild_fc) (*rebuild_fc)(*fc_current_path);
             fc_overlay->setVisibility(true);
         };
-        // Load and register custom hotkeys
-        loadHotkeys();
-        if (*rebuild_hotkeys) (*rebuild_hotkeys)();
-        // Send stored custom bindings to compositor
-        for (const auto& [act, km] : g_hotkey_overrides) {
-            HotkeyRequest hkr{};
-            hkr.action_id_  = act;
-            hkr.keycode_    = km.first;
-            hkr.modifiers_  = km.second;
-            xbus.Call("com.freebsdx.Shell",
-                static_cast<uint32_t>(ShellOpcode::RegisterHotkey),
-                {reinterpret_cast<const uint8_t*>(&hkr), sizeof(hkr)}, nullptr);
-        }
         // Wire weather forecast 3-day panel
         *forecast_rebuild = [forecast_day_lbls, forecast_icon_lbls, forecast_temp_lbls,
                              &xbus]() {
@@ -10889,8 +10764,6 @@ int main() {
         ctx.notes_overlay = notes_overlay;
         ctx.win_rules_col = win_rules_col;
         ctx.rebuild_win_rules = rebuild_win_rules;
-        ctx.hotkey_status_lbl = hotkey_status_lbl;
-        ctx.rebuild_hotkeys = rebuild_hotkeys;
         ctx.update_dns_cfg_ui = update_dns_cfg_ui;
         ctx.update_sndfx_ui = update_sndfx_ui;
         ctx.update_silence_ui = update_silence_ui;

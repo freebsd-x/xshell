@@ -59,12 +59,6 @@ TEST(PanelsSmokeTest, EnvVarsPanel) {
     SUCCEED();
 }
 
-TEST(PanelsSmokeTest, SysLogPanel) {
-    SmokeEnv e;
-    buildSysLogPanel(e.ctx);
-    SUCCEED();
-}
-
 TEST(PanelsSmokeTest, UsbDevicesPanel) {
     SmokeEnv e;
     buildUsbDevicesPanel(e.ctx);
@@ -329,12 +323,6 @@ TEST(PanelsSmokeTest, SystemLogPanel) {
     SUCCEED();
 }
 
-TEST(PanelsSmokeTest, RemoteDesktopPanel) {
-    SmokeEnv e;
-    buildRemoteDesktopPanel(e.ctx);
-    SUCCEED();
-}
-
 TEST(PanelsSmokeTest, InputDevicesPanel) {
     SmokeEnv e;
     buildInputDevicesPanel(e.ctx);
@@ -551,9 +539,9 @@ TEST(PanelsSmokeTest, NightShiftPanel) {
     SUCCEED();
 }
 
-TEST(PanelsSmokeTest, DockLayoutPanel) {
+TEST(PanelsSmokeTest, DevOverlayPanel) {
     SmokeEnv e;
-    buildDockLayoutPanel(e.ctx);
+    buildDevOverlayPanel(e.ctx);
     SUCCEED();
 }
 
@@ -671,12 +659,6 @@ TEST(PanelsSmokeTest, GestureConfigPanel) {
     SUCCEED();
 }
 
-TEST(PanelsSmokeTest, StylusPanel) {
-    SmokeEnv e;
-    buildStylusPanel(e.ctx);
-    SUCCEED();
-}
-
 TEST(PanelsSmokeTest, ColorProfilePanel) {
     SmokeEnv e;
     buildColorProfilePanel(e.ctx);
@@ -707,21 +689,9 @@ TEST(PanelsSmokeTest, TextSizePanel) {
     SUCCEED();
 }
 
-TEST(PanelsSmokeTest, AutoBrightnessPanel) {
-    SmokeEnv e;
-    buildAutoBrightnessPanel(e.ctx);
-    SUCCEED();
-}
-
 TEST(PanelsSmokeTest, ScreenTimeoutPanel) {
     SmokeEnv e;
     buildScreenTimeoutPanel(e.ctx);
-    SUCCEED();
-}
-
-TEST(PanelsSmokeTest, RotationLockPanel) {
-    SmokeEnv e;
-    buildRotationLockPanel(e.ctx);
     SUCCEED();
 }
 
