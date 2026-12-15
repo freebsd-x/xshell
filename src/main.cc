@@ -8964,6 +8964,11 @@ int main() {
     pc_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
     auto pc_msg = std::make_shared<TextWidget>("", 12.0f);
     pc_msg->setColor({0.75f, 0.78f, 0.86f, 1.0f});
+    std::array<std::shared_ptr<TextWidget>, 4> pc_hosts;   // network: each host it asks for
+    for (auto& h : pc_hosts) {
+        h = std::make_shared<TextWidget>("", 12.0f);
+        h->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    }
     auto pc_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
     auto pc_answer = [pc_app_id, pc_perm, pc_overlay_ptr](bool allow) {
         if (*pc_overlay_ptr) (*pc_overlay_ptr)->setVisibility(false);
@@ -8982,7 +8987,8 @@ int main() {
         pc_deny_btn, std::make_shared<Spacer>(10, 1), pc_allow_btn
     });
     auto pc_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        pc_title, std::make_shared<Spacer>(1, 8), pc_msg, std::make_shared<Spacer>(1, 16), pc_btn_row
+        pc_title, std::make_shared<Spacer>(1, 8), pc_msg, pc_hosts[0], pc_hosts[1], pc_hosts[2], pc_hosts[3],
+        std::make_shared<Spacer>(1, 16), pc_btn_row
     });
     pc_col->setPadding(16);
     pc_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
@@ -8991,7 +8997,7 @@ int main() {
     pc_overlay->setFixedSize(460, 150);
     pc_overlay->setVisibility(false);
     *pc_overlay_ptr = pc_overlay;
-    g_show_consent = [pc_app_id, pc_perm, pc_title, pc_msg, pc_overlay](const AppSandboxConsentRequest& r) {
+    g_show_consent = [pc_app_id, pc_perm, pc_title, pc_msg, pc_hosts, pc_overlay](const AppSandboxConsentRequest& r) {
         char id[sizeof(r.identifier_) + 1]{}, name[sizeof(r.display_name_) + 1]{};
         std::memcpy(id, r.identifier_, sizeof(r.identifier_));
         std::memcpy(name, r.display_name_, sizeof(r.display_name_));
@@ -9003,7 +9009,19 @@ int main() {
         *pc_perm   = r.permission_;
         const std::string app = name[0] ? name : id;
         pc_title->setText("Allow " + app + "?");
-        pc_msg->setText(app + " would like to use " + what + ".");
+        pc_msg->setText(r.permission_ == 0 ? app + " would like to send and receive data with:" : app + " would like to use " + what + ".");
+        char detail[sizeof(r.detail_) + 1]{};
+        std::memcpy(detail, r.detail_, sizeof(r.detail_));
+        std::istringstream lines(r.permission_ == 0 ? detail : "");
+        size_t n = 0;
+        for (auto& h : pc_hosts) {
+            std::string line;
+            std::getline(lines, line);
+            h->setText(line);
+            h->setVisibility(!line.empty());
+            n += !line.empty();
+        }
+        pc_overlay->setFixedSize(460, 150 + 18 * static_cast<float>(n));
         pc_overlay->setVisibility(true);
     };
     g_show_times_up = [tu_app_id, tu_msg, tu_overlay](const AppTimeLimitReached& r) {
