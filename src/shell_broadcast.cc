@@ -1308,6 +1308,15 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
+            // FreeBSD-X's own update goes on
+            if (std::strcmp(msg.service_name_, "com.freebsdx.PkgUpdates") == 0 &&
+                msg.opcode_ == static_cast<uint32_t>(PkgOpcode::DesktopChanged)) {
+                DesktopUpdateState st{};
+                std::memcpy(&st, msg.payload_, sizeof(st));
+                ctx.update_desk_upd(st);
+                return;
+            }
+
             // Package database refreshed — re-poll update list
             if (std::strcmp(msg.service_name_, "com.freebsdx.PkgUpdates") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(PkgOpcode::UpdatesChanged)) {

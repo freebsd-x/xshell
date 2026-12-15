@@ -4,6 +4,7 @@
 // files split by area from the former shell_panels.cc so they compile in
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
+#include "xkit/application.h"
 #include <format>
 #include <cerrno>
 #include <cstring>
@@ -507,11 +508,31 @@ void buildLoginSessionsPanel(ShellContext& ctx) {
     ctx.lsess_refresh_btn->setFixedSize(84, 26);
 }
 
+// A sentence in lines of up to about 48 characters (a TextWidget is one line).
+static void addLines(FlexColumn& to, const std::string& text, float size, Color color) {
+    to.clearChildren();
+    std::string line;
+    const auto flush = [&] {
+        if (line.empty()) return;
+        auto t = std::make_shared<TextWidget>(std::exchange(line, {}), size);
+        t->setColor(color);
+        to.addChild(t);
+    };
+    for (size_t at = 0; at < text.size();) {
+        const size_t end = std::min(text.find(' ', at), text.size());
+        if (!line.empty() && line.size() + 1 + (end - at) > 48) flush();
+        if (!line.empty()) line += ' ';
+        line.append(text, at, end - at);
+        at = end + 1;
+    }
+    flush();
+}
+
 // Package Updates (paginated Fetcher list). Header + count label + result column
-// + "Upgrade All" and "Check" buttons; rebuild_pkg_upd uses a local PkgFetcher
+// + "Check" and, for a new FreeBSD-X, "Update"; rebuild_pkg_upd uses a local PkgFetcher
 // struct (col + count_lbl + all_btn + rebuild-weak + total + self-held recursive
 // fetch) to page com.freebsdx.PkgUpdates ListUpdates (per-pkg name + old→new
-// version + install button that re-triggers the rebuild). The action buttons'
+// version; information, they're upgraded with pkg). The action buttons'
 // onClick handlers are wired BEFORE the rebuild body is assigned (they capture
 // the rebuild_pkg_upd shared_ptr) — that order is preserved. The PkgFetcher
 // struct stays inside the rebuild closure. Behaviour identical to the former
@@ -524,8 +545,11 @@ void buildPackageUpdatesPanel(ShellContext& ctx) {
     ctx.pkg_upd_col       = std::make_shared<FlexColumn>();
     ctx.pkg_upd_col->setGap(4);
 
-    ctx.pkg_upd_all_btn   = std::make_shared<ButtonWidget>("Upgrade All");
-    ctx.pkg_upd_all_btn->setFixedSize(110, 26);
+    ctx.pkg_upd_all_btn   = std::make_shared<ButtonWidget>("Update FreeBSD-X");
+    ctx.pkg_upd_all_btn->setFixedSize(140, 26);
+    ctx.pkg_upd_all_btn->setVisibility(false);   // till there is one
+    ctx.desk_upd_lbl = std::make_shared<FlexColumn>();
+    ctx.desk_upd_lbl->setGap(2);
     ctx.pkg_upd_all_btn->setBackgroundColor({0.20f, 0.45f, 0.85f, 1.0f});
 
     ctx.pkg_upd_check_btn = std::make_shared<ButtonWidget>("\xe2\x86\xbb Check");
@@ -533,18 +557,40 @@ void buildPackageUpdatesPanel(ShellContext& ctx) {
 
     ctx.rebuild_pkg_upd = std::make_shared<std::function<void()>>();
 
-    ctx.pkg_upd_all_btn->onClick([rebuild_pkg_upd = ctx.rebuild_pkg_upd]() {
+    // FreeBSD-X itself: where its update stands.
+    ctx.update_desk_upd = [lbl = ctx.desk_upd_lbl, install = ctx.pkg_upd_all_btn,
+                           check = ctx.pkg_upd_check_btn](const DesktopUpdateState& st) {
+        using S = DesktopUpdate;
+        const auto text = [](const char* s, size_t n) { return std::string(s, strnlen(s, n)); };
+        const std::string installed = text(st.installed_, sizeof(st.installed_));
+        std::string s;
+        Color c{0.55f, 0.55f, 0.60f, 1.0f};
+        switch (st.state_) {
+        case S::UpToDate:   s = "FreeBSD-X " + installed + " is up to date."; c = {0.35f, 0.80f, 0.45f, 1.0f}; break;
+        case S::Available:  s = "FreeBSD-X " + text(st.available_, sizeof(st.available_)) + " is available. You have " + installed + "."; c = {0.95f, 0.72f, 0.20f, 1.0f}; break;
+        case S::Checking:   s = "Looking for a new FreeBSD-X…"; break;
+        case S::Installing: s = "Installing the new FreeBSD-X. You can keep working."; break;
+        case S::Restart:    s = "FreeBSD-X " + installed + " is installed. To start using it, run fbx-session restart in the Terminal, or restart the computer."; c = {0.35f, 0.80f, 0.45f, 1.0f}; break;
+        case S::Failed:     s = text(st.note_, sizeof(st.note_)); c = {0.95f, 0.50f, 0.45f, 1.0f}; break;
+        default:            s = "Not checked for a new FreeBSD-X yet."; break;
+        }
+        const bool busy = st.state_ == S::Checking || st.state_ == S::Installing;
+        addLines(*lbl, s, 12.0f, c);
+        install->setVisibility(st.state_ == S::Available);
+        check->setDisabled(busy);
+        XApplication::requestFrame();
+    };
+    const auto ask = [](PkgOpcode op, const std::function<void(const DesktopUpdateState&)>& show) {
         if (!g_shell_xbus) return;
-        g_shell_xbus->Call("com.freebsdx.PkgUpdates",
-            static_cast<uint32_t>(PkgOpcode::InstallAll), {}, nullptr);
-        // compositor broadcasts UpdatesChanged when done → rebuild fires via OnBroadcast
-    });
-
-    ctx.pkg_upd_check_btn->onClick([rebuild_pkg_upd = ctx.rebuild_pkg_upd]() {
-        if (!g_shell_xbus) return;
-        g_shell_xbus->Call("com.freebsdx.PkgUpdates",
-            static_cast<uint32_t>(PkgOpcode::CheckNow), {}, nullptr);
-    });
+        g_shell_xbus->Call("com.freebsdx.PkgUpdates", static_cast<uint32_t>(op), {}, [show](const XBusMessage& r) {
+            DesktopUpdateState st{};
+            std::memcpy(&st, r.payload_, sizeof(st));
+            show(st);
+        });
+    };
+    ctx.pkg_upd_all_btn->onClick([ask, show = ctx.update_desk_upd]() { ask(PkgOpcode::InstallDesktop, show); });
+    ctx.pkg_upd_check_btn->onClick([ask, show = ctx.update_desk_upd]() { ask(PkgOpcode::CheckNow, show); });
+    ctx.ask_desk_upd = [ask, show = ctx.update_desk_upd]() { ask(PkgOpcode::GetDesktop, show); };
 
     *ctx.rebuild_pkg_upd = [pkg_upd_col = ctx.pkg_upd_col, pkg_upd_count_lbl = ctx.pkg_upd_count_lbl,
                         pkg_upd_all_btn = ctx.pkg_upd_all_btn,
@@ -591,29 +637,11 @@ void buildPackageUpdatesPanel(ShellContext& ctx) {
                         auto new_v_lbl = std::make_shared<TextWidget>(new_v, 10.0f);
                         new_v_lbl->setColor({0.35f, 0.80f, 0.45f, 1.0f});
 
-                        auto install_btn = std::make_shared<ButtonWidget>("\xe2\x86\x93");
-                        install_btn->setFixedSize(26, 22);
-                        install_btn->setBackgroundColor({0.18f, 0.40f, 0.75f, 1.0f});
-                        install_btn->onClick([pkg_name, pf]() {
-                            if (!g_shell_xbus) return;
-                            PkgInstallRequest req{};
-                            std::strncpy(req.name_, pkg_name.c_str(), sizeof(req.name_) - 1);
-                            g_shell_xbus->Call("com.freebsdx.PkgUpdates",
-                                static_cast<uint32_t>(PkgOpcode::InstallPackage),
-                                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                [pf](const XBusMessage&) {
-                                    if (auto rp = pf->rebuild_weak.lock())
-                                        if (*rp) (*rp)();
-                                });
-                        });
-
                         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                             name_lbl,
                             std::make_shared<Spacer>(6, 1),
                             arrow_lbl,
                             new_v_lbl,
-                            std::make_shared<Spacer>(1, 1, true),
-                            install_btn,
                         });
                         pf->col->addChild(row);
                         pf->col->addChild(std::make_shared<Spacer>(1, 3));
@@ -629,8 +657,18 @@ void buildPackageUpdatesPanel(ShellContext& ctx) {
                         pf->count_lbl->setColor(n == 0
                             ? Color{0.35f, 0.80f, 0.45f, 1.0f}
                             : Color{0.95f, 0.72f, 0.20f, 1.0f});
-                        if (n == 0)
-                            pf->col->addChild(std::make_shared<TextWidget>("All packages up to date.", 11.0f));
+                        // (Only as new as pkg's list, which root's "pkg update" fetches.)
+                        std::string when = "No list of packages yet: run pkg update.";
+                        if (const time_t t = static_cast<time_t>(pg.list_time_); t > 0) {
+                            char day[32];
+                            tm parts{};
+                            localtime_r(&t, &parts);
+                            std::strftime(day, sizeof(day), "%Y-%m-%d", &parts);
+                            when = std::string("Other software, by the list of ") + day + ". Upgrade it with pkg upgrade.";
+                        }
+                        auto when_col = std::make_shared<FlexColumn>();
+                        addLines(*when_col, when, 10.0f, {0.55f, 0.55f, 0.60f, 1.0f});
+                        pf->col->addChild(when_col);
                     }
                 });
         };

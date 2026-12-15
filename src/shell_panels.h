@@ -675,6 +675,9 @@ struct ShellContext {
     std::shared_ptr<ButtonWidget>     pkg_upd_all_btn;
     std::shared_ptr<ButtonWidget>     pkg_upd_check_btn;
     std::shared_ptr<std::function<void()>> rebuild_pkg_upd;
+    std::shared_ptr<FlexColumn>       desk_upd_lbl;   // FreeBSD-X's own update
+    std::function<void(const DesktopUpdateState&)> update_desk_upd;
+    std::function<void()>             ask_desk_upd;
 
     // ZFS Pool Health (paginated Fetcher list) — local ZfsFetcher struct stays.
     std::shared_ptr<TextWidget>       zfs_hdr_lbl;

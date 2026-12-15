@@ -3635,13 +3635,7 @@ int main() {
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
         std::make_shared<Spacer>(1, 12),
-        // ── Update Channel ────────────────────────────────────────────────────
-        upd_ch_row,
-        std::make_shared<Spacer>(1, 4),
-        upd_ch_badge_lbl,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
+        // (Update Channel: not shown till there are two channels.)
         // ── Package Signing ───────────────────────────────────────────────────
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("\xf0\x9f\x94\x8f Require Signed", 12.0f),
@@ -5885,27 +5879,13 @@ int main() {
                             std::format("{:.1f} MB", mb), 10.0f);
                         size_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
 
-                        uint32_t pid = e.pkg_id_;
-                        auto hold_btn = std::make_shared<ButtonWidget>("Hold",
-                            [pid]() {
-                                if (!g_shell_xbus) return;
-                                PackageHoldRequest req{};
-                                req.pkg_id_ = pid;
-                                g_shell_xbus->Call("com.freebsdx.Packages",
-                                    static_cast<uint32_t>(PackageOpcode::HoldPackage),
-                                    {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                    nullptr);
-                            });
-                        hold_btn->setFixedSize(46, 22);
-
                         auto info_col = std::make_shared<FlexColumn>(
                             std::vector<std::shared_ptr<Widget>>{ver_lbl, size_lbl});
                         info_col->setGap(1);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
-                                name_lbl, info_col,
-                                std::make_shared<Spacer>(6, 1), hold_btn});
+                                name_lbl, info_col});
                         row->setAlignment(Alignment::Center);
                         pf->col->addChild(row);
                     }
@@ -5917,24 +5897,13 @@ int main() {
         pf->fetch(0);
     };
 
-    auto pkg_update_all_btn = std::make_shared<ButtonWidget>("↑ Update All",
-        [pkg_status_lbl]() {
-            if (!g_shell_xbus) return;
-            pkg_status_lbl->setText("Updating…");
-            pkg_status_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
-            g_shell_xbus->Call("com.freebsdx.Packages",
-                static_cast<uint32_t>(PackageOpcode::UpdateAll), {}, nullptr);
-        });
-    pkg_update_all_btn->setFixedSize(106, 26);
-    pkg_update_all_btn->setColor({0.25f, 0.55f, 0.85f, 1.0f});
-
     auto pkg_refresh_btn = std::make_shared<ButtonWidget>("↺ Refresh", [rebuild_pkg]() {
         if (rebuild_pkg && *rebuild_pkg) (*rebuild_pkg)();
     });
     pkg_refresh_btn->setFixedSize(84, 26);
 
     auto pkg_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        pkg_update_all_btn, std::make_shared<Spacer>(6, 1), pkg_refresh_btn
+        pkg_refresh_btn
     });
 
     // ── Thermal monitor ───────────────────────────────────────────────────────
@@ -7480,6 +7449,8 @@ int main() {
             std::make_shared<Spacer>(8, 1),
             pkg_upd_all_btn,
         }),
+        std::make_shared<Spacer>(1, 6),
+        ctx.desk_upd_lbl,
         std::make_shared<Spacer>(1, 6),
         pkg_upd_col,
         std::make_shared<Spacer>(1, 12),
@@ -10084,6 +10055,7 @@ int main() {
             });
         // Initial package updates list
         if (rebuild_pkg_upd && *rebuild_pkg_upd) (*rebuild_pkg_upd)();
+        ctx.ask_desk_upd();
         // Initial display scale
         xbus.Call("com.freebsdx.DisplayScale",
             static_cast<uint32_t>(DisplayScaleOpcode::GetScale), {},
