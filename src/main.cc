@@ -664,11 +664,11 @@ static bool vkb_sym   = false;
 
 // Signal bars from dBm: ≥ -50 = full, -50..-65 = good, -65..-80 = medium, < -80 = weak
 std::string signalBars(int32_t dbm) noexcept {
-    if (dbm >= 0) return "░░░░"; // not connected / unknown
+    if (dbm >= 0) return "";   // unknown
     if (dbm > -50) return "▁▃▅▇";
-    if (dbm > -65) return "▁▃▅░";
-    if (dbm > -80) return "▁▃░░";
-    return "▁░░░";
+    if (dbm > -65) return "▁▃▅";
+    if (dbm > -80) return "▁▃";
+    return "▁";
 }
 
 static std::string fmtBps(uint64_t bps) noexcept {
@@ -2288,7 +2288,7 @@ int main() {
     auto wol_mac_input  = std::make_shared<TextInputWidget>();
     wol_name_input->setPlaceholder("Name\xe2\x80\xa6");
     wol_name_input->setFlexGrow(1.0f);
-    wol_mac_input->setPlaceholder("AA:BB:CC:DD:EE:FF");
+    wol_mac_input->setPlaceholder("MAC address");
     wol_mac_input->setFlexGrow(1.0f);
 
     auto rebuild_wol = std::make_shared<std::function<void()>>();
@@ -2884,7 +2884,7 @@ int main() {
         auto pill = std::make_shared<FlexColumn>(children);
         pill->setBackgroundColor({0.18f, 0.2f, 0.28f, 0.96f});
         pill->setPadding(12);
-        pill->setFixedSize(96, 110);
+        pill->setFixedSize(148, 110);   // two to a row of the panel (304 inside)
         pill->setAlignment(Alignment::Center);
         return pill;
     };
@@ -2894,10 +2894,12 @@ int main() {
     auto qs_dnd_pill  = make_qs_toggle("🔕", "DND",       qs_dnd_switch);
     auto qs_dark_pill = make_qs_toggle("🌙", "Dark Mode", qs_dark_switch);
 
-    auto qs_toggles_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        qs_wifi_pill, std::make_shared<Spacer>(8, 1), qs_bt_pill,
-        std::make_shared<Spacer>(8, 1), qs_dnd_pill,
-        std::make_shared<Spacer>(8, 1), qs_dark_pill
+    auto qs_toggles_row = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
+        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
+            qs_wifi_pill, std::make_shared<Spacer>(8, 1), qs_bt_pill}),
+        std::make_shared<Spacer>(1, 8),
+        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
+            qs_dnd_pill, std::make_shared<Spacer>(8, 1), qs_dark_pill}),
     });
 
     // ── Focus mode toggle ── (carved into buildFocusToggleButton; qs_dnd_switch
@@ -3179,7 +3181,7 @@ int main() {
     auto qp_data_w = std::make_shared<TextWidget>("", 12.0f);
     qp_data_w->setColor({0.55f, 0.75f, 0.55f, 1.0f});
 
-    auto qs_panel = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
+    auto qs_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         // Header
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("Quick Settings", 17.0f),
@@ -4354,8 +4356,11 @@ int main() {
         std::make_shared<Spacer>(1, 8),
         power_confirm_row,
     });
+    qs_col->setPadding(18);
+    // Far taller than any screen: it scrolls. (As a plain column, all below the
+    // screen's edge was out of reach, the accessibility switches among it.)
+    auto qs_panel = std::make_shared<ScrollViewWidget>(qs_col);
     qs_panel->setBackgroundColor({0.1f, 0.12f, 0.18f, 0.96f});
-    qs_panel->setPadding(18);
     qs_panel->setFixedSize(340, 920);
     qs_panel->setStackAnchor(StackAnchor::TopRight);  // anchor near the tray, not centred
     qs_panel->setMarginAll(14.0f);                    // float clear of the screen edge
@@ -11736,10 +11741,10 @@ int main() {
                                 ? signalBars(n.signal_strength_) : "⇄";
                             std::string name = n.current_ssid_[0]
                                 ? std::string(n.current_ssid_) : "Ethernet";
-                            net_btn->setText(bars + " " + name);
+                            net_btn->setText(bars.empty() ? name : bars + " " + name);
                             qp_conn_w->setText("● " + name);
                             qp_ip_w->setText(std::string(n.ip_address_));
-                            if (n.current_ssid_[0])
+                            if (n.current_ssid_[0] && n.signal_strength_ < 0)
                                 qp_signal_w->setText(
                                     signalBars(n.signal_strength_) +
                                     std::format("  {} dBm", n.signal_strength_));

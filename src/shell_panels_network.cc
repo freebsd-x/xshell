@@ -791,9 +791,9 @@ void buildScreenCastPanel(ShellContext& ctx) {
                     for (uint32_t i = 0; i < pg.count_; ++i) {
                         const auto& r = pg.entries_[i];
                         std::string sig = r.signal_ >= 70 ? "▂▄▆█"
-                                        : r.signal_ >= 40 ? "▂▄▆░"
-                                        : r.signal_ >= 20 ? "▂▄░░"
-                                        :                   "▂░░░";
+                                        : r.signal_ >= 40 ? "▂▄▆"
+                                        : r.signal_ >= 20 ? "▂▄"
+                                        :                   "▂";
                         std::string proto = r.protocol_ == 1 ? "AirPlay" : r.protocol_ == 2 ? "Google Cast" : "Miracast";
                         std::string rname(r.name_);
                         auto btn = std::make_shared<ButtonWidget>(
@@ -855,7 +855,7 @@ void buildScreenCastPanel(ShellContext& ctx) {
 // former inline block.
 void buildRemoteDesktopPassForm(ShellContext& ctx) {
     auto rd_pass_input = std::make_shared<TextInputWidget>();
-    rd_pass_input->setPlaceholder("VNC password (blank = disable)");
+    rd_pass_input->setPlaceholder("New VNC password");
     rd_pass_input->setFixedSize(200, 28);
 
     auto rd_setpass_btn = std::make_shared<ButtonWidget>("Set", [rd_pass_input]() {

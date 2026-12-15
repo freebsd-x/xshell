@@ -327,10 +327,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     std::string iface_label = n.current_ssid_[0]
                         ? std::string(n.current_ssid_)
                         : "ETH";
-                    net_btn->setText(bars + " " + iface_label);
+                    net_btn->setText(bars.empty() ? iface_label : bars + " " + iface_label);
                     qp_conn_w->setText("● " + iface_label);
                     qp_ip_w->setText(std::string(n.ip_address_));
-                    if (n.current_ssid_[0])
+                    if (n.current_ssid_[0] && n.signal_strength_ < 0)
                         qp_signal_w->setText(
                             signalBars(n.signal_strength_) +
                             std::format("  {} dBm", n.signal_strength_));
