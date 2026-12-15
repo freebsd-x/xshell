@@ -7,10 +7,65 @@
 // (moved verbatim) the names it always used. It only reads them, as the
 // non-mutable lambda did.
 #include "shell_panels.h"
+#include "xkit/application.h"
+#include "xkit/overlay.h"
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <format>
 #include <thread>
+#include <utility>
+
+// ── The input method's choices (Hanja) ────────────────────────────────────────
+// Beside the caret of the window being typed into, which keeps the keyboard: the
+// compositor reads the number and arrow keys, and a click here picks a row.
+static std::array<ImChoiceRow, 9> g_ime_rows{};
+static void showImeChoices(const ImChoices& l) {
+    static uint64_t shown = 0;
+    if (shown) OverlayManager::instance().dismiss(std::exchange(shown, 0));
+    XApplication::requestFrame();
+    const uint32_t rows = std::min<uint32_t>(l.rows_, static_cast<uint32_t>(g_ime_rows.size()));
+    if (rows == 0) return;
+    const Theme& th = ThemeManager::getInstance().getCurrentTheme();
+    const Color dim{th.text.r, th.text.g, th.text.b, 0.6f};
+    const auto label = [](const std::string& s, float size, Color c) {
+        auto t = std::make_shared<TextWidget>(s, size);
+        t->setColor(c);
+        return t;
+    };
+    std::vector<std::shared_ptr<Widget>> list;
+    for (uint32_t i = 0; i < rows; ++i) {
+        const ImChoiceRow& r = g_ime_rows[i];
+        const bool on = i == l.selected_;
+        const Color text = on ? Color{1, 1, 1, 1} : th.text;
+        auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
+            label(std::to_string(i + 1), 12.0f, on ? text : dim), std::make_shared<Spacer>(10, 1),
+            label(r.text_, 18.0f, text), std::make_shared<Spacer>(12, 1), label(r.note_, 12.0f, on ? text : dim)});
+        row->setCrossAxisAlignment(CrossAxisAlignment::Center);
+        auto b = std::make_shared<ButtonWidget>(row, [i]() {
+            if (g_shell_xbus)
+                g_shell_xbus->Call("com.freebsdx.InputMethod", static_cast<uint32_t>(ImOpcode::Choose),
+                                   {reinterpret_cast<const uint8_t*>(&i), sizeof(i)}, nullptr);
+        });
+        b->setBackgroundColor(on ? th.accent : Color{0, 0, 0, 0});
+        b->setPadding(6);
+        list.push_back(b);
+    }
+    if (l.pages_ > 1)
+        list.push_back(label(std::to_string(l.page_ + 1) + " / " + std::to_string(l.pages_), 11.0f, dim));
+    auto card = std::make_shared<FlexColumn>(std::move(list));
+    card->setGap(2.0f);
+    card->setPadding(6.0f);
+    card->setBackgroundColor(th.surface);
+    card->setBorderRadius(8.0f);
+    OverlaySpec spec;
+    spec.content = std::move(card);
+    spec.anchor = overlay::Rect{l.x_, l.y_, 1.0f, l.height_ + 4.0f};
+    spec.preferred = overlay::Side::Below;
+    spec.on_dismiss = [] { shown = 0; };
+    shown = OverlayManager::instance().show(std::move(spec));
+    if (l.selected_ < rows) XApplication::announce(std::string(g_ime_rows[l.selected_].text_) + " " + g_ime_rows[l.selected_].note_);
+}
 
 void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& ch_overlay = ctx.ch_overlay;
@@ -1323,6 +1378,23 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 ColorProfileState st{};
                 std::memcpy(&st, msg.payload_, sizeof(st));
                 update_color_prof_ui(st);
+                return;
+            }
+
+            // The input method's list of choices (Hanja): its rows, then the list.
+            if (std::strcmp(msg.service_name_, "com.freebsdx.InputMethod") == 0 &&
+                msg.opcode_ == static_cast<uint32_t>(ImOpcode::ChoiceRow)) {
+                ImChoiceRow r{};
+                std::memcpy(&r, msg.payload_, sizeof(r));
+                r.text_[sizeof(r.text_) - 1] = r.note_[sizeof(r.note_) - 1] = '\0';
+                if (r.row_ < g_ime_rows.size()) g_ime_rows[r.row_] = r;
+                return;
+            }
+            if (std::strcmp(msg.service_name_, "com.freebsdx.InputMethod") == 0 &&
+                msg.opcode_ == static_cast<uint32_t>(ImOpcode::Choices)) {
+                ImChoices l{};
+                std::memcpy(&l, msg.payload_, sizeof(l));
+                showImeChoices(l);
                 return;
             }
 
