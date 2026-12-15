@@ -1566,13 +1566,13 @@ void buildPowerMenuPanel(ShellContext& ctx) {
     *ctx.power_restart_btn = ButtonWidget(ctx.power_restart_btn->child(),
         [power_confirm_row = ctx.power_confirm_row, power_pending, power_confirm_lbl]() {
             *power_pending = static_cast<uint32_t>(PowerOpcode::Reboot);
-            power_confirm_lbl->setText("Restart now?");
+            power_confirm_lbl->setText("Save your work. Restart?");
             power_confirm_row->setVisibility(true);
         });
     *ctx.power_shutdown_btn = ButtonWidget(ctx.power_shutdown_btn->child(),
         [power_confirm_row = ctx.power_confirm_row, power_pending, power_confirm_lbl]() {
             *power_pending = 0x02u; // SystemOpcode::Shutdown
-            power_confirm_lbl->setText("Shut down now?");
+            power_confirm_lbl->setText("Save your work. Shut down?");
             power_confirm_row->setVisibility(true);
         });
 }

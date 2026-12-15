@@ -820,7 +820,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     auto wifi_ssid_lbl       = std::make_shared<TextWidget>("", 11.0f);
     wifi_ssid_lbl->setColor({0.6f, 0.85f, 1.0f, 1.0f});
     auto wifi_pass_input     = std::make_shared<TextInputWidget>();
-    wifi_pass_input->setPlaceholder("Password");
+    wifi_pass_input->setPlaceholder("Password (empty if saved)");
     auto wifi_join_btn = std::make_shared<ButtonWidget>("Join",
         [wifi_connect_col = ctx.wifi_connect_col, wifi_selected_ssid, wifi_pass_input]() {
             if (!g_shell_xbus || wifi_selected_ssid->empty()) return;
