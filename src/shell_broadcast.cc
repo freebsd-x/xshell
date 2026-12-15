@@ -127,12 +127,9 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& update_loc_ui = ctx.update_loc_ui;
     auto& rebuild_aout = ctx.rebuild_aout;
     auto& update_stout_ui = ctx.update_stout_ui;
-    auto& update_rot_ui = ctx.update_rot_ui;
     auto& update_mic_mute_ui = ctx.update_mic_mute_ui;
     auto& rebuild_startup = ctx.rebuild_startup;
-    auto& rebuild_syslog = ctx.rebuild_syslog;
     auto& rebuild_dl = ctx.rebuild_dl;
-    auto& update_auto_br_ui = ctx.update_auto_br_ui;
     auto& rebuild_sshkey = ctx.rebuild_sshkey;
     auto& update_rrate_ui = ctx.update_rrate_ui;
     auto& rebuild_envvar = ctx.rebuild_envvar;
@@ -145,7 +142,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& rebuild_pkg_upd = ctx.rebuild_pkg_upd;
     auto& update_cursor_size_ui = ctx.update_cursor_size_ui;
     auto& rebuild_zfs = ctx.rebuild_zfs;
-    auto& update_hotspot_ui = ctx.update_hotspot_ui;
     auto& rebuild_jails = ctx.rebuild_jails;
     auto& update_disp_scale_ui = ctx.update_disp_scale_ui;
     auto& rebuild_perms = ctx.rebuild_perms;
@@ -153,7 +149,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& update_ft_ui = ctx.update_ft_ui;
     auto& update_color_prof_ui = ctx.update_color_prof_ui;
     auto& rebuild_im = ctx.rebuild_im;
-    auto& update_stylus_ui = ctx.update_stylus_ui;
     auto& rebuild_captures = ctx.rebuild_captures;
     auto& update_ntp_ui = ctx.update_ntp_ui;
     auto& rebuild_be = ctx.rebuild_be;
@@ -245,31 +240,24 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& rebuild_bkp = ctx.rebuild_bkp;
     auto& update_ptr_ui = ctx.update_ptr_ui;
     auto& rebuild_rem = ctx.rebuild_rem;
-    auto& update_sa_ui = ctx.update_sa_ui;
     auto& rebuild_xfr = ctx.rebuild_xfr;
     auto& update_sndfx_ui = ctx.update_sndfx_ui;
     auto& rebuild_gc = ctx.rebuild_gc;
-    auto& update_captions_ui = ctx.update_captions_ui;
     auto& rebuild_swifi = ctx.rebuild_swifi;
-    auto& update_dsaver_ui = ctx.update_dsaver_ui;
     auto& rebuild_seckey = ctx.rebuild_seckey;
-    auto& update_fastchg_ui = ctx.update_fastchg_ui;
     auto& rebuild_txtrep = ctx.rebuild_txtrep;
     auto& update_silence_ui = ctx.update_silence_ui;
     auto& rebuild_applimit = ctx.rebuild_applimit;
     auto& update_bhealth_ui = ctx.update_bhealth_ui;
     auto& rebuild_notifsnd = ctx.rebuild_notifsnd;
-    auto& update_ttone_ui = ctx.update_ttone_ui;
     auto& rebuild_litem = ctx.rebuild_litem;
     auto& update_ostore_ui = ctx.update_ostore_ui;
     auto& rebuild_tdev = ctx.rebuild_tdev;
     auto& update_monoaud_ui = ctx.update_monoaud_ui;
     auto& rebuild_kbsc = ctx.rebuild_kbsc;
-    auto& update_stagemgr_ui = ctx.update_stagemgr_ui;
     auto& rebuild_dapp = ctx.rebuild_dapp;
     auto& arch_status_lbl = ctx.arch_status_lbl;
     auto& iapps_prog_lbl = ctx.iapps_prog_lbl;
-    auto& rdp_status_lbl = ctx.rdp_status_lbl;
     auto& rebuild_cam_dev = ctx.rebuild_cam_dev;
     auto& rebuild_clip = ctx.rebuild_clip;
     auto& rebuild_disk_usage = ctx.rebuild_disk_usage;
@@ -279,7 +267,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& rebuild_iapps = ctx.rebuild_iapps;
     auto& rebuild_indev = ctx.rebuild_indev;
     auto& rebuild_keychain = ctx.rebuild_keychain;
-    auto& rebuild_rdp = ctx.rebuild_rdp;
     auto& rebuild_scap = ctx.rebuild_scap;
     auto& rebuild_seats = ctx.rebuild_seats;
     auto& rebuild_store = ctx.rebuild_store;
@@ -289,7 +276,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& unlock_locked = ctx.unlock_locked;
     auto& unlock_status_lbl = ctx.unlock_status_lbl;
     auto& update_a11y_ui_c = ctx.update_a11y_ui_c;
-    auto& update_dock_ui = ctx.update_dock_ui;
     auto& update_gest_ui = ctx.update_gest_ui;
     auto& update_gpu_ui = ctx.update_gpu_ui;
     auto& update_locale_ui = ctx.update_locale_ui;
@@ -1208,15 +1194,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
-            // Rotation lock toggled or sensor auto-rotated — sync QS row
-            if (std::strcmp(msg.service_name_, "com.freebsdx.RotationLock") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(RotationLockOpcode::StateChanged)) {
-                RotationLockState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_rot_ui(st);
-                return;
-            }
-
             // Audio sink plugged/unplugged — rebuild output pill row
             if (std::strcmp(msg.service_name_, "com.freebsdx.AudioOutput") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(AudioOutputOpcode::SinkChanged)) {
@@ -1230,15 +1207,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 ScreenTimeoutState st{};
                 std::memcpy(&st, msg.payload_, sizeof(st));
                 update_stout_ui(st);
-                return;
-            }
-
-            // Auto-brightness toggled or sensor reading updated — sync QS row
-            if (std::strcmp(msg.service_name_, "com.freebsdx.AutoBrightness") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(AutoBrightnessOpcode::StateChanged)) {
-                AutoBrightnessState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_auto_br_ui(st);
                 return;
             }
 
@@ -1340,15 +1308,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
-            // Hotspot state changed (client joined/left or toggled externally)
-            if (std::strcmp(msg.service_name_, "com.freebsdx.Hotspot") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(HotspotToggleOpcode::StateChanged)) {
-                HotspotState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_hotspot_ui(st);
-                return;
-            }
-
             // Jail started or stopped — re-poll list
             if (std::strcmp(msg.service_name_, "com.freebsdx.Jails") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(JailOpcode::JailsChanged)) {
@@ -1411,15 +1370,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
             if (std::strcmp(msg.service_name_, "com.freebsdx.InputMethod") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(ImOpcode::MethodChanged)) {
                 if (rebuild_im && *rebuild_im) (*rebuild_im)();
-                return;
-            }
-
-            // Stylus connected/disconnected or settings changed
-            if (std::strcmp(msg.service_name_, "com.freebsdx.Stylus") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(StylusOpcode::StateChanged)) {
-                StylusState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_stylus_ui(st);
                 return;
             }
 
@@ -1555,15 +1505,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
             if (std::strcmp(msg.service_name_, "com.freebsdx.Containers") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(ContainerOpcode::ContainersChanged)) {
                 if (rebuild_containers && *rebuild_containers) (*rebuild_containers)();
-                return;
-            }
-
-            // Dock position or auto-hide changed (e.g. from Settings app)
-            if (std::strcmp(msg.service_name_, "com.freebsdx.Dock") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(DockOpcode::SettingsChanged)) {
-                DockSettings st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_dock_ui(st);
                 return;
             }
 
@@ -1722,7 +1663,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
 
             // Clipboard history: new entry added
             if (std::strcmp(msg.service_name_, "com.freebsdx.ClipboardHistory") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(ClipHistoryOpcode::EntryAdded)) {
+                msg.opcode_ == static_cast<uint32_t>(ClipboardHistoryOpcode::HistoryChanged)) {
                 if (rebuild_clip && *rebuild_clip) (*rebuild_clip)();
                 return;
             }
@@ -1749,14 +1690,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 AccessibilitySettings cfg{};
                 std::memcpy(&cfg, msg.payload_, sizeof(cfg));
                 update_a11y_ui_c(cfg);
-                return;
-            }
-
-            // Remote desktop session list changed
-            if (std::strcmp(msg.service_name_, "com.freebsdx.RemoteDesktop") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(RemoteDesktopSessionOpcode::SessionChanged)) {
-                if (rebuild_rdp && *rebuild_rdp) (*rebuild_rdp)();
-                rdp_status_lbl->setText("");
                 return;
             }
 
@@ -1859,13 +1792,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 if (rebuild_rem && *rebuild_rem) (*rebuild_rem)();
                 return;
             }
-            if (std::strcmp(msg.service_name_, "com.freebsdx.SpatialAudio") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(SpatialAudioOpcode::ConfigChanged)) {
-                SpatialAudioConfig cfg{};
-                std::memcpy(&cfg, msg.payload_, sizeof(cfg));
-                update_sa_ui(cfg);
-                return;
-            }
             if (std::strcmp(msg.service_name_, "com.freebsdx.Transfer") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(TransferOpcode::TransferChanged)) {
                 if (rebuild_xfr && *rebuild_xfr) (*rebuild_xfr)();
@@ -1883,35 +1809,14 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 if (rebuild_gc && *rebuild_gc) (*rebuild_gc)();
                 return;
             }
-            if (std::strcmp(msg.service_name_, "com.freebsdx.LiveCaptions") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(LiveCaptionsOpcode::StateChanged)) {
-                LiveCaptionsState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_captions_ui(st);
-                return;
-            }
             if (std::strcmp(msg.service_name_, "com.freebsdx.SavedWifi") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(SavedWifiOpcode::SavedListChanged)) {
                 if (rebuild_swifi && *rebuild_swifi) (*rebuild_swifi)();
                 return;
             }
-            if (std::strcmp(msg.service_name_, "com.freebsdx.DataSaver") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(DataSaverOpcode::StateChanged)) {
-                DataSaverState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_dsaver_ui(st);
-                return;
-            }
             if (std::strcmp(msg.service_name_, "com.freebsdx.SecurityKey") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(SecurityKeyOpcode::KeysChanged)) {
                 if (rebuild_seckey && *rebuild_seckey) (*rebuild_seckey)();
-                return;
-            }
-            if (std::strcmp(msg.service_name_, "com.freebsdx.FastCharging") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(FastChargingOpcode::StateChanged)) {
-                FastChargingState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_fastchg_ui(st);
                 return;
             }
             if (std::strcmp(msg.service_name_, "com.freebsdx.TextReplacement") == 0 &&
@@ -1957,13 +1862,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 if (rebuild_notifsnd && *rebuild_notifsnd) (*rebuild_notifsnd)();
                 return;
             }
-            if (std::strcmp(msg.service_name_, "com.freebsdx.TrueTone") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(TrueToneOpcode::StateChanged)) {
-                TrueToneState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_ttone_ui(st);
-                return;
-            }
             if (std::strcmp(msg.service_name_, "com.freebsdx.LoginItems") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(LoginItemOpcode::ItemsChanged)) {
                 if (rebuild_litem && *rebuild_litem) (*rebuild_litem)();
@@ -1991,13 +1889,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
             if (std::strcmp(msg.service_name_, "com.freebsdx.KeyboardShortcuts") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(KeyboardShortcutOpcode::ShortcutsChanged)) {
                 if (rebuild_kbsc && *rebuild_kbsc) (*rebuild_kbsc)();
-                return;
-            }
-            if (std::strcmp(msg.service_name_, "com.freebsdx.StageManager") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(StageManagerOpcode::StateChanged)) {
-                StageManagerState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                update_stagemgr_ui(st);
                 return;
             }
             if (std::strcmp(msg.service_name_, "com.freebsdx.DefaultApps") == 0 &&

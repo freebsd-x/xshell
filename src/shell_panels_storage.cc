@@ -1047,22 +1047,6 @@ void buildActiveTransfersPanel(ShellContext& ctx) {
                 auto bar = std::make_shared<ProgressBarWidget>(pct);
                 bar->setFixedSize(200, 6);
 
-                auto id_str = std::make_shared<std::string>(tp.id_);
-                auto cancel_btn = std::make_shared<ButtonWidget>("Cancel");
-                cancel_btn->setFixedSize(60, 22);
-                cancel_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
-                cancel_btn->onClick([id_str, xfrf_weak]() {
-                    if (!g_shell_xbus) return;
-                    TransferActionRequest req{};
-                    std::strncpy(req.id_, id_str->c_str(), sizeof(req.id_)-1);
-                    g_shell_xbus->Call("com.freebsdx.Transfer",
-                        static_cast<uint32_t>(TransferOpcode::CancelTransfer),
-                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                        [xfrf_weak](const XBusMessage&) {
-                            if (auto xfrf = xfrf_weak.lock(); xfrf && xfrf->rw.lock())
-                                (*xfrf->rw.lock())();
-                        });
-                });
 
                 auto name_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                     name_lbl,
@@ -1076,8 +1060,6 @@ void buildActiveTransfersPanel(ShellContext& ctx) {
                     size_lbl,
                     std::make_shared<Spacer>(8, 1),
                     speed_lbl,
-                    std::make_shared<Spacer>(1, 1, true),
-                    cancel_btn,
                 });
                 auto entry = std::make_shared<FlexColumn>();
                 entry->addChild(name_row);

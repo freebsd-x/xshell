@@ -705,7 +705,7 @@ void buildLoginItemsPanel(ShellContext& ctx) {
 // the trust flag and posts SetTrust). Behaviour identical to the former inline
 // block.
 void buildTrustedDevicesPanel(ShellContext& ctx) {
-    ctx.tdev_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x90 Trusted Devices", 14.0f);
+    ctx.tdev_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x90 Known Bluetooth Devices", 14.0f);
     ctx.tdev_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
     ctx.tdev_count_lbl = std::make_shared<TextWidget>("", 11.0f);
     ctx.tdev_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
@@ -740,37 +740,15 @@ void buildTrustedDevicesPanel(ShellContext& ctx) {
                 if (!dp.valid_) return;
                 if (page == 0) tdf->col->clearChildren();
 
-                auto trusted = std::make_shared<uint32_t>(dp.trusted_ ? 1u : 0u);
 
                 auto name_lbl = std::make_shared<TextWidget>(
                     dp.device_name_[0] ? dp.device_name_ : "Unknown Device", 11.0f);
                 name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
 
-                auto state_lbl = std::make_shared<TextWidget>(
-                    *trusted ? "Trusted" : "Blocked", 10.0f);
-                state_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
 
-                auto dev_name_val = std::make_shared<std::string>(dp.device_name_);
-                auto toggle_btn = std::make_shared<ButtonWidget>("Toggle");
-                toggle_btn->setFixedSize(64, 22);
-                toggle_btn->onClick([dev_name_val, trusted, state_lbl]() {
-                    if (!g_shell_xbus) return;
-                    *trusted = *trusted ? 0u : 1u;
-                    state_lbl->setText(*trusted ? "Trusted" : "Blocked");
-                    TrustedDeviceRequest req{};
-                    std::strncpy(req.device_name_, dev_name_val->c_str(), sizeof(req.device_name_) - 1);
-                    req.trusted_ = *trusted;
-                    g_shell_xbus->Call("com.freebsdx.TrustedDevices",
-                        static_cast<uint32_t>(TrustedDeviceOpcode::SetTrust),
-                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-                });
 
                 auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                     name_lbl,
-                    std::make_shared<Spacer>(1, 1, true),
-                    state_lbl,
-                    std::make_shared<Spacer>(8, 1),
-                    toggle_btn,
                 });
                 tdf->col->addChild(row);
 
@@ -1058,12 +1036,10 @@ void buildRemindersPanel(ShellContext& ctx) {
     };
 }
 
-// Clipboard History (in-rebuild fetcher). Header + count label + result column + a
-// Clear button; rebuild_clip builds a local ClipFetcher that pages
-// com.freebsdx.ClipHistory ListEntries (per-entry truncated preview + relative
-// timestamp + Paste button that posts PasteEntry). Clear wipes the service and
-// resets the column/count. The ClipFetcher struct stays builder-local. Refreshed
-// on loop_tick%30. Behaviour identical to the former inline block.
+// Clipboard History. Header + count label + result column + a Clear button;
+// rebuild_clip builds a local ClipFetcher that pages com.freebsdx.ClipboardHistory
+// GetPage: the start of each text, how old it is, and Copy, which puts all of it on
+// the clipboard again. Clear keeps pinned entries. Refreshed on HistoryChanged.
 void buildClipboardHistoryPanel(ShellContext& ctx) {
     ctx.clip_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\x8b Clipboard History", 14.0f);
     ctx.clip_count_lbl = std::make_shared<TextWidget>("", 11.0f);
@@ -1072,12 +1048,10 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
     ctx.clip_col->setGap(4);
 
     ctx.clip_clear_btn = std::make_shared<ButtonWidget>("\xf0\x9f\x97\x91 Clear",
-        [clip_col = ctx.clip_col, clip_count_lbl = ctx.clip_count_lbl]() {
+        []() {
             if (!g_shell_xbus) return;
             g_shell_xbus->Call("com.freebsdx.ClipboardHistory",
-                static_cast<uint32_t>(ClipHistoryOpcode::Clear), {}, nullptr);
-            clip_col->clearChildren();
-            clip_count_lbl->setText("0 entries");
+                static_cast<uint32_t>(ClipboardHistoryOpcode::Clear), {}, nullptr);
         });
     ctx.clip_clear_btn->setFixedSize(72, 26);
     ctx.clip_clear_btn->setBackgroundColor({0.40f, 0.18f, 0.18f, 1.0f});
@@ -1098,15 +1072,15 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
         pf->count = clip_count_lbl;
         pf->fetch = [pf_weak = std::weak_ptr<ClipFetcher>(pf)](uint32_t page) {
             if (!g_shell_xbus) return;
-            uint32_t pg = page;
+            ClipHistoryPageRequest req{};
+            req.page_ = page;
             g_shell_xbus->Call("com.freebsdx.ClipboardHistory",
-                static_cast<uint32_t>(ClipHistoryOpcode::ListEntries),
-                {reinterpret_cast<const uint8_t*>(&pg),
-                 reinterpret_cast<const uint8_t*>(&pg) + sizeof(pg)},
+                static_cast<uint32_t>(ClipboardHistoryOpcode::GetPage),
+                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
                 [pf_weak, page](const XBusMessage& resp) {
                     auto pf = pf_weak.lock();
                     if (!pf) return;
-                    ClipHistoryPageFlat pg{};
+                    ClipHistoryPage pg{};
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0) {
                         pf->total = pg.total_;
@@ -1114,16 +1088,21 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
                             pg.total_, pg.total_ == 1 ? "y" : "ies"));
                     }
                     if (pg.valid_) {
-                        std::string preview(pg.preview_);
-                        if (preview.size() > 36)
-                            preview = preview.substr(0, 35) + "\xe2\x80\xa6";
+                        pg.entry_.text_[sizeof(pg.entry_.text_) - 1] = '\0';
+                        std::string preview(pg.entry_.text_);
+                        std::replace(preview.begin(), preview.end(), '\n', ' ');
+                        if (preview.size() > 36) {
+                            size_t cut = 35;   // not in the middle of a character
+                            while (cut > 0 && (static_cast<unsigned char>(preview[cut]) & 0xC0) == 0x80) --cut;
+                            preview = preview.substr(0, cut) + "\xe2\x80\xa6";
+                        }
                         auto prev_lbl = std::make_shared<TextWidget>(preview, 10.0f);
                         prev_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
                         prev_lbl->setFlexGrow(1.0f);
 
                         // Timestamp: relative label
                         uint32_t age = static_cast<uint32_t>(std::time(nullptr))
-                                       - pg.timestamp_;
+                                       - pg.entry_.timestamp_;
                         std::string ts = age < 60    ? "just now"
                                        : age < 3600  ? std::format("{}m ago", age / 60)
                                        : age < 86400 ? std::format("{}h ago", age / 3600)
@@ -1131,16 +1110,16 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
                         auto ts_lbl = std::make_shared<TextWidget>(ts, 10.0f);
                         ts_lbl->setColor({0.40f, 0.40f, 0.45f, 1.0f});
 
-                        uint32_t idx = pg.index_;
-                        auto paste_btn = std::make_shared<ButtonWidget>("Paste",
-                            [idx]() {
+                        uint32_t id = pg.entry_.id_;
+                        auto paste_btn = std::make_shared<ButtonWidget>("Copy",
+                            [id]() {
                                 if (!g_shell_xbus) return;
-                                ClipHistorySelectRequest req{};
-                                req.index_ = idx;
+                                ClipHistoryIdRequest req{};
+                                req.id_ = id;
                                 std::vector<uint8_t> buf(sizeof(req));
                                 std::memcpy(buf.data(), &req, sizeof(req));
                                 g_shell_xbus->Call("com.freebsdx.ClipboardHistory",
-                                    static_cast<uint32_t>(ClipHistoryOpcode::PasteEntry),
+                                    static_cast<uint32_t>(ClipboardHistoryOpcode::Copy),
                                     buf, nullptr);
                             });
                         paste_btn->setFixedSize(50, 22);

@@ -318,6 +318,21 @@ void buildBookmarksPanel(ShellContext& ctx) {
     };
 }
 
+// A saved network that couldn't be changed: says why.
+static void sayWifiProblem(const XBusMessage& r) {
+    SavedWifiResult res{};
+    std::memcpy(&res, r.payload_, sizeof(res));
+    if (res.ok_ || !g_shell_xbus) return;
+    res.message_[sizeof(res.message_) - 1] = '\0';
+    NotificationPayload note{};
+    note.timeout_ms_ = 6000;
+    std::strncpy(note.app_name_, "Wi-Fi", sizeof(note.app_name_) - 1);
+    std::strncpy(note.title_, "Saved network not changed", sizeof(note.title_) - 1);
+    std::strncpy(note.message_, res.message_, sizeof(note.message_) - 1);
+    g_shell_xbus->Call("com.freebsdx.Notification", static_cast<uint32_t>(NotificationOpcode::Post),
+                       {reinterpret_cast<const uint8_t*>(&note), sizeof(note)}, nullptr);
+}
+
 // Saved Wi-Fi Networks (outer-scope-fetcher list). Header + count label + result
 // column; the SwifiFetcher struct + swf shared_ptr live at builder scope and are
 // captured by rebuild_swifi. fetch pages com.freebsdx.SavedWifi ListSaved
@@ -362,23 +377,24 @@ void buildSavedWifiPanel(ShellContext& ctx) {
                 static const char* kSecLabels[] = {"Open", "WPA2", "WPA3"};
                 const char* sec = sp.security_type_ < 3 ? kSecLabels[sp.security_type_] : "Open";
 
-                auto ssid_lbl = std::make_shared<TextWidget>(
-                    std::string("\xf0\x9f\x93\xb6 ") + (sp.ssid_[0] ? sp.ssid_ : "Unknown"), 11.0f);
+                // (A name can fill all 32 bytes.)
+                const std::string ssid(sp.ssid_, strnlen(sp.ssid_, sizeof(sp.ssid_)));
+                auto ssid_lbl = std::make_shared<TextWidget>("\xf0\x9f\x93\xb6 " + (ssid.empty() ? "Unknown" : ssid), 11.0f);
                 ssid_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
 
                 auto sec_lbl = std::make_shared<TextWidget>(sec, 10.0f);
                 sec_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
 
                 auto auto_sw = std::make_shared<SwitchWidget>(sp.auto_connect_ != 0);
-                auto ssid_val = std::make_shared<std::string>(sp.ssid_);
+                auto ssid_val = std::make_shared<std::string>(ssid);
                 auto_sw->setOnChanged([ssid_val](bool on) {
                     if (!g_shell_xbus) return;
                     SavedWifiAutoConnectRequest req{};
-                    std::strncpy(req.ssid_, ssid_val->c_str(), sizeof(req.ssid_) - 1);
+                    std::memcpy(req.ssid_, ssid_val->data(), std::min(ssid_val->size(), sizeof(req.ssid_)));
                     req.auto_connect_ = on ? 1u : 0u;
                     g_shell_xbus->Call("com.freebsdx.SavedWifi",
                         static_cast<uint32_t>(SavedWifiOpcode::SetAutoConnect),
-                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
+                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, &sayWifiProblem);
                 });
 
                 auto forget_btn = std::make_shared<ButtonWidget>("Forget");
@@ -387,11 +403,12 @@ void buildSavedWifiPanel(ShellContext& ctx) {
                 forget_btn->onClick([ssid_val, swf_weak]() {
                     if (!g_shell_xbus) return;
                     SavedWifiForgetRequest req{};
-                    std::strncpy(req.ssid_, ssid_val->c_str(), sizeof(req.ssid_) - 1);
+                    std::memcpy(req.ssid_, ssid_val->data(), std::min(ssid_val->size(), sizeof(req.ssid_)));
                     g_shell_xbus->Call("com.freebsdx.SavedWifi",
                         static_cast<uint32_t>(SavedWifiOpcode::ForgetNetwork),
                         {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                        [swf_weak](const XBusMessage&) {
+                        [swf_weak](const XBusMessage& r) {
+                            sayWifiProblem(r);
                             if (auto swf = swf_weak.lock(); swf && swf->rw.lock())
                                 (*swf->rw.lock())();
                         });
@@ -424,203 +441,6 @@ void buildSavedWifiPanel(ShellContext& ctx) {
     *ctx.rebuild_swifi = [swifi_col = ctx.swifi_col, swf]() {
         swifi_col->clearChildren();
         if (swf->fetch) swf->fetch(0);
-    };
-}
-
-// Remote Desktop (in-rebuild fetcher + connect form). Header + count label +
-// result column + a collapsible connect form (host/user/pass inputs + RDP/VNC
-// protocol toggle + Connect button, all held by rdp_form_col) + a toggle button.
-// rebuild_rdp builds a local RdpFetcher that pages com.freebsdx.RemoteDesktop
-// ListSessions (per-session protocol/direction badge + host/user + state dot +
-// Disconnect). Only header/count/col/form-col/status/toggle-btn + rebuild_rdp
-// escape; the form widgets stay builder-local. rdp_status_lbl also escapes (it is
-// captured by broadcast/reply/timer). Refreshed on loop_tick%30. Behaviour
-// identical to the former inline block.
-void buildRemoteDesktopPanel(ShellContext& ctx) {
-    ctx.rdp_hdr_lbl    = std::make_shared<TextWidget>("\xf0\x9f\x96\xa5 Remote Desktop", 14.0f);
-    ctx.rdp_count_lbl  = std::make_shared<TextWidget>("", 11.0f);
-    ctx.rdp_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-    ctx.rdp_col        = std::make_shared<FlexColumn>();
-    ctx.rdp_col->setGap(5);
-
-    // Connect form (collapsed by default)
-    ctx.rdp_form_col   = std::make_shared<FlexColumn>();
-    ctx.rdp_form_col->setGap(5);
-    ctx.rdp_form_col->setVisibility(false);
-    auto rdp_host_input = std::make_shared<TextInputWidget>();
-    rdp_host_input->setPlaceholder("Host or IP\xe2\x80\xa6");
-    rdp_host_input->setFlexGrow(1.0f);
-    auto rdp_user_input = std::make_shared<TextInputWidget>();
-    rdp_user_input->setPlaceholder("Username\xe2\x80\xa6");
-    rdp_user_input->setFlexGrow(1.0f);
-    auto rdp_pass_input = std::make_shared<TextInputWidget>();
-    rdp_pass_input->setPlaceholder("Password\xe2\x80\xa6");
-    /* password mode unsupported */
-    rdp_pass_input->setFlexGrow(1.0f);
-    auto rdp_proto_cur  = std::make_shared<uint32_t>(0u); // 0=RDP, 1=VNC
-    auto rdp_rdp_btn    = std::make_shared<ButtonWidget>("RDP", [](){});
-    auto rdp_vnc_btn    = std::make_shared<ButtonWidget>("VNC", [](){});
-    rdp_rdp_btn->setFixedSize(50, 24);
-    rdp_vnc_btn->setFixedSize(50, 24);
-    rdp_rdp_btn->setBackgroundColor({0.25f, 0.45f, 0.70f, 1.0f});
-    rdp_vnc_btn->setBackgroundColor({0.18f, 0.20f, 0.28f, 1.0f});
-
-    auto rdp_proto_hl = [rdp_rdp_btn, rdp_vnc_btn, rdp_proto_cur]() {
-        rdp_rdp_btn->setBackgroundColor(*rdp_proto_cur == 0
-            ? Color{0.25f, 0.45f, 0.70f, 1.0f}
-            : Color{0.18f, 0.20f, 0.28f, 1.0f});
-        rdp_vnc_btn->setBackgroundColor(*rdp_proto_cur == 1
-            ? Color{0.25f, 0.45f, 0.70f, 1.0f}
-            : Color{0.18f, 0.20f, 0.28f, 1.0f});
-    };
-    rdp_rdp_btn->onClick([rdp_proto_cur, rdp_proto_hl]() {
-        *rdp_proto_cur = 0; rdp_proto_hl();
-    });
-    rdp_vnc_btn->onClick([rdp_proto_cur, rdp_proto_hl]() {
-        *rdp_proto_cur = 1; rdp_proto_hl();
-    });
-
-    ctx.rdp_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.rdp_status_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-
-    auto rdp_connect_btn = std::make_shared<ButtonWidget>("Connect",
-        [rdp_host_input, rdp_user_input, rdp_pass_input,
-         rdp_proto_cur, rdp_status_lbl = ctx.rdp_status_lbl]() {
-            if (!g_shell_xbus) return;
-            RemoteDesktopConnectRequest req{};
-            std::strncpy(req.host_,     rdp_host_input->getText().c_str(),
-                         sizeof(req.host_)     - 1);
-            std::strncpy(req.user_,     rdp_user_input->getText().c_str(),
-                         sizeof(req.user_)     - 1);
-            std::strncpy(req.password_, rdp_pass_input->getText().c_str(),
-                         sizeof(req.password_) - 1);
-            req.protocol_ = *rdp_proto_cur;
-            req.port_     = 0u;
-            rdp_status_lbl->setText("Connecting\xe2\x80\xa6");
-            rdp_status_lbl->setColor({0.65f, 0.65f, 0.35f, 1.0f});
-            std::vector<uint8_t> buf(sizeof(req));
-            std::memcpy(buf.data(), &req, sizeof(req));
-            g_shell_xbus->Call("com.freebsdx.RemoteDesktop",
-                static_cast<uint32_t>(RemoteDesktopSessionOpcode::Connect), buf, nullptr);
-            rdp_pass_input->setText("");
-        });
-    rdp_connect_btn->setFixedSize(76, 28);
-    rdp_connect_btn->setBackgroundColor({0.20f, 0.38f, 0.55f, 1.0f});
-
-    // Toggle button for connect form
-    ctx.rdp_toggle_btn = std::make_shared<ButtonWidget>("\xe2\x9e\x95 Connect",
-        [rdp_form_col = ctx.rdp_form_col]() {
-            rdp_form_col->setVisibility(!rdp_form_col->isVisible());
-        });
-    ctx.rdp_toggle_btn->setFixedSize(88, 26);
-    ctx.rdp_toggle_btn->setBackgroundColor({0.20f, 0.35f, 0.22f, 1.0f});
-
-    ctx.rdp_form_col->addChild(std::make_shared<FlexRow>(
-        std::vector<std::shared_ptr<Widget>>{rdp_host_input}));
-    ctx.rdp_form_col->addChild(std::make_shared<FlexRow>(
-        std::vector<std::shared_ptr<Widget>>{
-            rdp_user_input, std::make_shared<Spacer>(6, 1), rdp_pass_input}));
-    ctx.rdp_form_col->addChild(std::make_shared<FlexRow>(
-        std::vector<std::shared_ptr<Widget>>{
-            rdp_rdp_btn, std::make_shared<Spacer>(6, 1), rdp_vnc_btn,
-            std::make_shared<Spacer>(1, 1, true), rdp_connect_btn}));
-    ctx.rdp_form_col->addChild(ctx.rdp_status_lbl);
-
-    ctx.rebuild_rdp = std::make_shared<std::function<void()>>();
-    *ctx.rebuild_rdp = [rdp_col = ctx.rdp_col, rdp_count_lbl = ctx.rdp_count_lbl,
-                    rrp_weak = std::weak_ptr<std::function<void()>>(ctx.rebuild_rdp)]() {
-        if (!g_shell_xbus) return;
-        rdp_col->clearChildren();
-        struct RdpFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::shared_ptr<TextWidget>   count;
-            std::function<void(uint32_t)> fetch;
-            uint32_t total{0};
-        };
-        auto pf = std::make_shared<RdpFetcher>();
-        pf->col   = rdp_col;
-        pf->count = rdp_count_lbl;
-        pf->fetch = [pf_weak = std::weak_ptr<RdpFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg = page;
-            g_shell_xbus->Call("com.freebsdx.RemoteDesktop",
-                static_cast<uint32_t>(RemoteDesktopSessionOpcode::ListSessions),
-                {reinterpret_cast<const uint8_t*>(&pg),
-                 reinterpret_cast<const uint8_t*>(&pg) + sizeof(pg)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    RemoteDesktopPage dp{};
-                    std::memcpy(&dp, resp.payload_, sizeof(dp));
-                    if (page == 0) {
-                        pf->total = dp.total_;
-                        pf->count->setText(dp.total_ == 0
-                            ? "No sessions"
-                            : std::format("{} session{}", dp.total_,
-                                          dp.total_ == 1 ? "" : "s"));
-                    }
-                    if (dp.valid_) {
-                        // Protocol + direction badge
-                        const char* proto = dp.protocol_ == 0 ? "RDP" : "VNC";
-                        const char* arrow = dp.direction_ == 0
-                            ? "\xe2\x86\x99"  // ↙ inbound
-                            : "\xe2\x86\x97"; // ↗ outbound
-                        auto badge_lbl = std::make_shared<TextWidget>(
-                            std::format("{}{}", proto, arrow), 10.0f);
-                        badge_lbl->setColor({0.45f, 0.65f, 0.90f, 1.0f});
-                        badge_lbl->setFixedSize(40, 16);
-
-                        auto host_lbl = std::make_shared<TextWidget>(
-                            std::string(dp.host_), 11.0f);
-                        host_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
-                        host_lbl->setFlexGrow(1.0f);
-
-                        auto user_lbl = std::make_shared<TextWidget>(
-                            std::string(dp.user_), 10.0f);
-                        user_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
-
-                        // State dot
-                        const char* dot = dp.state_ == 0 ? "\xf0\x9f\x9f\xa1"  // 🟡
-                                        : dp.state_ == 1 ? "\xf0\x9f\x9f\xa2"  // 🟢
-                                        :                  "\xe2\x97\x8f";      // ⚫
-                        auto state_lbl = std::make_shared<TextWidget>(dot, 10.0f);
-
-                        uint32_t sid = dp.session_id_;
-                        auto disc_btn = std::make_shared<ButtonWidget>("Disconnect",
-                            [sid]() {
-                                if (!g_shell_xbus) return;
-                                RemoteDesktopSessionRequest req{};
-                                req.session_id_ = sid;
-                                std::vector<uint8_t> buf(sizeof(req));
-                                std::memcpy(buf.data(), &req, sizeof(req));
-                                g_shell_xbus->Call("com.freebsdx.RemoteDesktop",
-                                    static_cast<uint32_t>(
-                                        RemoteDesktopSessionOpcode::Disconnect),
-                                    buf, nullptr);
-                            });
-                        disc_btn->setFixedSize(84, 22);
-                        disc_btn->setBackgroundColor({0.45f, 0.18f, 0.18f, 1.0f});
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                badge_lbl, std::make_shared<Spacer>(4, 1),
-                                host_lbl,  std::make_shared<Spacer>(4, 1),
-                                user_lbl,  std::make_shared<Spacer>(6, 1),
-                                state_lbl, std::make_shared<Spacer>(6, 1),
-                                disc_btn});
-                        row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
-                    }
-                    if (!dp.valid_ && page == 0) {
-                        auto empty = std::make_shared<TextWidget>("No active sessions", 10.0f);
-                        empty->setColor({0.40f, 0.40f, 0.45f, 1.0f});
-                        pf->col->addChild(empty);
-                    } else if (dp.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
     };
 }
 
@@ -796,23 +616,15 @@ void buildScreenCastPanel(ShellContext& ctx) {
                                         :                   "▂";
                         std::string proto = r.protocol_ == 1 ? "AirPlay" : r.protocol_ == 2 ? "Google Cast" : "Miracast";
                         std::string rname(r.name_);
-                        auto btn = std::make_shared<ButtonWidget>(
-                            rname + "  " + sig + "  " + proto,
-                            [rname]() {
-                                if (!g_shell_xbus) return;
-                                CastConnectRequest req{};
-                                std::strncpy(req.receiver_name_, rname.c_str(),
-                                             sizeof(req.receiver_name_) - 1);
-                                g_shell_xbus->Call("com.freebsdx.Cast",
-                                    static_cast<uint32_t>(CastOpcode::Connect),
-                                    {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                    nullptr);
-                            });
-                        cf->col->addChild(btn);
+                        cf->col->addChild(std::make_shared<TextWidget>(rname + "  " + sig + "  " + proto, 11.0f));
                     }
                     if (pg.has_more_) {
                         if (auto p = cf_weak.lock()) p->fetch(page + 1);
+                        return;
                     }
+                    auto note = std::make_shared<TextWidget>("They can't show this screen yet.", 10.0f);
+                    note->setColor({0.95f, 0.65f, 0.35f, 1.0f});
+                    cf->col->addChild(note);
                 });
         };
         cf->fetch(0);
@@ -965,48 +777,12 @@ void buildProxyPanel(ShellContext& ctx) {
     };
 }
 
-// DNS Configuration tile: three mode buttons (Auto / DoH / Custom) + a resolver
-// info line. Pure move out of main().
+// The name server in use. (Choosing others is the DNS Resolver card's.)
 void buildDnsConfigPanel(ShellContext& ctx) {
-    constexpr int kDnsModeCount = 3;
-    static const char* kDnsModeLabels[] = {"Auto", "DoH", "Custom"};
-    ctx.dns_mode_cur     = std::make_shared<uint32_t>(0u);
-    ctx.dns_mode_btns    = std::make_shared<std::array<std::shared_ptr<ButtonWidget>, kDnsModeCount>>();
-    ctx.dns_resolver_lbl = std::make_shared<TextWidget>("", 10.0f);
+    ctx.dns_resolver_lbl = std::make_shared<TextWidget>("", 11.0f);
     ctx.dns_resolver_lbl->setColor({0.45f, 0.65f, 0.90f, 1.0f});
-
-    auto dns_hl = [dns_mode_btns = ctx.dns_mode_btns, dns_mode_cur = ctx.dns_mode_cur]() {
-        for (int i = 0; i < kDnsModeCount; ++i) {
-            bool active = (*dns_mode_cur == static_cast<uint32_t>(i));
-            (*dns_mode_btns)[i]->setBackgroundColor(
-                active ? Color{0.20f, 0.45f, 0.85f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.26f, 1.0f});
-        }
-    };
-
-    for (int i = 0; i < kDnsModeCount; ++i) {
-        auto btn = std::make_shared<ButtonWidget>(kDnsModeLabels[i]);
-        btn->setFixedSize(48, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
-        btn->onClick([i, dns_mode_cur = ctx.dns_mode_cur, dns_hl]() {
-            *dns_mode_cur = static_cast<uint32_t>(i);
-            dns_hl();
-            if (!g_shell_xbus) return;
-            DnsSetRequest req{};
-            req.mode_ = static_cast<uint32_t>(i);
-            g_shell_xbus->Call("com.freebsdx.DNS",
-                static_cast<uint32_t>(DnsOpcode::SetMode),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        });
-        (*ctx.dns_mode_btns)[i] = btn;
-    }
-    dns_hl();
-
-    ctx.update_dns_ui = [dns_mode_cur = ctx.dns_mode_cur, dns_hl,
-                         dns_resolver_lbl = ctx.dns_resolver_lbl](const DnsConfig& st) {
-        *dns_mode_cur = std::min(st.mode_, 2u);
-        dns_hl();
-        dns_resolver_lbl->setText(st.resolver_[0] ? std::string(st.resolver_) : "");
+    ctx.update_dns_ui = [dns_resolver_lbl = ctx.dns_resolver_lbl](const DnsConfig& st) {
+        dns_resolver_lbl->setText(st.resolver_[0] ? std::string(st.resolver_) : "None");
     };
 }
 

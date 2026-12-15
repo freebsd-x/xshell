@@ -4,6 +4,7 @@
 // files split by area from the former shell_panels.cc so they compile in
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
+#include <map>
 #include <format>
 #include <cerrno>
 #include <cstring>
@@ -512,6 +513,51 @@ void buildPrintSpoolerPanel(ShellContext& ctx) {
     ctx.print_refresh_btn->setFixedSize(84, 26);
 }
 
+// Why a drive couldn't be ejected, by device, until it's tried again: the lists are
+// built anew every few seconds.
+static std::map<uint32_t, std::string> g_eject_notes;
+
+// Asks for a USB drive to be unmounted and switched off. `addr` is what both list
+// services call the device; `done` runs when there's an answer.
+static void ejectUsbDrive(uint32_t addr, const std::string& name, std::function<void()> done) {
+    if (!g_shell_xbus) return;
+    g_eject_notes[addr] = "Ejecting\xe2\x80\xa6 don't pull it out yet.";
+    UsbEjectRequest req{};
+    req.addr_ = addr;
+    g_shell_xbus->Call("com.freebsdx.Usb", static_cast<uint32_t>(UsbOpcode::Eject),
+        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
+        [addr, name, done](const XBusMessage& r) {
+            UsbEjectResult res{};
+            std::memcpy(&res, r.payload_, sizeof(res));
+            res.message_[sizeof(res.message_) - 1] = '\0';
+            NotificationPayload note{};
+            note.timeout_ms_ = 6000;
+            std::strncpy(note.app_name_, "USB", sizeof(note.app_name_) - 1);
+            if (res.ok_) {
+                g_eject_notes.erase(addr);
+                std::strncpy(note.title_, "You can pull the drive out", sizeof(note.title_) - 1);
+                std::strncpy(note.message_, name.c_str(), sizeof(note.message_) - 1);
+            } else {
+                g_eject_notes[addr] = res.message_;
+                std::strncpy(note.title_, "The drive wasn't ejected", sizeof(note.title_) - 1);
+                std::strncpy(note.message_, res.message_, sizeof(note.message_) - 1);
+            }
+            if (g_shell_xbus)
+                g_shell_xbus->Call("com.freebsdx.Notification", static_cast<uint32_t>(NotificationOpcode::Post),
+                                   {reinterpret_cast<const uint8_t*>(&note), sizeof(note)}, nullptr);
+            if (done) done();
+        });
+    if (done) done();
+}
+
+static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
+    const auto it = g_eject_notes.find(addr);
+    if (it == g_eject_notes.end()) return nullptr;
+    auto lbl = std::make_shared<TextWidget>(it->second, 10.0f);
+    lbl->setColor({0.95f, 0.65f, 0.35f, 1.0f});
+    return lbl;
+}
+
 // USB Device Monitor (paginated Fetcher list, LATENT). rebuild_usb_b uses a local
 // UsbFetcher struct to page com.freebsdx.Usb ListDevices (per-device type icon +
 // name, with capacity + Eject for storage devices, and a mount line). Only
@@ -580,15 +626,7 @@ void buildUsbMonitorPanel(ShellContext& ctx) {
 
                             uint32_t addr = dev.addr_;
                             auto eject_btn = std::make_shared<ButtonWidget>("⏏ Eject",
-                                [addr]() {
-                                    if (!g_shell_xbus) return;
-                                    UsbEjectRequest req{};
-                                    req.addr_ = addr;
-                                    g_shell_xbus->Call("com.freebsdx.Usb",
-                                        static_cast<uint32_t>(UsbOpcode::Eject),
-                                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                        nullptr);
-                                });
+                                [addr, name = std::string(dev.name_)]() { ejectUsbDrive(addr, name, nullptr); });
                             eject_btn->setFixedSize(70, 26);
                             eject_btn->setBackgroundColor({0.35f, 0.15f, 0.15f, 1.0f});
                             row_ws.push_back(cap_lbl);
@@ -943,24 +981,20 @@ void buildUsbDeviceDetailPanel(ShellContext& ctx) {
                 if (dp.ejectable_) {
                     uint32_t dev_id = dp.device_id_;
                     auto eject_btn = std::make_shared<ButtonWidget>("\xe2\x8f\x8f Eject",
-                        [dev_id, udf_weak]() {
-                            if (!g_shell_xbus) return;
-                            UsbDeviceRequest req{};
-                            req.device_id_ = dev_id;
-                            g_shell_xbus->Call("com.freebsdx.UsbDevice",
-                                static_cast<uint32_t>(UsbDeviceOpcode::Eject),
-                                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                [udf_weak](const XBusMessage&) {
-                                    if (auto p = udf_weak.lock())
-                                        if (auto rw = p->rw.lock())
-                                            if (*rw) (*rw)();
-                                });
+                        [dev_id, prod, udf_weak]() {
+                            ejectUsbDrive(dev_id, prod, [udf_weak] {
+                                if (auto p = udf_weak.lock())
+                                    if (auto rw = p->rw.lock())
+                                        if (*rw) (*rw)();
+                            });
                         });
                     eject_btn->setFixedSize(72, 24);
                     eject_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
                     ud_row_ws.push_back(eject_btn);
                 }
                 pf->col->addChild(std::make_shared<FlexRow>(ud_row_ws));
+                if (dp.ejectable_)
+                    if (auto note = ejectNote(dp.device_id_)) pf->col->addChild(note);
                 if (!mfr.empty()) {
                     auto ud_mfr_lbl = std::make_shared<TextWidget>(mfr, 10.0f);
                     ud_mfr_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
@@ -1696,28 +1730,12 @@ void buildWakeLockPanel(ShellContext& ctx) {
 }
 
 void buildBatteryHealthPanel(ShellContext& ctx) {
-    ctx.bhealth_opt_sw     = std::make_shared<SwitchWidget>(false);
-    ctx.bhealth_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.bhealth_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
     ctx.bhealth_info_lbl   = std::make_shared<TextWidget>("", 10.0f);
     ctx.bhealth_info_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
 
-    ctx.bhealth_opt_sw->setOnChanged([bhealth_opt_sw = ctx.bhealth_opt_sw,
-                                      bhealth_status_lbl = ctx.bhealth_status_lbl](bool) {
-        if (!g_shell_xbus) return;
-        BatteryHealthRequest req{};
-        req.optimized_charging_ = bhealth_opt_sw->value() ? 1u : 0u;
-        g_shell_xbus->Call("com.freebsdx.BatteryHealth",
-            static_cast<uint32_t>(BatteryHealthOpcode::SetState),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-            [bhealth_status_lbl](const XBusMessage&) {
-                bhealth_status_lbl->setText("Saved \xe2\x9c\x93");
-            });
-    });
-
-    ctx.update_bhealth_ui = [bhealth_opt_sw = ctx.bhealth_opt_sw,
-                             bhealth_info_lbl = ctx.bhealth_info_lbl](const BatteryHealthState& st) {
-        bhealth_opt_sw->setValue(st.optimized_charging_ != 0);
+    // (There was a switch for "optimized charging": FreeBSD can't tell a battery when
+    // to stop charging.)
+    ctx.update_bhealth_ui = [bhealth_info_lbl = ctx.bhealth_info_lbl](const BatteryHealthState& st) {
         bhealth_info_lbl->setText(std::format("{}% health \xc2\xb7 {} cycles",
             st.health_pct_, st.cycle_count_));
     };
@@ -1756,8 +1774,10 @@ void buildKeyboardBacklightPanel(ShellContext& ctx) {
         ctx.kb_bl_val,
     });
 
+    ctx.kb_bl_row->setVisibility(false);   // shown if the keyboard has a light
     ctx.update_kb_bl_ui = [kb_bl_switch = ctx.kb_bl_switch, kb_bl_slider = ctx.kb_bl_slider,
-                           kb_bl_val = ctx.kb_bl_val](const KeyboardBacklightState& st) {
+                           kb_bl_row = ctx.kb_bl_row, kb_bl_val = ctx.kb_bl_val](const KeyboardBacklightState& st) {
+        kb_bl_row->setVisibility(st.available_ != 0);
         kb_bl_switch->setValue(st.enabled_ != 0);
         float bv = std::clamp(static_cast<float>(st.brightness_), 0.0f, 100.0f);
         kb_bl_slider->setValue(bv);
@@ -1885,23 +1905,19 @@ void buildGestureConfigPanel(ShellContext& ctx) {
     ctx.gest_switch    = std::make_shared<SwitchWidget>(false);
     ctx.gest_swipe3_sl = std::make_shared<SliderWidget>(50.0f, 0.0f, 100.0f);
     ctx.gest_pinch_sl  = std::make_shared<SliderWidget>(50.0f, 0.0f, 100.0f);
-    ctx.gest_tap_sw    = std::make_shared<SwitchWidget>(false);
-    ctx.gest_nscroll_sw = std::make_shared<SwitchWidget>(false);
-    ctx.gest_2fscroll_sw = std::make_shared<SwitchWidget>(false);
 
     auto send_gest_cfg = [gest_cfg = ctx.gest_cfg, gest_switch = ctx.gest_switch,
-                          gest_swipe3_sl = ctx.gest_swipe3_sl, gest_pinch_sl = ctx.gest_pinch_sl,
-                          gest_tap_sw = ctx.gest_tap_sw, gest_nscroll_sw = ctx.gest_nscroll_sw,
-                          gest_2fscroll_sw = ctx.gest_2fscroll_sw]() {
+                          gest_swipe3_sl = ctx.gest_swipe3_sl, gest_pinch_sl = ctx.gest_pinch_sl]() {
         if (!g_shell_xbus) return;
         GestureConfig cfg{};
         cfg.enabled_            = gest_switch->value()    ? 1u : 0u;
         cfg.swipe3_sensitivity_ = static_cast<uint32_t>(gest_swipe3_sl->value());
         cfg.swipe4_sensitivity_ = cfg.swipe3_sensitivity_;
         cfg.pinch_sensitivity_  = static_cast<uint32_t>(gest_pinch_sl->value());
-        cfg.tap_to_click_       = gest_tap_sw->value()    ? 1u : 0u;
-        cfg.natural_scroll_     = gest_nscroll_sw->value() ? 1u : 0u;
-        cfg.two_finger_scroll_  = gest_2fscroll_sw->value() ? 1u : 0u;
+        // (Tapping and scrolling are set in the Touchpad and Pointer cards.)
+        cfg.tap_to_click_       = gest_cfg->tap_to_click_;
+        cfg.natural_scroll_     = gest_cfg->natural_scroll_;
+        cfg.two_finger_scroll_  = gest_cfg->two_finger_scroll_;
         cfg.edge_scroll_        = gest_cfg->edge_scroll_;
         *gest_cfg = cfg;
         std::vector<uint8_t> buf(sizeof(cfg));
@@ -1911,107 +1927,16 @@ void buildGestureConfigPanel(ShellContext& ctx) {
     };
 
     ctx.gest_switch->setOnChanged([send_gest_cfg](bool) { send_gest_cfg(); });
-    ctx.gest_tap_sw->setOnChanged([send_gest_cfg](bool) { send_gest_cfg(); });
-    ctx.gest_nscroll_sw->setOnChanged([send_gest_cfg](bool) { send_gest_cfg(); });
-    ctx.gest_2fscroll_sw->setOnChanged([send_gest_cfg](bool) { send_gest_cfg(); });
     ctx.gest_swipe3_sl->setOnChanged([send_gest_cfg](float) { send_gest_cfg(); });
     ctx.gest_pinch_sl->setOnChanged([send_gest_cfg](float) { send_gest_cfg(); });
 
     ctx.update_gest_ui = [gest_cfg = ctx.gest_cfg, gest_switch = ctx.gest_switch,
-                           gest_swipe3_sl = ctx.gest_swipe3_sl, gest_pinch_sl = ctx.gest_pinch_sl,
-                           gest_tap_sw = ctx.gest_tap_sw, gest_nscroll_sw = ctx.gest_nscroll_sw,
-                           gest_2fscroll_sw = ctx.gest_2fscroll_sw](const GestureConfig& cfg) {
+                           gest_swipe3_sl = ctx.gest_swipe3_sl, gest_pinch_sl = ctx.gest_pinch_sl](const GestureConfig& cfg) {
         *gest_cfg = cfg;
         gest_switch->setValue(cfg.enabled_ != 0);
         gest_swipe3_sl->setValue(static_cast<float>(cfg.swipe3_sensitivity_));
         gest_pinch_sl->setValue(static_cast<float>(cfg.pinch_sensitivity_));
-        gest_tap_sw->setValue(cfg.tap_to_click_ != 0);
-        gest_nscroll_sw->setValue(cfg.natural_scroll_ != 0);
-        gest_2fscroll_sw->setValue(cfg.two_finger_scroll_ != 0);
     };
-}
-
-// Stylus input (quick-settings card). Palm-rejection switch + a 3-way pressure
-// button row (Soft/Normal/Firm) + a connection-status label. The pressure
-// buttons and update closure gate on stylus_connected; stylus_pressure_hl stays
-// a builder-local highlight helper. Behaviour is identical to the former inline
-// block.
-void buildStylusPanel(ShellContext& ctx) {
-    constexpr int kPressureCount = 3;
-    static const char* kPressureLabels[] = {"Soft", "Normal", "Firm"};
-    ctx.stylus_palm_switch  = std::make_shared<SwitchWidget>(true);
-    ctx.stylus_connected    = std::make_shared<bool>(false);
-    ctx.stylus_pressure_cur = std::make_shared<uint32_t>(1u);
-    ctx.stylus_pressure_btns =
-        std::make_shared<std::array<std::shared_ptr<ButtonWidget>, kPressureCount>>();
-
-    auto stylus_pressure_hl = [stylus_pressure_btns = ctx.stylus_pressure_btns,
-                               stylus_pressure_cur = ctx.stylus_pressure_cur,
-                               stylus_connected = ctx.stylus_connected]() {
-        for (int i = 0; i < kPressureCount; ++i) {
-            bool active = (*stylus_pressure_cur == static_cast<uint32_t>(i));
-            (*stylus_pressure_btns)[i]->setBackgroundColor(
-                !*stylus_connected ? Color{0.18f, 0.18f, 0.20f, 1.0f}
-                : active           ? Color{0.20f, 0.45f, 0.85f, 1.0f}
-                                   : Color{0.22f, 0.22f, 0.26f, 1.0f});
-        }
-    };
-
-    for (int i = 0; i < kPressureCount; ++i) {
-        auto btn = std::make_shared<ButtonWidget>(kPressureLabels[i]);
-        btn->setFixedSize(46, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
-        btn->onClick([i, stylus_pressure_cur = ctx.stylus_pressure_cur, stylus_pressure_hl,
-                      stylus_connected = ctx.stylus_connected]() {
-            if (!*stylus_connected) return;
-            *stylus_pressure_cur = static_cast<uint32_t>(i);
-            stylus_pressure_hl();
-            if (!g_shell_xbus) return;
-            StylusRequest req{};
-            req.pressure_curve_ = static_cast<uint32_t>(i);
-            g_shell_xbus->Call("com.freebsdx.Stylus",
-                static_cast<uint32_t>(StylusOpcode::SetPressure),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        });
-        (*ctx.stylus_pressure_btns)[i] = btn;
-    }
-    stylus_pressure_hl();
-
-    ctx.stylus_conn_lbl = std::make_shared<TextWidget>("No stylus detected", 10.0f);
-    ctx.stylus_conn_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-
-    ctx.update_stylus_ui = [stylus_palm_switch = ctx.stylus_palm_switch,
-                             stylus_connected = ctx.stylus_connected,
-                             stylus_pressure_cur = ctx.stylus_pressure_cur, stylus_pressure_hl,
-                             stylus_conn_lbl = ctx.stylus_conn_lbl](const StylusState& st) {
-        *stylus_connected = st.connected_ != 0;
-        stylus_palm_switch->setValue(st.palm_rejection_ != 0);
-        *stylus_pressure_cur = std::min(st.pressure_curve_, 2u);
-        stylus_pressure_hl();
-        stylus_conn_lbl->setText(*stylus_connected ? "Stylus connected" : "No stylus detected");
-        stylus_conn_lbl->setColor(*stylus_connected
-            ? Color{0.35f, 0.80f, 0.45f, 1.0f}
-            : Color{0.50f, 0.50f, 0.55f, 1.0f});
-    };
-
-    ctx.stylus_palm_switch->setOnChanged([stylus_connected = ctx.stylus_connected](bool on) {
-        if (!*stylus_connected) return;
-        if (!g_shell_xbus) return;
-        StylusRequest req{};
-        req.palm_rejection_ = on ? 1u : 0u;
-        g_shell_xbus->Call("com.freebsdx.Stylus",
-            static_cast<uint32_t>(StylusOpcode::SetPalmReject),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-
-    ctx.stylus_pressure_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<Spacer>(1, 1, true),
-        (*ctx.stylus_pressure_btns)[0],
-        std::make_shared<Spacer>(4, 1),
-        (*ctx.stylus_pressure_btns)[1],
-        std::make_shared<Spacer>(4, 1),
-        (*ctx.stylus_pressure_btns)[2],
-    });
 }
 
 // Cursor Size presets (quick-settings card). A 3-way cycle selector (S/M/L) —

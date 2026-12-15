@@ -864,7 +864,6 @@ static const SettingsKw kSettingsKeywords[] = {
 
 // ── Shell context (main() decomposition) ─────────────────────────────────────
 
-
 // ── Data-driven "switch tile" (main() decomposition — prototype) ─────────────
 // A large family of quick-settings tiles share one exact shape: a SwitchWidget
 // bound to a service's SetState (payload = a Request with a uint32 enabled_), a
@@ -1186,9 +1185,6 @@ buildEnableDisableTile(const char* disabled_text, Color disabled_color, Color en
     };
     return h;
 }
-
-
-
 
 // ── Theme-aware taskbar ──────────────────────────────────────────────────────
 // The taskbar follows the theme: dark glass with white text in the dark theme,
@@ -1807,13 +1803,6 @@ int main() {
     auto& stout_row       = ctx.stout_row;
     auto& update_stout_ui = ctx.update_stout_ui;
 
-    // Screen Rotation Lock ── (carved into buildRotationLockPanel; aliases keep
-    // the card/broadcast/reply/timer refs unchanged.)
-    buildRotationLockPanel(ctx);
-    auto& rot_lock_switch = ctx.rot_lock_switch;
-    auto& rot_orient_lbl  = ctx.rot_orient_lbl;
-    auto& update_rot_ui   = ctx.update_rot_ui;
-
     // Microphone Mute ── (carved into buildMicMutePanel; aliases keep the
     // card/broadcast/reply/timer refs unchanged.)
     buildMicMutePanel(ctx);
@@ -1822,44 +1811,6 @@ int main() {
     auto& update_mic_mute_ui = ctx.update_mic_mute_ui;
 
     // Scroll Direction toggle
-    // Hotspot toggle
-    auto hotspot_switch     = std::make_shared<SwitchWidget>(false);
-    auto hotspot_status_lbl = std::make_shared<TextWidget>("Off", 11.0f);
-    hotspot_status_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-    auto hotspot_ssid_lbl   = std::make_shared<TextWidget>("", 10.0f);
-    hotspot_ssid_lbl->setColor({0.45f, 0.65f, 0.90f, 1.0f});
-
-    auto update_hotspot_ui = [hotspot_switch, hotspot_status_lbl, hotspot_ssid_lbl]
-                             (const HotspotState& st) {
-        bool on = st.enabled_ != 0;
-        hotspot_switch->setValue(on);
-        if (on) {
-            hotspot_status_lbl->setText(st.client_count_ == 0
-                ? "Active"
-                : std::format("Active — {} client{}", st.client_count_,
-                              st.client_count_ != 1 ? "s" : ""));
-            hotspot_status_lbl->setColor({0.35f, 0.80f, 0.45f, 1.0f});
-            hotspot_ssid_lbl->setText(st.ssid_[0] ? std::string(st.ssid_) : "");
-        } else {
-            hotspot_status_lbl->setText("Off");
-            hotspot_status_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-            hotspot_ssid_lbl->setText("");
-        }
-    };
-
-    hotspot_switch->setOnChanged([hotspot_status_lbl, hotspot_ssid_lbl](bool on) {
-        hotspot_status_lbl->setText(on ? "Starting…" : "Off");
-        hotspot_status_lbl->setColor(on
-            ? Color{0.95f, 0.72f, 0.20f, 1.0f}
-            : Color{0.50f, 0.50f, 0.55f, 1.0f});
-        if (!on) hotspot_ssid_lbl->setText("");
-        if (!g_shell_xbus) return;
-        HotspotRequest req{};
-        req.enabled_ = on ? 1u : 0u;
-        g_shell_xbus->Call("com.freebsdx.Hotspot",
-            static_cast<uint32_t>(HotspotToggleOpcode::SetEnabled),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
 
     // ── Time Zone ─────────────────────────────────────────────────────────────
     buildTimeZonePanel(ctx);
@@ -1921,8 +1872,6 @@ int main() {
 
     // ── DNS Configuration ─────────────────────────────────────────────────────
     buildDnsConfigPanel(ctx);
-    auto& dns_mode_cur     = ctx.dns_mode_cur;
-    auto& dns_mode_btns    = ctx.dns_mode_btns;
     auto& dns_resolver_lbl = ctx.dns_resolver_lbl;
     auto& update_dns_ui    = ctx.update_dns_ui;
 
@@ -1965,24 +1914,6 @@ int main() {
     auto& update_disp_scale_ui = ctx.update_disp_scale_ui;
     auto& disp_scale_row       = ctx.disp_scale_row;
 
-    // ── Spatial Audio ─────────────────────────────────────────────────────────
-    // Spatial Audio (switch + mode button row; detail = current output device)
-    auto saudio = buildButtonRowTile<SpatialAudioConfig, SpatialAudioConfig>(
-        "com.freebsdx.SpatialAudio", static_cast<uint32_t>(SpatialAudioOpcode::SetConfig), false,
-        &SpatialAudioConfig::enabled_, &SpatialAudioConfig::mode_,
-        {"Stereo", "Surround", "Adaptive"}, 70, 24,
-        [](const SpatialAudioConfig& cfg) { return cfg.enabled_ != 0; },
-        [](const SpatialAudioConfig& cfg) { return cfg.mode_; },
-        "No output device",
-        [](const SpatialAudioConfig& cfg, TextWidget& lbl) {
-            if (cfg.device_[0]) lbl.setText(std::string(cfg.device_));
-        });
-    auto& sa_enabled_sw = saudio.sw;
-    auto& sa_mode_btns  = saudio.btns;
-    auto& sa_device_lbl = saudio.detail_lbl;
-    auto& sa_status_lbl = saudio.status_lbl;
-    auto& update_sa_ui  = saudio.update;
-
     // ── System Sounds ─────────────────────────────────────────────────────────
     // System Sounds (switch + volume slider, "{}%" value, no info)
     auto sndfx = buildSliderTile<SystemSoundsState, SystemSoundsRequest>(
@@ -1999,45 +1930,6 @@ int main() {
     auto& sndfx_status_lbl = sndfx.status_lbl;
     auto& update_sndfx_ui = sndfx.update;
     sndfx_vol_val_lbl->setColor({0.72f, 0.72f, 0.72f, 1.0f});  // this tile's lighter grey
-
-    // ── Live Captions ─────────────────────────────────────────────────────────
-    // Live Captions (switch + position button row; fixed font_size_ = Medium)
-    auto lcap = buildButtonRowTile<LiveCaptionsState, LiveCaptionsRequest>(
-        "com.freebsdx.LiveCaptions", static_cast<uint32_t>(LiveCaptionsOpcode::SetState), false,
-        &LiveCaptionsRequest::enabled_, &LiveCaptionsRequest::position_,
-        {"Bottom", "Top"}, 70, 24,
-        [](const LiveCaptionsState& st) { return st.enabled_ != 0; },
-        [](const LiveCaptionsState& st) { return st.position_; },
-        nullptr, nullptr,
-        [](LiveCaptionsRequest& r) { r.font_size_ = 1u; });  // Medium
-    auto& captions_enabled_sw = lcap.sw;
-    auto& captions_pos_btns   = lcap.btns;
-    auto& captions_status_lbl = lcap.status_lbl;
-    auto& update_captions_ui  = lcap.update;
-
-    // ── Data Saver ── (data-driven switch tile)
-    auto dsaver = buildSwitchTile<DataSaverState, DataSaverRequest>(
-        "com.freebsdx.DataSaver", static_cast<uint32_t>(DataSaverOpcode::SetState),
-        [](const DataSaverState& st) {
-            return st.saved_mb_today_ > 0
-                ? std::format("{} MB saved today", st.saved_mb_today_) : std::string();
-        });
-    auto& dsaver_enabled_sw = dsaver.sw;
-    auto& dsaver_saved_lbl   = dsaver.detail_lbl;
-    auto& dsaver_status_lbl  = dsaver.status_lbl;
-    auto& update_dsaver_ui   = dsaver.update;
-
-    // ── Fast Charging ── (data-driven switch tile)
-    auto fastchg = buildSwitchTile<FastChargingState, FastChargingRequest>(
-        "com.freebsdx.FastCharging", static_cast<uint32_t>(FastChargingOpcode::SetState),
-        [](const FastChargingState& st) {
-            return st.charge_rate_w_ > 0
-                ? std::format("{} W", st.charge_rate_w_) : std::string("Not charging");
-        });
-    auto& fastchg_enabled_sw = fastchg.sw;
-    auto& fastchg_rate_lbl    = fastchg.detail_lbl;
-    auto& fastchg_status_lbl  = fastchg.status_lbl;
-    auto& update_fastchg_ui   = fastchg.update;
 
     // ── Do Not Disturb ───────────────────────────────────────────────────────
     // Do Not Disturb (switch + duration button row, no detail line)
@@ -2056,29 +1948,8 @@ int main() {
     // ── Battery Health ── (carved into buildBatteryHealthPanel; aliases keep
     // the card/broadcast/timer references unchanged)
     buildBatteryHealthPanel(ctx);
-    auto& bhealth_opt_sw     = ctx.bhealth_opt_sw;
-    auto& bhealth_status_lbl = ctx.bhealth_status_lbl;
     auto& bhealth_info_lbl   = ctx.bhealth_info_lbl;
     auto& update_bhealth_ui  = ctx.update_bhealth_ui;
-
-    // ── True Tone ──────────────────────────────────────────────────────────────
-    // True Tone (switch + strength slider, with an ambient-light info line)
-    auto ttone = buildSliderTile<TrueToneState, TrueToneRequest>(
-        "com.freebsdx.TrueTone", static_cast<uint32_t>(TrueToneOpcode::SetState), false,
-        &TrueToneRequest::enabled_, &TrueToneRequest::strength_,
-        0.0f, 100.0f, 50.0f,
-        [](uint32_t v) { return std::format("{}%", v); },
-        [](const TrueToneState& st) { return st.enabled_ != 0; },
-        [](const TrueToneState& st) { return st.strength_; },
-        [](const TrueToneState& st) {
-            return st.ambient_k_ ? std::format("ambient {}K", st.ambient_k_) : std::string("no light sensor");
-        });
-    auto& ttone_sw              = ttone.sw;
-    auto& ttone_strength_slider = ttone.slider;
-    auto& ttone_strength_lbl    = ttone.value_lbl;
-    auto& ttone_status_lbl      = ttone.status_lbl;
-    auto& ttone_info_lbl        = ttone.info_lbl;
-    auto& update_ttone_ui       = ttone.update;
 
     // ── Optimized Storage ───────────────────────────────────────────────────────
     // Optimized Storage (switch + target% slider, with a reclaimable-space info line)
@@ -2120,22 +1991,6 @@ int main() {
     auto& monoaud_balance_lbl   = monoaud.value_lbl;
     auto& monoaud_status_lbl    = monoaud.status_lbl;
     auto& update_monoaud_ui     = monoaud.update;
-
-    // ── Stage Manager ─────────────────────────────────────────────────────────────
-    // Stage Manager (switch + recent-count slider, plain-number value, no info)
-    auto stagemgr = buildSliderTile<StageManagerState, StageManagerRequest>(
-        "com.freebsdx.StageManager", static_cast<uint32_t>(StageManagerOpcode::SetState), false,
-        &StageManagerRequest::enabled_, &StageManagerRequest::recent_count_,
-        1.0f, 6.0f, 4.0f,
-        [](uint32_t v) { return std::format("{}", v); },
-        [](const StageManagerState& st) { return st.enabled_ != 0; },
-        [](const StageManagerState& st) { return st.recent_count_; },
-        nullptr);
-    auto& stagemgr_sw           = stagemgr.sw;
-    auto& stagemgr_count_slider = stagemgr.slider;
-    auto& stagemgr_count_lbl    = stagemgr.value_lbl;
-    auto& stagemgr_status_lbl   = stagemgr.status_lbl;
-    auto& update_stagemgr_ui    = stagemgr.update;
 
     // ── Mouse & Pointer ── (carved into buildMousePointerPanel; speed slider/label
     // + natural/accel/tap switches + status + update_ptr_ui escape — ptr_speed_cur
@@ -2209,27 +2064,17 @@ int main() {
     // ── DNS Config ────────────────────────────────────────────────────────────
     auto dns_primary_input   = std::make_shared<TextInputWidget>();
     auto dns_secondary_input = std::make_shared<TextInputWidget>();
-    auto dns_doh_switch      = std::make_shared<SwitchWidget>(false);
-    auto dns_doh_url_input   = std::make_shared<TextInputWidget>();
-    auto dns_doh_row         = std::make_shared<FlexColumn>();
     auto dns_status_lbl      = std::make_shared<TextWidget>("", 10.0f);
     dns_primary_input->setPlaceholder("Primary DNS");
     dns_secondary_input->setPlaceholder("Secondary DNS");
-    dns_doh_url_input->setPlaceholder("https://...");
-    dns_doh_row->setVisibility(false);
-    dns_doh_row->addChild(std::make_shared<Spacer>(1, 4));
-    dns_doh_row->addChild(dns_doh_url_input);
 
     auto send_dns_cfg = [dns_primary_input, dns_secondary_input,
-                         dns_doh_switch, dns_doh_url_input, dns_status_lbl]() {
+                         dns_status_lbl]() {
         DnsResolverConfig cfg{};
         auto pri = dns_primary_input->getText();
         auto sec = dns_secondary_input->getText();
-        auto url = dns_doh_url_input->getText();
         std::strncpy(cfg.primary_,   pri.c_str(), sizeof(cfg.primary_)   - 1);
         std::strncpy(cfg.secondary_, sec.c_str(), sizeof(cfg.secondary_) - 1);
-        cfg.doh_enabled_ = dns_doh_switch->value() ? 1u : 0u;
-        std::strncpy(cfg.doh_url_,   url.c_str(), sizeof(cfg.doh_url_)   - 1);
         std::vector<uint8_t> payload(sizeof(cfg));
         std::memcpy(payload.data(), &cfg, sizeof(cfg));
         if (!g_shell_xbus) return;
@@ -2241,20 +2086,10 @@ int main() {
             });
     };
 
-    auto update_dns_cfg_ui = [dns_primary_input, dns_secondary_input, dns_doh_switch,
-                               dns_doh_url_input, dns_doh_row](const DnsResolverConfig& cfg) {
+    auto update_dns_cfg_ui = [dns_primary_input, dns_secondary_input](const DnsResolverConfig& cfg) {
         dns_primary_input->setText(std::string(cfg.primary_));
         dns_secondary_input->setText(std::string(cfg.secondary_));
-        bool doh = (cfg.doh_enabled_ != 0);
-        dns_doh_switch->setValue(doh);
-        dns_doh_url_input->setText(std::string(cfg.doh_url_));
-        dns_doh_row->setVisibility(doh);
     };
-
-    dns_doh_switch->setOnChanged([dns_doh_row, send_dns_cfg](bool on) {
-        dns_doh_row->setVisibility(on);
-        send_dns_cfg();
-    });
 
     auto dns_apply_btn = std::make_shared<ButtonWidget>("Apply",
         [send_dns_cfg, dns_status_lbl]() {
@@ -2503,9 +2338,6 @@ int main() {
     auto& gest_switch     = ctx.gest_switch;
     auto& gest_swipe3_sl  = ctx.gest_swipe3_sl;
     auto& gest_pinch_sl   = ctx.gest_pinch_sl;
-    auto& gest_tap_sw     = ctx.gest_tap_sw;
-    auto& gest_nscroll_sw = ctx.gest_nscroll_sw;
-    auto& gest_2fscroll_sw = ctx.gest_2fscroll_sw;
     auto& update_gest_ui  = ctx.update_gest_ui;
 
     // ── Display Arrange ───────────────────────────────────────────────────────
@@ -2513,36 +2345,21 @@ int main() {
     disp_arr_col->setGap(5);
     auto disp_arr_count_lbl = std::make_shared<TextWidget>("", 10.0f);
     disp_arr_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-    auto disp_mirror_switch = std::make_shared<SwitchWidget>(false);
-    disp_mirror_switch->setOnChanged([](bool on) {
-        if (!g_shell_xbus) return;
-        DisplayMirrorRequest req{};
-        req.enable_    = on ? 1u : 0u;
-        req.source_id_ = 0u; // compositor picks secondary
-        req.target_id_ = 0u;
-        std::vector<uint8_t> buf(sizeof(req));
-        std::memcpy(buf.data(), &req, sizeof(req));
-        g_shell_xbus->Call("com.freebsdx.DisplayArrange",
-            static_cast<uint32_t>(DisplayArrangeOpcode::SetMirror), buf, nullptr);
-    });
 
     auto rebuild_disp_arr = std::make_shared<std::function<void()>>();
-    *rebuild_disp_arr = [disp_arr_col, disp_arr_count_lbl, disp_mirror_switch,
+    *rebuild_disp_arr = [disp_arr_col, disp_arr_count_lbl,
                          rda_weak = std::weak_ptr<std::function<void()>>(rebuild_disp_arr)]() {
         if (!g_shell_xbus) return;
         disp_arr_col->clearChildren();
         struct DaFetcher {
             std::shared_ptr<FlexColumn>   col;
             std::shared_ptr<TextWidget>   count;
-            std::shared_ptr<SwitchWidget> mirror_sw;
             std::function<void(uint32_t)> fetch;
             uint32_t total{0};
-            bool     any_mirroring{false};
         };
         auto pf = std::make_shared<DaFetcher>();
         pf->col       = disp_arr_col;
         pf->count     = disp_arr_count_lbl;
-        pf->mirror_sw = disp_mirror_switch;
         pf->fetch = [pf_weak = std::weak_ptr<DaFetcher>(pf)](uint32_t page) {
             if (!g_shell_xbus) return;
             uint32_t pg = page;
@@ -2557,7 +2374,6 @@ int main() {
                     std::memcpy(&op, resp.payload_, sizeof(op));
                     if (page == 0) pf->total = op.total_;
                     if (op.valid_) {
-                        if (op.mirroring_) pf->any_mirroring = true;
                         // Name + resolution label
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(op.name_), 11.0f);
@@ -2568,40 +2384,16 @@ int main() {
                             std::format("{}×{}", op.width_, op.height_), 10.0f);
                         res_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
 
-                        std::shared_ptr<Widget> action_widget;
-                        if (op.is_primary_) {
-                            auto badge = std::make_shared<TextWidget>("\xe2\x98\x85 Primary", 10.0f);
-                            badge->setColor({0.85f, 0.70f, 0.20f, 1.0f});
-                            action_widget = badge;
-                        } else {
-                            uint32_t oid = op.output_id_;
-                            auto set_btn = std::make_shared<ButtonWidget>("Set Primary",
-                                [oid]() {
-                                    if (!g_shell_xbus) return;
-                                    DisplayOutputRequest req{};
-                                    req.output_id_ = oid;
-                                    std::vector<uint8_t> buf(sizeof(req));
-                                    std::memcpy(buf.data(), &req, sizeof(req));
-                                    g_shell_xbus->Call("com.freebsdx.DisplayArrange",
-                                        static_cast<uint32_t>(DisplayArrangeOpcode::SetPrimary),
-                                        buf, nullptr);
-                                });
-                            set_btn->setFixedSize(80, 22);
-                            set_btn->setBackgroundColor({0.20f, 0.35f, 0.55f, 1.0f});
-                            action_widget = set_btn;
-                        }
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
                                 name_lbl, std::make_shared<Spacer>(6, 1),
-                                res_lbl,  std::make_shared<Spacer>(8, 1),
-                                action_widget});
+                                res_lbl});
                         row->setAlignment(Alignment::Center);
                         pf->col->addChild(row);
                     }
                     if (!op.has_more_) {
                         pf->count->setText(std::format("{} display{}",
                             pf->total, pf->total == 1 ? "" : "s"));
-                        pf->mirror_sw->setValue(pf->any_mirroring);
                     } else {
                         if (auto p = pf_weak.lock()) p->fetch(page + 1);
                     }
@@ -2628,12 +2420,8 @@ int main() {
     auto& unlock_status_lbl = ctx.unlock_status_lbl;
 
     // ── Dock Layout ── (Dock Layout + Dev Overlay presets carved into
-    // buildDockLayoutPanel; aliases keep the card/broadcast/timer refs unchanged)
-    buildDockLayoutPanel(ctx);
-    auto& dock_pos_cur    = ctx.dock_pos_cur;
-    auto& dock_pos_btns   = ctx.dock_pos_btns;
-    auto& dock_autohide   = ctx.dock_autohide;
-    auto& update_dock_ui  = ctx.update_dock_ui;
+    // buildDevOverlayPanel; aliases keep the card/broadcast/timer refs unchanged)
+    buildDevOverlayPanel(ctx);
     auto& dev_overlay_cur = ctx.dev_overlay_cur;
     auto& dev_overlay_btns = ctx.dev_overlay_btns;
     auto& dev_overlay_row = ctx.dev_overlay_row;
@@ -2779,17 +2567,6 @@ int main() {
     auto& reduce_motion_status_lbl = rmotion.status_lbl;
     auto& update_reduce_motion_ui  = rmotion.update;
 
-    // Stylus input ── (carved into buildStylusPanel; aliases keep the
-    // card/broadcast/reply/timer refs unchanged. stylus_pressure_hl stays local.)
-    buildStylusPanel(ctx);
-    auto& stylus_palm_switch   = ctx.stylus_palm_switch;
-    auto& stylus_connected     = ctx.stylus_connected;
-    auto& stylus_pressure_cur  = ctx.stylus_pressure_cur;
-    auto& stylus_pressure_btns = ctx.stylus_pressure_btns;
-    auto& stylus_conn_lbl      = ctx.stylus_conn_lbl;
-    auto& stylus_pressure_row  = ctx.stylus_pressure_row;
-    auto& update_stylus_ui     = ctx.update_stylus_ui;
-
     // Touchpad toggle
     // Touchpad (state-label toggle: green "Enabled" / red "Disabled")
     auto tp = buildToggleTile<TouchpadState, TouchpadRequest>(
@@ -2926,14 +2703,6 @@ int main() {
         std::make_shared<Spacer>(8, 1),
         qs_bright_val
     });
-
-    // Auto-Brightness toggle ── (carved into buildAutoBrightnessPanel; aliases
-    // keep the card/broadcast/reply/timer refs unchanged.)
-    buildAutoBrightnessPanel(ctx);
-    auto& auto_br_switch   = ctx.auto_br_switch;
-    auto& auto_br_lux_lbl  = ctx.auto_br_lux_lbl;
-    auto& update_auto_br_ui = ctx.update_auto_br_ui;
-    auto& auto_br_hdr_row  = ctx.auto_br_hdr_row;
 
     // HDR / VRR quick row — populated in OnConnect after display query
     auto qs_hdr_switch = std::make_shared<SwitchWidget>(false);
@@ -3198,19 +2967,6 @@ int main() {
         std::make_shared<Spacer>(1, 10),
         std::make_shared<DividerWidget>(0.4f),
         std::make_shared<Spacer>(1, 10),
-        // Hotspot
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x93\xa1 Hotspot", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            hotspot_status_lbl,
-            std::make_shared<Spacer>(8, 1),
-            hotspot_switch,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        hotspot_ssid_lbl,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 10),
         // NTP / Time Sync
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("\xf0\x9f\x95\x90 Time Sync", 13.0f),
@@ -3247,14 +3003,8 @@ int main() {
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("\xf0\x9f\x9b\xa1 DNS", 13.0f),
             std::make_shared<Spacer>(1, 1, true),
-            (*dns_mode_btns)[0],
-            std::make_shared<Spacer>(4, 1),
-            (*dns_mode_btns)[1],
-            std::make_shared<Spacer>(4, 1),
-            (*dns_mode_btns)[2],
+            dns_resolver_lbl,
         }),
-        std::make_shared<Spacer>(1, 4),
-        dns_resolver_lbl,
         std::make_shared<Spacer>(1, 10),
         std::make_shared<DividerWidget>(0.4f),
         std::make_shared<Spacer>(1, 10),
@@ -3345,10 +3095,6 @@ int main() {
         // Brightness
         qs_bright_row,
         std::make_shared<Spacer>(1, 8),
-        auto_br_hdr_row,
-        std::make_shared<Spacer>(1, 4),
-        auto_br_lux_lbl,
-        std::make_shared<Spacer>(1, 10),
         qs_disp_row,
         std::make_shared<Spacer>(1, 8),
         rrate_row,
@@ -3602,17 +3348,6 @@ int main() {
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
         std::make_shared<Spacer>(1, 12),
-        // ── Screen Rotation Lock ──────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🔄 Rotation", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            rot_orient_lbl,
-            std::make_shared<Spacer>(8, 1),
-            rot_lock_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
         // ── Microphone Mute ───────────────────────────────────────────────────
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("🎤 Mic", 12.0f),
@@ -3647,21 +3382,6 @@ int main() {
             std::make_shared<TextWidget>("Allow Unknown", 12.0f),
             std::make_shared<Spacer>(1, 1, true),
             pkgsign_unk_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Dock Layout ───────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xe2\x8a\x9e Dock", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            (*dock_pos_btns)[0],
-            std::make_shared<Spacer>(4, 1),
-            (*dock_pos_btns)[1],
-            std::make_shared<Spacer>(4, 1),
-            (*dock_pos_btns)[2],
-            std::make_shared<Spacer>(8, 1),
-            dock_autohide,
         }),
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
@@ -3705,21 +3425,6 @@ int main() {
             std::make_shared<Spacer>(8, 1),
             touchpad_switch,
         }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Stylus ────────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xe2\x9c\x8f Stylus", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            std::make_shared<TextWidget>("Palm Reject", 11.0f),
-            std::make_shared<Spacer>(6, 1),
-            stylus_palm_switch,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        stylus_pressure_row,
-        std::make_shared<Spacer>(1, 4),
-        stylus_conn_lbl,
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
         std::make_shared<Spacer>(1, 12),
@@ -3827,12 +3532,6 @@ int main() {
         }),
         std::make_shared<Spacer>(1, 6),
         disp_arr_col,
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Mirror displays", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            disp_mirror_switch,
-        }),
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
         std::make_shared<Spacer>(1, 12),
@@ -3854,45 +3553,6 @@ int main() {
             std::make_shared<Spacer>(8, 1),
             gest_pinch_sl,
         }),
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Tap to click", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            gest_tap_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Natural scroll", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            gest_nscroll_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Two-finger scroll", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            gest_2fscroll_sw,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Spatial Audio ─────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x8e\xa7 Spatial Audio", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            sa_enabled_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        sa_device_lbl,
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            (*sa_mode_btns)[0], std::make_shared<Spacer>(4, 1),
-            (*sa_mode_btns)[1], std::make_shared<Spacer>(4, 1),
-            (*sa_mode_btns)[2],
-        }),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            sa_status_lbl,
-        }),
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
         std::make_shared<Spacer>(1, 12),
@@ -3913,54 +3573,6 @@ int main() {
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<Spacer>(1, 1, true),
             sndfx_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Live Captions ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x92\xac Live Captions", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            captions_enabled_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            (*captions_pos_btns)[0], std::make_shared<Spacer>(4, 1),
-            (*captions_pos_btns)[1],
-        }),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            captions_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Data Saver ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x93\xb6 Data Saver", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            dsaver_enabled_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        dsaver_saved_lbl,
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            dsaver_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Fast Charging ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xe2\x9a\xa1 Fast Charging", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            fastchg_enabled_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        fastchg_rate_lbl,
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            fastchg_status_lbl,
         }),
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
@@ -3989,37 +3601,9 @@ int main() {
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("\xf0\x9f\x94\x8b Battery Health", 12.0f),
             std::make_shared<Spacer>(1, 1, true),
-            bhealth_opt_sw,
         }),
         std::make_shared<Spacer>(1, 4),
         bhealth_info_lbl,
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            bhealth_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── True Tone ───────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x8c\x88 True Tone", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            ttone_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Strength", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            ttone_strength_slider,
-            std::make_shared<Spacer>(6, 1),
-            ttone_strength_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        ttone_info_lbl,
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            ttone_status_lbl,
-        }),
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
         std::make_shared<Spacer>(1, 12),
@@ -4064,28 +3648,6 @@ int main() {
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<Spacer>(1, 1, true),
             monoaud_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Stage Manager ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x97\x94 Stage Manager", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            stagemgr_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Recent apps", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            stagemgr_count_slider,
-            std::make_shared<Spacer>(6, 1),
-            stagemgr_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            stagemgr_status_lbl,
         }),
         std::make_shared<Spacer>(1, 16),
         std::make_shared<DividerWidget>(0.5f),
@@ -4272,13 +3834,6 @@ int main() {
         dns_primary_input,
         std::make_shared<Spacer>(1, 4),
         dns_secondary_input,
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("DNS-over-HTTPS", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            dns_doh_switch,
-        }),
-        dns_doh_row,
         std::make_shared<Spacer>(1, 6),
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             dns_apply_btn,
@@ -5906,77 +5461,6 @@ int main() {
         pkg_refresh_btn
     });
 
-    // ── Thermal monitor ───────────────────────────────────────────────────────
-    auto therm_hdr_lbl = std::make_shared<TextWidget>("🌡 Thermal", 14.0f);
-    therm_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
-    auto therm_col = std::make_shared<FlexColumn>();
-    therm_col->setGap(4);
-
-    auto rebuild_therm = std::make_shared<std::function<void()>>();
-    *rebuild_therm = [therm_col,
-                      rt_weak = std::weak_ptr<std::function<void()>>(rebuild_therm)]() {
-        if (!g_shell_xbus) return;
-        therm_col->clearChildren();
-
-        struct ThermFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::function<void(uint32_t)> fetch;
-        };
-        auto pf = std::make_shared<ThermFetcher>();
-        pf->col = therm_col;
-        pf->fetch = [pf_weak = std::weak_ptr<ThermFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg_idx = page;
-            g_shell_xbus->Call("com.freebsdx.Thermal",
-                static_cast<uint32_t>(ThermalSensorOpcode::GetReadings),
-                {reinterpret_cast<const uint8_t*>(&pg_idx), sizeof(pg_idx)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    ThermalPage pg{};
-                    std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0 && pg.total_ == 0) {
-                        auto empty = std::make_shared<TextWidget>("No thermal sensors", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
-                        pf->col->addChild(empty);
-                        return;
-                    }
-                    for (uint32_t i = 0; i < pg.count_; ++i) {
-                        const auto& rd = pg.readings_[i];
-                        std::string label(rd.label_[0] ? rd.label_ : "?");
-
-                        if (rd.temp_c_ != INT32_MIN) {
-                            // Temperature row
-                            int t = rd.temp_c_;
-                            Color col =
-                                t >= 85 ? Color{0.95f, 0.30f, 0.25f, 1.0f} :
-                                t >= 70 ? Color{0.95f, 0.65f, 0.20f, 1.0f} :
-                                          Color{0.35f, 0.85f, 0.45f, 1.0f};
-                            auto lbl = std::make_shared<TextWidget>(
-                                std::format("{:<18} {:>3} °C", label, t), 12.0f);
-                            lbl->setFontFamily("monospace");
-                            lbl->setColor(col);
-                            pf->col->addChild(lbl);
-                        }
-                        if (rd.fan_rpm_ > 0) {
-                            // Fan row (may accompany a temp or stand alone)
-                            auto fan_lbl = std::make_shared<TextWidget>(
-                                std::format("{:<18} {:>5} RPM",
-                                    rd.temp_c_ == INT32_MIN ? label : "  └ Fan",
-                                    rd.fan_rpm_), 12.0f);
-                            fan_lbl->setFontFamily("monospace");
-                            fan_lbl->setColor({0.55f, 0.65f, 0.80f, 1.0f});
-                            pf->col->addChild(fan_lbl);
-                        }
-                    }
-                    if (pg.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
     // ── Active Connections ────────────────────────────────────────────────────
     auto conn_hdr_lbl = std::make_shared<TextWidget>("🔗 Active Connections", 14.0f);
     conn_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
@@ -6735,17 +6219,6 @@ int main() {
     auto& envvar_form_row  = ctx.envvar_form_row;
     auto& rebuild_envvar   = ctx.rebuild_envvar;
 
-    // ── System Logs ── (carved into buildSysLogPanel; header/col/filter-row/
-    // refresh-btn + rebuild_syslog escape — the filter state, filter buttons and
-    // highlight helper stay builder-local. Aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildSysLogPanel(ctx);
-    auto& syslog_hdr_lbl     = ctx.syslog_hdr_lbl;
-    auto& syslog_col         = ctx.syslog_col;
-    auto& syslog_filter_row  = ctx.syslog_filter_row;
-    auto& syslog_refresh_btn = ctx.syslog_refresh_btn;
-    auto& rebuild_syslog     = ctx.rebuild_syslog;
-
     // ── USB Devices ── (carved into buildUsbDevicesPanel; header/count/col/
     // rescan-btn + rebuild_usb escape — aliases keep card/broadcast/timer refs
     // unchanged.)
@@ -6931,8 +6404,6 @@ int main() {
     auto& seckey_count_lbl    = ctx.seckey_count_lbl;
     auto& seckey_col          = ctx.seckey_col;
     auto& rebuild_seckey      = ctx.rebuild_seckey;
-    auto& seckey_status_lbl   = ctx.seckey_status_lbl;
-    auto& seckey_register_btn = ctx.seckey_register_btn;
 
     // ── Text Replacement ── (carved into buildTextReplacementPanel; header/count/
     // col + rebuild_txtrep + add-form widgets escape — the TxtrepFetcher struct +
@@ -7082,19 +6553,6 @@ int main() {
     auto& slog_level_mask  = ctx.slog_level_mask;
     auto& slog_filter_btns = ctx.slog_filter_btns;
     auto& rebuild_slog     = ctx.rebuild_slog;
-
-    // ── Remote Desktop ── (carved into buildRemoteDesktopPanel; header/count/col/
-    // form-col/status/toggle-btn + rebuild_rdp escape — the connect-form widgets
-    // stay builder-local (held by rdp_form_col). Aliases keep card/broadcast/reply/
-    // timer refs unchanged.)
-    buildRemoteDesktopPanel(ctx);
-    auto& rdp_hdr_lbl    = ctx.rdp_hdr_lbl;
-    auto& rdp_count_lbl  = ctx.rdp_count_lbl;
-    auto& rdp_col        = ctx.rdp_col;
-    auto& rdp_form_col   = ctx.rdp_form_col;
-    auto& rdp_status_lbl = ctx.rdp_status_lbl;
-    auto& rdp_toggle_btn = ctx.rdp_toggle_btn;
-    auto& rebuild_rdp    = ctx.rebuild_rdp;
 
     // ── Input Devices ── (carved into buildInputDevicesPanel; header/count/col +
     // rebuild_indev escape — the IndevFetcher stays builder-local. Aliases keep
@@ -7295,12 +6753,6 @@ int main() {
         pkg_btn_row,
         std::make_shared<Spacer>(1, 6),
         pkg_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        therm_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        therm_col,
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
@@ -7647,16 +7099,6 @@ int main() {
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
-        syslog_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        syslog_filter_row,
-        std::make_shared<Spacer>(1, 6),
-        syslog_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        syslog_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
         // ── USB Devices ───────────────────────────────────────────────────────
         std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             usb_hdr_lbl,
@@ -7824,12 +7266,6 @@ int main() {
         }),
         std::make_shared<Spacer>(1, 6),
         seckey_col,
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            seckey_register_btn,
-            std::make_shared<Spacer>(8, 1),
-            seckey_status_lbl,
-        }),
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
@@ -8027,20 +7463,6 @@ int main() {
         }),
         std::make_shared<Spacer>(1, 6),
         slog_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Remote Desktop ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            rdp_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            rdp_count_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            rdp_toggle_btn,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        rdp_col,
-        rdp_form_col,
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
@@ -9641,7 +9063,7 @@ int main() {
          audio_vol_col, rebuild_audio_vol,
          scratch_input,
          spark_cpu_lbl, spark_ram_lbl,
-         therm_col, rebuild_therm,
+
          conn_col, rebuild_conn,
          proc_col, rebuild_proc,
          cam_status_lbl, cam_block_btn, cam_allow_btn,
@@ -9658,14 +9080,14 @@ int main() {
          loc_switch, update_loc_ui,
          aout_name_lbl, aout_pills_row, rebuild_aout,
          stout_btns, stout_cur, update_stout_ui,
-         rot_lock_switch, update_rot_ui,
+
          netconn_col, rebuild_netconn,
          mic_mute_switch, update_mic_mute_ui,
          vol_col, rebuild_vol,
          startup_col, rebuild_startup,
-         syslog_col, rebuild_syslog,
+
          update_gpu_ui,
-         auto_br_switch, update_auto_br_ui,
+
          sshkey_col, sshkey_count_lbl, sshkey_known_lbl, rebuild_sshkey,
          rrate_btns, rrate_cur, rrate_mask, update_rrate_ui,
          envvar_col, envvar_count_lbl, rebuild_envvar,
@@ -9683,14 +9105,13 @@ int main() {
          ft_avg_lbl, ft_p99_lbl, ft_jank_lbl, ft_gpu_lbl, ft_vsync_lbl, ft_bars, update_ft_ui,
          color_prof_cur, color_prof_btns, update_color_prof_ui,
          im_col, im_active_lbl, rebuild_im,
-         stylus_palm_switch, stylus_connected, stylus_pressure_cur,
-         stylus_pressure_btns, stylus_conn_lbl, update_stylus_ui,
+
          ntp_switch, ntp_status_lbl, ntp_server_lbl, update_ntp_ui,
          upd_ch_cur, upd_ch_btns, upd_ch_badge_lbl, update_upd_ch_ui,
          text_size_cur, text_size_btns, update_text_size_ui,
          cursor_size_cur, cursor_size_btns, update_cursor_size_ui,
          zfs_col, zfs_count_lbl, rebuild_zfs,
-         hotspot_switch, hotspot_status_lbl, hotspot_ssid_lbl, update_hotspot_ui,
+
          jail_col, jail_count_lbl, rebuild_jails,
          cap_col, cap_count_lbl, rebuild_captures,
          be_col, be_count_lbl, rebuild_be,
@@ -9740,13 +9161,13 @@ int main() {
          a11y_reader_on, a11y_contrast_on, a11y_magnify_on,
          a11y_reader_btn, a11y_contrast_btn, a11y_magnify_btn, update_a11y_ui_b,
          proxy_mode_cur, proxy_mode_btns, update_proxy_ui, proxy_info_lbl,
-         dns_mode_cur, dns_mode_btns, update_dns_ui, dns_resolver_lbl,
+         update_dns_ui, dns_resolver_lbl,
          audio_route_col, ar_count_lbl, rebuild_audio_routes,
          wl_active, wl_switch, wl_dur_cur, wl_dur_btns, wl_status_lbl, update_wl_ui,
          share_col, ns_count_lbl, rebuild_shares,
          vm_col, vm_count_lbl, rebuild_vms,
          ct_col, ct_count_lbl, rebuild_containers,
-         dock_pos_cur, dock_pos_btns, dock_autohide, update_dock_ui,
+
          du_col, du_status_lbl, rebuild_disk_usage,
          locale_cur, locale_btns, locale_sub_lbl, update_locale_ui,
          fs_col, fs_count_lbl, rebuild_file_sync,
@@ -9763,19 +9184,19 @@ int main() {
          arch_status_lbl,
          unlock_locked, unlock_inputs_row, unlock_status_lbl,
          uev_col, uev_count_lbl, uev_range_cur, rebuild_uev,
-         dns_primary_input, dns_secondary_input, dns_doh_switch,
-         dns_doh_url_input, dns_doh_row, update_dns_cfg_ui,
+         dns_primary_input, dns_secondary_input,
+         update_dns_cfg_ui,
          ns_col, nsm_count_lbl, ns_status_lbl, rebuild_ns,
          wol_col, wol_count_lbl, rebuild_wol,
          slog_col, slog_level_mask, rebuild_slog,
          a11y_cfg, a11y_contrast_sw, a11y_largetext_sw, a11y_magnifier_sw,
          a11y_mag_row, a11y_mag_slider, a11y_mag_val_lbl,
          a11y_reader_sw, a11y_motion_sw, a11y_sticky_sw, update_a11y_ui_c,
-         rdp_col, rdp_count_lbl, rdp_status_lbl, rebuild_rdp,
+
          gest_cfg, gest_switch, gest_swipe3_sl, gest_pinch_sl,
-         gest_tap_sw, gest_nscroll_sw, gest_2fscroll_sw, update_gest_ui,
+         update_gest_ui,
          indev_col, indev_count_lbl, rebuild_indev,
-         disp_arr_col, disp_arr_count_lbl, disp_mirror_switch, rebuild_disp_arr,
+         disp_arr_col, disp_arr_count_lbl, rebuild_disp_arr,
          clip_col, clip_count_lbl, rebuild_clip,
          gpu_name_lbl, gpu_util_lbl, gpu_vram_lbl, gpu_temp_lbl, gpu_fan_lbl, update_gpu_ui_b,
          scap_col, scap_count_lbl, rebuild_scap,
@@ -9791,17 +9212,17 @@ int main() {
          sandbox_col, sandbox_count_lbl, rebuild_sandbox,
          tp_labels, tp_idx, apply_tp,
          rebuild_bkp, rebuild_loc, rebuild_rem, rebuild_totp, rebuild_xfr,
-         update_eq_ui, update_loc_policy, update_ptr_ui, update_sa_ui,
+         update_eq_ui, update_loc_policy, update_ptr_ui,
          update_sndfx_ui, rebuild_gc,
-         update_captions_ui, rebuild_swifi,
-         update_dsaver_ui, rebuild_seckey,
-         update_fastchg_ui, rebuild_txtrep,
+         rebuild_swifi,
+         rebuild_seckey,
+         rebuild_txtrep,
          update_silence_ui, rebuild_applimit,
          update_bhealth_ui, rebuild_notifsnd,
-         update_ttone_ui, rebuild_litem,
+         rebuild_litem,
          update_ostore_ui, rebuild_tdev,
          update_monoaud_ui, rebuild_kbsc,
-         update_stagemgr_ui, rebuild_dapp](XBusClient& xbus)
+         rebuild_dapp](XBusClient& xbus)
     {
         g_shell_xbus = &xbus;
         LOG_INFO("Shell connected to XBus. Starting status polling...");
@@ -9842,7 +9263,6 @@ int main() {
         // Initial USB device list
         if (rebuild_usb && *rebuild_usb) (*rebuild_usb)();
         // Initial thermal readings
-        if (rebuild_therm && *rebuild_therm) (*rebuild_therm)();
         // Initial active connections
         if (rebuild_conn && *rebuild_conn) (*rebuild_conn)();
         // Initial process list
@@ -9953,16 +9373,7 @@ int main() {
             });
         // Initial mounted volumes
         if (rebuild_vol && *rebuild_vol) (*rebuild_vol)();
-        // Initial rotation lock state
-        xbus.Call("com.freebsdx.RotationLock",
-            static_cast<uint32_t>(RotationLockOpcode::GetState), {},
-            [update_rot_ui](const XBusMessage& r) {
-                RotationLockState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_rot_ui(st);
-            });
         // Initial syslog entries
-        if (rebuild_syslog && *rebuild_syslog) (*rebuild_syslog)();
         // Initial mic mute state
         xbus.Call("com.freebsdx.MicMute",
             static_cast<uint32_t>(MicMuteOpcode::GetState), {},
@@ -9988,14 +9399,6 @@ int main() {
                 GpuStats st{};
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_gpu_ui_b(st);
-            });
-        // Initial auto-brightness state
-        xbus.Call("com.freebsdx.AutoBrightness",
-            static_cast<uint32_t>(AutoBrightnessOpcode::GetState), {},
-            [update_auto_br_ui](const XBusMessage& r) {
-                AutoBrightnessState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_auto_br_ui(st);
             });
         // Initial SSH keys list
         if (rebuild_sshkey && *rebuild_sshkey) (*rebuild_sshkey)();
@@ -10092,14 +9495,6 @@ int main() {
             });
         // Initial input method list
         if (rebuild_im && *rebuild_im) (*rebuild_im)();
-        // Initial stylus state
-        xbus.Call("com.freebsdx.Stylus",
-            static_cast<uint32_t>(StylusOpcode::GetState), {},
-            [update_stylus_ui](const XBusMessage& r) {
-                StylusState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_stylus_ui(st);
-            });
         // Initial captures list
         if (rebuild_captures && *rebuild_captures) (*rebuild_captures)();
         // Initial NTP state
@@ -10146,14 +9541,6 @@ int main() {
             });
         // Initial ZFS pool list
         if (rebuild_zfs && *rebuild_zfs) (*rebuild_zfs)();
-        // Initial hotspot state
-        xbus.Call("com.freebsdx.Hotspot",
-            static_cast<uint32_t>(HotspotToggleOpcode::GetState), {},
-            [update_hotspot_ui](const XBusMessage& r) {
-                HotspotState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_hotspot_ui(st);
-            });
         // Initial jail list
         if (rebuild_jails && *rebuild_jails) (*rebuild_jails)();
         // Initial kernel module list
@@ -10227,14 +9614,6 @@ int main() {
         if (rebuild_vms && *rebuild_vms) (*rebuild_vms)();
         // Initial container list
         if (rebuild_containers && *rebuild_containers) (*rebuild_containers)();
-        // Initial dock settings
-        xbus.Call("com.freebsdx.Dock",
-            static_cast<uint32_t>(DockOpcode::GetSettings), {},
-            [update_dock_ui](const XBusMessage& r) {
-                DockSettings st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_dock_ui(st);
-            });
         // Initial disk usage results (stale from last scan, if any)
         if (rebuild_disk_usage && *rebuild_disk_usage) (*rebuild_disk_usage)();
         // Initial locale
@@ -10299,14 +9678,6 @@ int main() {
                 std::memcpy(&cfg, r.payload_, sizeof(cfg));
                 update_dns_cfg_ui(cfg);
             });
-        // Initial spatial audio config
-        xbus.Call("com.freebsdx.SpatialAudio",
-            static_cast<uint32_t>(SpatialAudioOpcode::GetConfig), {},
-            [update_sa_ui](const XBusMessage& r) {
-                SpatialAudioConfig cfg{};
-                std::memcpy(&cfg, r.payload_, sizeof(cfg));
-                update_sa_ui(cfg);
-            });
         // Initial active transfer list
         if (rebuild_xfr && *rebuild_xfr) (*rebuild_xfr)();
         // Initial system sounds state
@@ -10319,34 +9690,10 @@ int main() {
             });
         // Initial game controller list
         if (rebuild_gc && *rebuild_gc) (*rebuild_gc)();
-        // Initial live captions state
-        xbus.Call("com.freebsdx.LiveCaptions",
-            static_cast<uint32_t>(LiveCaptionsOpcode::GetState), {},
-            [update_captions_ui](const XBusMessage& r) {
-                LiveCaptionsState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_captions_ui(st);
-            });
         // Initial saved wi-fi network list
         if (rebuild_swifi && *rebuild_swifi) (*rebuild_swifi)();
-        // Initial data saver state
-        xbus.Call("com.freebsdx.DataSaver",
-            static_cast<uint32_t>(DataSaverOpcode::GetState), {},
-            [update_dsaver_ui](const XBusMessage& r) {
-                DataSaverState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_dsaver_ui(st);
-            });
         // Initial security key list
         if (rebuild_seckey && *rebuild_seckey) (*rebuild_seckey)();
-        // Initial fast charging state
-        xbus.Call("com.freebsdx.FastCharging",
-            static_cast<uint32_t>(FastChargingOpcode::GetState), {},
-            [update_fastchg_ui](const XBusMessage& r) {
-                FastChargingState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_fastchg_ui(st);
-            });
         // Initial text replacement list
         if (rebuild_txtrep && *rebuild_txtrep) (*rebuild_txtrep)();
         // Initial do not disturb state
@@ -10369,14 +9716,6 @@ int main() {
             });
         // Initial notification sound list
         if (rebuild_notifsnd && *rebuild_notifsnd) (*rebuild_notifsnd)();
-        // Initial true tone state
-        xbus.Call("com.freebsdx.TrueTone",
-            static_cast<uint32_t>(TrueToneOpcode::GetState), {},
-            [update_ttone_ui](const XBusMessage& r) {
-                TrueToneState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_ttone_ui(st);
-            });
         // Initial login items list
         if (rebuild_litem && *rebuild_litem) (*rebuild_litem)();
         // Initial optimized storage state
@@ -10399,14 +9738,6 @@ int main() {
             });
         // Initial keyboard shortcuts list
         if (rebuild_kbsc && *rebuild_kbsc) (*rebuild_kbsc)();
-        // Initial stage manager state
-        xbus.Call("com.freebsdx.StageManager",
-            static_cast<uint32_t>(StageManagerOpcode::GetState), {},
-            [update_stagemgr_ui](const XBusMessage& r) {
-                StageManagerState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_stagemgr_ui(st);
-            });
         // Initial default apps list
         if (rebuild_dapp && *rebuild_dapp) (*rebuild_dapp)();
         // Initial pointer config
@@ -10479,7 +9810,6 @@ int main() {
                 update_a11y_ui_c(cfg);
             });
         // Initial remote desktop sessions
-        if (rebuild_rdp && *rebuild_rdp) (*rebuild_rdp)();
         // Initial gesture config
         xbus.Call("com.freebsdx.Gesture",
             static_cast<uint32_t>(GestureOpcode::GetConfig), {},
@@ -11244,11 +10574,13 @@ int main() {
                     ++count;
                 }
                 auto btn = std::make_shared<ButtonWidget>(preview,
-                    [entry_text, action_center, &xbus]() {
-                        char buf[256] = {};
-                        std::strncpy(buf, entry_text.c_str(), sizeof(buf) - 1);
-                        xbus.Call("com.freebsdx.Clipboard", 0x01,
-                            {reinterpret_cast<const uint8_t*>(buf), sizeof(buf)},
+                    [id, action_center, &xbus]() {
+                        // By its number: the list only has the start of a long text.
+                        ClipHistoryIdRequest req{};
+                        req.id_ = id;
+                        xbus.Call("com.freebsdx.ClipboardHistory",
+                            static_cast<uint32_t>(ClipboardHistoryOpcode::Copy),
+                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
                             [](const XBusMessage&){});
                         action_center->setVisibility(false);
                     });
@@ -11526,7 +10858,6 @@ int main() {
         ctx.update_scroll_dir_ui = update_scroll_dir_ui;
         ctx.update_touchpad_ui = update_touchpad_ui;
         ctx.update_reduce_motion_ui = update_reduce_motion_ui;
-        ctx.update_hotspot_ui = update_hotspot_ui;
         ctx.rebuild_perms = rebuild_perms;
         ctx.rebuild_im = rebuild_im;
         ctx.update_fw_ui = update_fw_ui;
@@ -11561,16 +10892,10 @@ int main() {
         ctx.hotkey_status_lbl = hotkey_status_lbl;
         ctx.rebuild_hotkeys = rebuild_hotkeys;
         ctx.update_dns_cfg_ui = update_dns_cfg_ui;
-        ctx.update_sa_ui = update_sa_ui;
         ctx.update_sndfx_ui = update_sndfx_ui;
-        ctx.update_captions_ui = update_captions_ui;
-        ctx.update_dsaver_ui = update_dsaver_ui;
-        ctx.update_fastchg_ui = update_fastchg_ui;
         ctx.update_silence_ui = update_silence_ui;
-        ctx.update_ttone_ui = update_ttone_ui;
         ctx.update_ostore_ui = update_ostore_ui;
         ctx.update_monoaud_ui = update_monoaud_ui;
-        ctx.update_stagemgr_ui = update_stagemgr_ui;
         ctx.iapps_prog_lbl = iapps_prog_lbl;
         ctx.rebuild_disp_arr = rebuild_disp_arr;
         ctx.rebuild_fonts = rebuild_fonts;
@@ -11603,8 +10928,8 @@ int main() {
                      rebuild_screen_time,
                      rebuild_audio_vol,
                      spark_cpu_lbl, spark_ram_lbl,
-                     rebuild_therm, rebuild_conn, rebuild_proc, rebuild_diskio,
-                     rebuild_syslog, rebuild_vol, rebuild_netconn, rebuild_usb,
+                     rebuild_conn, rebuild_proc, rebuild_diskio,
+                     rebuild_vol, rebuild_netconn, rebuild_usb,
                      rebuild_dl, update_gpu_ui, update_mem_ui,
                      rebuild_print_queue,
                      rebuild_pkg_upd,
@@ -11625,7 +10950,7 @@ int main() {
                      rebuild_shares,
                      rebuild_vms,
                      rebuild_containers,
-                     dock_pos_cur, dock_pos_btns, dock_autohide, update_dock_ui,
+
                      du_col, du_status_lbl, rebuild_disk_usage,
                      locale_cur, locale_btns, locale_sub_lbl, update_locale_ui,
                      fs_col, fs_count_lbl, rebuild_file_sync,
@@ -11647,10 +10972,10 @@ int main() {
                      wol_col, wol_count_lbl, rebuild_wol,
                      slog_col, slog_level_mask, rebuild_slog,
                      a11y_cfg, update_a11y_ui,
-                     rdp_col, rdp_count_lbl, rdp_status_lbl, rebuild_rdp,
+
                      gest_cfg, update_gest_ui,
                      indev_col, indev_count_lbl, rebuild_indev,
-                     disp_arr_col, disp_arr_count_lbl, disp_mirror_switch, rebuild_disp_arr,
+                     disp_arr_col, disp_arr_count_lbl, rebuild_disp_arr,
                      clip_col, clip_count_lbl, rebuild_clip,
                      update_gpu_ui_b,
                      scap_col, scap_count_lbl, rebuild_scap,
@@ -11664,7 +10989,7 @@ int main() {
                      rebuild_loc, rebuild_totp,
                      update_eq_ui, rebuild_bkp,
                      update_ptr_ui, rebuild_rem,
-                     update_sa_ui, rebuild_xfr]() {
+                     rebuild_xfr]() {
             // Initial state fetch (once at startup)
             xbus.Call("com.freebsdx.Network",
                 static_cast<uint32_t>(NetworkOpcode::GetStatus), {},
@@ -11909,11 +11234,9 @@ int main() {
 
                 // Thermal readings, connections, processes, disk I/O — refresh every 5 seconds
                 if (loop_tick % 5 == 0 && g_shell_xbus) {
-                    if (rebuild_therm   && *rebuild_therm)   (*rebuild_therm)();
                     if (rebuild_conn    && *rebuild_conn)    (*rebuild_conn)();
                     if (rebuild_proc    && *rebuild_proc)    (*rebuild_proc)();
                     if (rebuild_diskio  && *rebuild_diskio)  (*rebuild_diskio)();
-                    if (rebuild_syslog  && *rebuild_syslog)  (*rebuild_syslog)();
                     if (rebuild_vol     && *rebuild_vol)     (*rebuild_vol)();
                     if (rebuild_netconn && *rebuild_netconn) (*rebuild_netconn)();
                     if (rebuild_usb           && *rebuild_usb)           (*rebuild_usb)();
@@ -12030,10 +11353,6 @@ int main() {
                 // Network shares — poll every 30 seconds
                 if (loop_tick % 30 == 0 && rebuild_ns && *rebuild_ns)
                     (*rebuild_ns)();
-
-                // Remote desktop sessions — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_rdp && *rebuild_rdp)
-                    (*rebuild_rdp)();
 
                 // Input devices — poll every 30 seconds
                 if (loop_tick % 30 == 0 && rebuild_indev && *rebuild_indev)

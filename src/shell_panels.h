@@ -222,8 +222,6 @@ struct ShellContext {
     std::function<void(const ProxyConfig&)> update_proxy_ui;
 
     // DNS Configuration
-    std::shared_ptr<uint32_t>     dns_mode_cur;
-    std::shared_ptr<std::array<std::shared_ptr<ButtonWidget>, 3>> dns_mode_btns;
     std::shared_ptr<TextWidget>   dns_resolver_lbl;
     std::function<void(const DnsConfig&)> update_dns_ui;
 
@@ -246,8 +244,7 @@ struct ShellContext {
     std::function<void(const PkgSigningPolicy&)> update_pkgsign_ui;
 
     // Battery Health
-    std::shared_ptr<SwitchWidget> bhealth_opt_sw;
-    std::shared_ptr<TextWidget>   bhealth_status_lbl, bhealth_info_lbl;
+    std::shared_ptr<TextWidget>   bhealth_info_lbl;
     std::function<void(const BatteryHealthState&)> update_bhealth_ui;
 
     // Screen Lock
@@ -299,10 +296,6 @@ struct ShellContext {
     std::function<void()>         send_ns_config;
 
     // Dock Layout + Dev Overlay presets
-    std::shared_ptr<uint32_t>     dock_pos_cur;
-    std::shared_ptr<std::array<std::shared_ptr<ButtonWidget>, 3>> dock_pos_btns;
-    std::shared_ptr<SwitchWidget> dock_autohide;
-    std::function<void(const DockSettings&)> update_dock_ui;
     std::shared_ptr<uint32_t>     dev_overlay_cur;
     std::shared_ptr<std::array<std::shared_ptr<ButtonWidget>, 3>> dev_overlay_btns;
     std::shared_ptr<FlexRow>      dev_overlay_row;
@@ -472,19 +465,9 @@ struct ShellContext {
     std::shared_ptr<SwitchWidget>     gest_switch;
     std::shared_ptr<SliderWidget>     gest_swipe3_sl;
     std::shared_ptr<SliderWidget>     gest_pinch_sl;
-    std::shared_ptr<SwitchWidget>     gest_tap_sw;
-    std::shared_ptr<SwitchWidget>     gest_nscroll_sw;
-    std::shared_ptr<SwitchWidget>     gest_2fscroll_sw;
     std::function<void(const GestureConfig&)> update_gest_ui;
 
     // Stylus input (quick-settings card)
-    std::shared_ptr<SwitchWidget>     stylus_palm_switch;
-    std::shared_ptr<bool>             stylus_connected;
-    std::shared_ptr<uint32_t>         stylus_pressure_cur;
-    std::shared_ptr<std::array<std::shared_ptr<ButtonWidget>, 3>> stylus_pressure_btns;
-    std::shared_ptr<TextWidget>       stylus_conn_lbl;
-    std::shared_ptr<FlexRow>          stylus_pressure_row;
-    std::function<void(const StylusState&)> update_stylus_ui;
 
     // Color Profile presets (quick-settings card)
     std::shared_ptr<uint32_t>         color_prof_cur;
@@ -518,10 +501,6 @@ struct ShellContext {
     std::function<void(const TextSizeState&)> update_text_size_ui;
 
     // Auto-Brightness toggle (quick-settings card)
-    std::shared_ptr<SwitchWidget>     auto_br_switch;
-    std::shared_ptr<TextWidget>       auto_br_lux_lbl;
-    std::shared_ptr<FlexRow>          auto_br_hdr_row;
-    std::function<void(const AutoBrightnessState&)> update_auto_br_ui;
 
     // Screen Timeout quick-selector (quick-settings card)
     std::shared_ptr<std::array<std::shared_ptr<ButtonWidget>, 4>> stout_btns;
@@ -530,9 +509,6 @@ struct ShellContext {
     std::function<void(const ScreenTimeoutState&)> update_stout_ui;
 
     // Screen Rotation Lock (quick-settings card)
-    std::shared_ptr<SwitchWidget>     rot_lock_switch;
-    std::shared_ptr<TextWidget>       rot_orient_lbl;
-    std::function<void(const RotationLockState&)> update_rot_ui;
 
     // Microphone Mute (quick-settings card)
     std::shared_ptr<SwitchWidget>     mic_mute_switch;
@@ -619,11 +595,6 @@ struct ShellContext {
 
     // System Logs (paginated Fetcher list) — the level filter, 3 filter buttons +
     // highlight helper stay builder-local, held alive by the escaping filter_row.
-    std::shared_ptr<TextWidget>       syslog_hdr_lbl;
-    std::shared_ptr<FlexColumn>       syslog_col;
-    std::shared_ptr<FlexRow>          syslog_filter_row;
-    std::shared_ptr<ButtonWidget>     syslog_refresh_btn;
-    std::shared_ptr<std::function<void()>> rebuild_syslog;
 
     // USB Devices (paginated Fetcher list) — inline fetch closure stays local.
     std::shared_ptr<TextWidget>       usb_hdr_lbl;
@@ -864,8 +835,6 @@ struct ShellContext {
     std::shared_ptr<TextWidget>       seckey_count_lbl;
     std::shared_ptr<FlexColumn>       seckey_col;
     std::shared_ptr<std::function<void()>> rebuild_seckey;
-    std::shared_ptr<TextWidget>       seckey_status_lbl;
-    std::shared_ptr<ButtonWidget>     seckey_register_btn;
 
     // Text Replacement (outer-scope-fetcher list + add form) — the TxtrepFetcher
     // struct + trf stay builder-local; the add-form widgets are carded so escape.
@@ -988,13 +957,6 @@ struct ShellContext {
 
     // Remote Desktop (in-rebuild fetcher + connect form) — the connect-form widgets
     // stay builder-local (held by rdp_form_col); rdp_status_lbl also escapes.
-    std::shared_ptr<TextWidget>       rdp_hdr_lbl;
-    std::shared_ptr<TextWidget>       rdp_count_lbl;
-    std::shared_ptr<FlexColumn>       rdp_col;
-    std::shared_ptr<FlexColumn>       rdp_form_col;
-    std::shared_ptr<TextWidget>       rdp_status_lbl;
-    std::shared_ptr<ButtonWidget>     rdp_toggle_btn;
-    std::shared_ptr<std::function<void()>> rebuild_rdp;
 
     // Input Devices (in-rebuild fetcher) — the IndevFetcher stays builder-local.
     std::shared_ptr<TextWidget>       indev_hdr_lbl;
@@ -1254,7 +1216,6 @@ struct ShellContext {
     std::function<void (const ScrollDirState &)> update_scroll_dir_ui;
     std::function<void (const TouchpadState &)> update_touchpad_ui;
     std::function<void (const ReduceMotionState &)> update_reduce_motion_ui;
-    std::function<void(const HotspotState&)> update_hotspot_ui;
     std::shared_ptr<std::function<void ()>> rebuild_perms;
     std::shared_ptr<std::function<void ()>> rebuild_im;
     std::function<void (const FirewallStatus &)> update_fw_ui;
@@ -1289,16 +1250,10 @@ struct ShellContext {
     std::shared_ptr<TextWidget> hotkey_status_lbl;
     std::shared_ptr<std::function<void ()>> rebuild_hotkeys;
     std::function<void(const DnsResolverConfig&)> update_dns_cfg_ui;
-    std::function<void (const SpatialAudioConfig &)> update_sa_ui;
     std::function<void (const SystemSoundsState &)> update_sndfx_ui;
-    std::function<void (const LiveCaptionsState &)> update_captions_ui;
-    std::function<void (const DataSaverState &)> update_dsaver_ui;
-    std::function<void (const FastChargingState &)> update_fastchg_ui;
     std::function<void (const DoNotDisturbState &)> update_silence_ui;
-    std::function<void (const TrueToneState &)> update_ttone_ui;
     std::function<void (const OptStorageState &)> update_ostore_ui;
     std::function<void (const MonoAudioState &)> update_monoaud_ui;
-    std::function<void (const StageManagerState &)> update_stagemgr_ui;
     std::shared_ptr<TextWidget> iapps_prog_lbl;
     std::shared_ptr<std::function<void ()>> rebuild_disp_arr;
     std::shared_ptr<std::function<void ()>> rebuild_fonts;
@@ -1319,7 +1274,6 @@ void buildStartupItemsPanel(ShellContext& ctx);
 void buildNetConnsPanel(ShellContext& ctx);
 void buildSshKeysPanel(ShellContext& ctx);
 void buildEnvVarsPanel(ShellContext& ctx);
-void buildSysLogPanel(ShellContext& ctx);
 void buildUsbDevicesPanel(ShellContext& ctx);
 void buildLoginSessionsPanel(ShellContext& ctx);
 void buildBatteryDrainPanel(ShellContext& ctx);
@@ -1364,7 +1318,6 @@ void buildAppSandboxPanel(ShellContext& ctx);
 void buildUsbDeviceDetailPanel(ShellContext& ctx);
 void buildNetworkSharesMountPanel(ShellContext& ctx);
 void buildSystemLogPanel(ShellContext& ctx);
-void buildRemoteDesktopPanel(ShellContext& ctx);
 void buildInputDevicesPanel(ShellContext& ctx);
 void buildClipboardHistoryPanel(ShellContext& ctx);
 void buildScreenshotGalleryPanel(ShellContext& ctx);
@@ -1401,7 +1354,7 @@ void buildAutoLockPanel(ShellContext& ctx);
 void buildKeyboardBacklightPanel(ShellContext& ctx);
 void buildPowerProfilePanel(ShellContext& ctx);
 void buildNightShiftPanel(ShellContext& ctx);
-void buildDockLayoutPanel(ShellContext& ctx);
+void buildDevOverlayPanel(ShellContext& ctx);
 void buildXWaylandPanel(ShellContext& ctx);
 void buildDisplaySettingsPanel(ShellContext& ctx);
 void buildFocusModePanel(ShellContext& ctx);
@@ -1421,15 +1374,12 @@ void buildGpuStatsPanel(ShellContext& ctx);
 void buildGpuMonitorPanel(ShellContext& ctx);
 void buildNightLightPanel(ShellContext& ctx);
 void buildGestureConfigPanel(ShellContext& ctx);
-void buildStylusPanel(ShellContext& ctx);
 void buildColorProfilePanel(ShellContext& ctx);
 void buildCursorSizePanel(ShellContext& ctx);
 void buildDisplayScalePanel(ShellContext& ctx);
 void buildRefreshRatePanel(ShellContext& ctx);
 void buildTextSizePanel(ShellContext& ctx);
-void buildAutoBrightnessPanel(ShellContext& ctx);
 void buildScreenTimeoutPanel(ShellContext& ctx);
-void buildRotationLockPanel(ShellContext& ctx);
 void buildMicMutePanel(ShellContext& ctx);
 void buildAdminUnlockPanel(ShellContext& ctx);
 void buildThermalZonesPanel(ShellContext& ctx);

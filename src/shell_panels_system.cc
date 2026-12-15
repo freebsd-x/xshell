@@ -237,128 +237,6 @@ void buildStartupItemsPanel(ShellContext& ctx) {
     ctx.startup_refresh_btn->setFixedSize(84, 26);
 }
 
-// System Logs (paginated Fetcher list). Header + result column + a client-side
-// level filter (0=All/1=Error/2=Warn) driven by a 3-button row (with a highlight
-// helper) + Refresh button; rebuild_syslog pages com.freebsdx.SysLog GetEntries
-// (per-entry level-badge/source header row + message, filtered client-side). The
-// filter state, the 3 filter buttons, and the highlight helper stay builder-local
-// (held alive by the escaping syslog_filter_row). Behaviour identical to the
-// former inline block.
-void buildSysLogPanel(ShellContext& ctx) {
-    ctx.syslog_hdr_lbl   = std::make_shared<TextWidget>("📋 System Logs", 14.0f);
-    ctx.syslog_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
-    ctx.syslog_col       = std::make_shared<FlexColumn>();
-
-    // Client-side level filter: 0=All, 1=Error, 2=Warn
-    auto syslog_filter    = std::make_shared<uint32_t>(0);
-
-    // Filter button row
-    auto syslog_btn_all   = std::make_shared<ButtonWidget>("⚪ All");
-    auto syslog_btn_err   = std::make_shared<ButtonWidget>("🔴 Error");
-    auto syslog_btn_warn  = std::make_shared<ButtonWidget>("🟡 Warn");
-    for (auto* b : {syslog_btn_all.get(), syslog_btn_err.get(), syslog_btn_warn.get()})
-        b->setFontSize(11.0f);
-    syslog_btn_all->setFixedSize(62, 24);
-    syslog_btn_err->setFixedSize(70, 24);
-    syslog_btn_warn->setFixedSize(70, 24);
-
-    ctx.rebuild_syslog = std::make_shared<std::function<void()>>();
-
-    // Highlight helper: brighten the active filter button
-    auto syslog_hl = [syslog_btn_all, syslog_btn_err, syslog_btn_warn, syslog_filter]() {
-        Color dim{0.22f, 0.22f, 0.26f, 1.0f};
-        Color hi {0.30f, 0.45f, 0.70f, 1.0f};
-        syslog_btn_all ->setBackgroundColor(*syslog_filter == 0 ? hi : dim);
-        syslog_btn_err ->setBackgroundColor(*syslog_filter == 1 ? hi : dim);
-        syslog_btn_warn->setBackgroundColor(*syslog_filter == 2 ? hi : dim);
-    };
-    syslog_hl(); // set initial highlight
-
-    *ctx.rebuild_syslog = [syslog_col = ctx.syslog_col, syslog_filter,
-                       rs_weak = std::weak_ptr<std::function<void()>>(ctx.rebuild_syslog)]() {
-        if (!g_shell_xbus) return;
-        syslog_col->clearChildren();
-        auto fetch = std::make_shared<std::function<void(uint32_t)>>();
-        *fetch = [syslog_col, syslog_filter,
-                  fetch_weak = std::weak_ptr<std::function<void(uint32_t)>>(fetch)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg = page;
-            g_shell_xbus->Call("com.freebsdx.SysLog",
-                static_cast<uint32_t>(SyslogOpcode::GetEntries),
-                {reinterpret_cast<const uint8_t*>(&pg), sizeof(pg)},
-                [syslog_col, syslog_filter, fetch_weak](const XBusMessage& r) {
-                    SyslogPage sp{};
-                    std::memcpy(&sp, r.payload_, sizeof(sp));
-                    for (uint32_t i = 0; i < sp.count_; ++i) {
-                        const auto& e = sp.entries_[i];
-                        // Client-side filter: skip entries that don't match
-                        std::string_view lvl{e.level_};
-                        bool is_err  = (lvl == "ERROR");
-                        bool is_warn = (lvl == "WARN");
-                        if (*syslog_filter == 1 && !is_err)  continue;
-                        if (*syslog_filter == 2 && !is_warn) continue;
-
-                        // Level badge colour
-                        Color lvl_color = is_err
-                            ? Color{0.90f, 0.35f, 0.35f, 1.0f}
-                            : (is_warn ? Color{0.90f, 0.75f, 0.20f, 1.0f}
-                                       : Color{0.55f, 0.55f, 0.60f, 1.0f});
-                        auto lvl_lbl = std::make_shared<TextWidget>(
-                            std::string(e.level_), 10.0f);
-                        lvl_lbl->setColor(lvl_color);
-                        auto src_lbl = std::make_shared<TextWidget>(
-                            std::string(e.source_), 10.0f);
-                        src_lbl->setColor({0.50f, 0.65f, 0.90f, 1.0f});
-                        auto msg_lbl = std::make_shared<TextWidget>(
-                            std::string(e.message_), 11.0f);
-                        auto hdr_row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                lvl_lbl,
-                                std::make_shared<Spacer>(6, 1),
-                                src_lbl,
-                            });
-                        syslog_col->addChild(hdr_row);
-                        syslog_col->addChild(msg_lbl);
-                        syslog_col->addChild(std::make_shared<Spacer>(1, 6));
-                    }
-                    if (sp.has_more_) {
-                        if (auto f = fetch_weak.lock())
-                            if (*f) (*f)(sp.page_ + 1);
-                    }
-                });
-        };
-        if (*fetch) (*fetch)(0);
-    };
-
-    syslog_btn_all->onClick([syslog_filter, syslog_hl, rebuild_syslog = ctx.rebuild_syslog]() {
-        *syslog_filter = 0; syslog_hl();
-        if (rebuild_syslog && *rebuild_syslog) (*rebuild_syslog)();
-    });
-    syslog_btn_err->onClick([syslog_filter, syslog_hl, rebuild_syslog = ctx.rebuild_syslog]() {
-        *syslog_filter = 1; syslog_hl();
-        if (rebuild_syslog && *rebuild_syslog) (*rebuild_syslog)();
-    });
-    syslog_btn_warn->onClick([syslog_filter, syslog_hl, rebuild_syslog = ctx.rebuild_syslog]() {
-        *syslog_filter = 2; syslog_hl();
-        if (rebuild_syslog && *rebuild_syslog) (*rebuild_syslog)();
-    });
-
-    ctx.syslog_filter_row = std::make_shared<FlexRow>(
-        std::vector<std::shared_ptr<Widget>>{
-            syslog_btn_all,
-            std::make_shared<Spacer>(4, 1),
-            syslog_btn_err,
-            std::make_shared<Spacer>(4, 1),
-            syslog_btn_warn,
-        });
-
-    ctx.syslog_refresh_btn = std::make_shared<ButtonWidget>("↺ Refresh",
-        [rebuild_syslog = ctx.rebuild_syslog]() {
-            if (rebuild_syslog && *rebuild_syslog) (*rebuild_syslog)();
-        });
-    ctx.syslog_refresh_btn->setFixedSize(84, 26);
-}
-
 // Login Sessions (paginated Fetcher list). Header + result column + Refresh
 // button; rebuild_lsess pages com.freebsdx.Sessions ListSessions (per-session
 // icon-by-type/user + source/elapsed row + Log Out button that kills the
@@ -1150,7 +1028,6 @@ void buildVirtualMachinesPanel(ShellContext& ctx) {
                         std::string type(e.type_,
                             std::min(std::strlen(e.type_), sizeof(e.type_) - 1));
                         uint32_t state = std::min(e.state_, 3u);
-                        bool running   = (state == 1);
 
                         auto name_lbl  = std::make_shared<TextWidget>(name, 11.0f);
                         name_lbl->setColor({0.45f, 0.70f, 1.0f, 1.0f});
@@ -1163,25 +1040,6 @@ void buildVirtualMachinesPanel(ShellContext& ctx) {
                             kVmStateLabels[state], 10.0f);
                         state_lbl->setColor(kVmStateColors[state]);
 
-                        auto act_btn = std::make_shared<ButtonWidget>(
-                            running ? "Stop" : "Start");
-                        act_btn->setFixedSize(52, 22);
-                        act_btn->setBackgroundColor(running
-                            ? Color{0.50f, 0.12f, 0.12f, 1.0f}
-                            : Color{0.12f, 0.36f, 0.16f, 1.0f});
-                        act_btn->onClick([name, running,
-                                          rebuild_weak = vf->rebuild_weak]() {
-                            if (!g_shell_xbus) return;
-                            VmActionRequest req{};
-                            std::strncpy(req.name_, name.c_str(), sizeof(req.name_) - 1);
-                            auto op = running ? VmOpcode::StopVM : VmOpcode::StartVM;
-                            g_shell_xbus->Call("com.freebsdx.VirtualMachines",
-                                static_cast<uint32_t>(op),
-                                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                [rebuild_weak](const XBusMessage&) {
-                                    if (auto rb = rebuild_weak.lock()) (*rb)();
-                                });
-                        });
 
                         vf->col->addChild(std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -1190,8 +1048,6 @@ void buildVirtualMachinesPanel(ShellContext& ctx) {
                                 type_lbl,
                                 std::make_shared<Spacer>(1, 1, true),
                                 state_lbl,
-                                std::make_shared<Spacer>(8, 1),
-                                act_btn,
                             }));
                         vf->col->addChild(spec_lbl);
                     }
@@ -1597,29 +1453,11 @@ void buildSecurityKeysPanel(ShellContext& ctx) {
                 auto added_lbl = std::make_shared<TextWidget>(ts[0] ? ts : "", 10.0f);
                 added_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
 
-                uint32_t id_val = kp.key_id_;
-                auto remove_btn = std::make_shared<ButtonWidget>("Remove");
-                remove_btn->setFixedSize(60, 22);
-                remove_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
-                remove_btn->onClick([id_val, skf_weak]() {
-                    if (!g_shell_xbus) return;
-                    SecurityKeyRequest req{};
-                    req.key_id_ = id_val;
-                    g_shell_xbus->Call("com.freebsdx.SecurityKey",
-                        static_cast<uint32_t>(SecurityKeyOpcode::RemoveKey),
-                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                        [skf_weak](const XBusMessage&) {
-                            if (auto skf = skf_weak.lock(); skf && skf->rw.lock())
-                                (*skf->rw.lock())();
-                        });
-                });
 
                 auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                     label_lbl,
                     std::make_shared<Spacer>(1, 1, true),
                     added_lbl,
-                    std::make_shared<Spacer>(8, 1),
-                    remove_btn,
                 });
                 skf->col->addChild(row);
 
@@ -1634,20 +1472,8 @@ void buildSecurityKeysPanel(ShellContext& ctx) {
         if (skf->fetch) skf->fetch(0);
     };
 
-    ctx.seckey_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.seckey_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
-    ctx.seckey_register_btn = std::make_shared<ButtonWidget>("+ Register New Key");
-    ctx.seckey_register_btn->setFixedSize(150, 24);
-    ctx.seckey_register_btn->onClick([seckey_status_lbl = ctx.seckey_status_lbl, rebuild_seckey = ctx.rebuild_seckey]() {
-        if (!g_shell_xbus) return;
-        seckey_status_lbl->setText("Touch your security key\xe2\x80\xa6");
-        g_shell_xbus->Call("com.freebsdx.SecurityKey",
-            static_cast<uint32_t>(SecurityKeyOpcode::RegisterKey), {},
-            [seckey_status_lbl, rebuild_seckey](const XBusMessage&) {
-                seckey_status_lbl->setText("Key registered \xe2\x9c\x93");
-                if (rebuild_seckey && *rebuild_seckey) (*rebuild_seckey)();
-            });
-    });
+    // (No Register or Remove: signing in with a key needs pam_u2f, which isn't here.
+    // The list says which keys are plugged in.)
 }
 
 // TOTP Authenticator (outer-scope-fetcher list). Header + count label + result
@@ -2419,34 +2245,10 @@ void buildThermalZonesPanel(ShellContext& ctx) {
                         tz_temp_lbl,
                     }));
                 if (zp.fan_rpm_ > 0) {
-                    uint32_t zone_id = zp.zone_id_;
-                    bool fan_manual  = zp.fan_mode_ == 1;
-                    auto fan_sw = std::make_shared<SwitchWidget>(fan_manual);
-                    fan_sw->setOnChanged([zone_id](bool m) {
-                        if (!g_shell_xbus) return;
-                        ThermalFanRequest req{};
-                        req.zone_id_  = zone_id;
-                        req.fan_mode_ = m ? 1u : 0u;
-                        req.fan_pct_  = 50u;
-                        g_shell_xbus->Call("com.freebsdx.Thermal",
-                            static_cast<uint32_t>(ThermalOpcode::SetFanMode),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                            nullptr);
-                    });
                     auto fan_rpm_lbl = std::make_shared<TextWidget>(
                         std::format("Fan {} RPM", zp.fan_rpm_), 10.0f);
                     fan_rpm_lbl->setColor({0.55f, 0.65f, 0.80f, 1.0f});
-                    auto fan_mode_lbl = std::make_shared<TextWidget>(
-                        fan_manual ? "Manual" : "Auto", 10.0f);
-                    fan_mode_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-                    pf->col->addChild(std::make_shared<FlexRow>(
-                        std::vector<std::shared_ptr<Widget>>{
-                            fan_rpm_lbl,
-                            std::make_shared<Spacer>(1, 1, true),
-                            fan_mode_lbl,
-                            std::make_shared<Spacer>(6, 1),
-                            fan_sw,
-                        }));
+                    pf->col->addChild(fan_rpm_lbl);
                 }
                 pf->col->addChild(std::make_shared<Spacer>(1, 4));
                 if (zp.has_more_)

@@ -238,58 +238,7 @@ void buildNightShiftPanel(ShellContext& ctx) {
     });
 }
 
-void buildDockLayoutPanel(ShellContext& ctx) {
-    static constexpr uint32_t kDockPosCount = 3u;
-    static constexpr const char* kDockPosLabels[] = {"Bottom", "Left", "Right"};
-    ctx.dock_pos_cur  = std::make_shared<uint32_t>(0u);
-    ctx.dock_pos_btns = std::make_shared<std::array<std::shared_ptr<ButtonWidget>, kDockPosCount>>();
-    ctx.dock_autohide = std::make_shared<SwitchWidget>(false);
-
-    auto dock_pos_hl = [dock_pos_btns = ctx.dock_pos_btns, dock_pos_cur = ctx.dock_pos_cur]() {
-        for (uint32_t i = 0; i < kDockPosCount; ++i) {
-            bool active = (*dock_pos_cur == i);
-            (*dock_pos_btns)[i]->setBackgroundColor(
-                active ? Color{0.20f, 0.55f, 0.90f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.28f, 1.0f});
-        }
-    };
-
-    for (uint32_t i = 0; i < kDockPosCount; ++i) {
-        auto btn = std::make_shared<ButtonWidget>(kDockPosLabels[i]);
-        btn->setFixedSize(58, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.28f, 1.0f});
-        btn->onClick([i, dock_pos_cur = ctx.dock_pos_cur, dock_pos_hl]() {
-            *dock_pos_cur = i;
-            dock_pos_hl();
-            if (!g_shell_xbus) return;
-            DockSettings req{};
-            req.position_ = i;
-            g_shell_xbus->Call("com.freebsdx.Dock",
-                static_cast<uint32_t>(DockOpcode::SetSettings),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                nullptr);
-        });
-        (*ctx.dock_pos_btns)[i] = btn;
-    }
-    dock_pos_hl();
-
-    ctx.update_dock_ui = [dock_pos_cur = ctx.dock_pos_cur, dock_pos_hl,
-                          dock_autohide = ctx.dock_autohide](const DockSettings& st) {
-        *dock_pos_cur = std::min(st.position_, 2u);
-        dock_pos_hl();
-        dock_autohide->setValue(st.autohide_ != 0);
-    };
-
-    ctx.dock_autohide->setOnChanged([](bool on) {
-        if (!g_shell_xbus) return;
-        DockSettings req{};
-        req.autohide_ = on ? 1u : 0u;
-        g_shell_xbus->Call("com.freebsdx.Dock",
-            static_cast<uint32_t>(DockOpcode::SetSettings),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-            nullptr);
-    });
-
+void buildDevOverlayPanel(ShellContext& ctx) {
     // Dev Overlay presets
     constexpr int kDevOverlayCount = 3;
     static const char* kDevOverlayLabels[] = {"Off", "FPS", "Repaint"};
@@ -924,39 +873,6 @@ void buildTextSizePanel(ShellContext& ctx) {
     };
 }
 
-// Auto-Brightness toggle (quick-settings card). A switch + ambient-lux sensor
-// label; update_auto_br_ui mirrors an AutoBrightnessState into them. Behaviour
-// is identical to the former inline block.
-void buildAutoBrightnessPanel(ShellContext& ctx) {
-    ctx.auto_br_switch  = std::make_shared<SwitchWidget>(false);
-    ctx.auto_br_lux_lbl = std::make_shared<TextWidget>("Sensor: —", 11.0f);
-    ctx.auto_br_lux_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-
-    ctx.update_auto_br_ui = [auto_br_switch = ctx.auto_br_switch, auto_br_lux_lbl = ctx.auto_br_lux_lbl]
-                              (const AutoBrightnessState& st) {
-        auto_br_switch->setValue(st.enabled_ != 0);
-        if (st.lux_ == UINT32_MAX)
-            auto_br_lux_lbl->setText("Sensor: unavailable");
-        else
-            auto_br_lux_lbl->setText(std::format("Sensor: {} lux", st.lux_));
-    };
-
-    ctx.auto_br_switch->setOnChanged([](bool on) {
-        if (!g_shell_xbus) return;
-        AutoBrightnessRequest req{};
-        req.enabled_ = on ? 1u : 0u;
-        g_shell_xbus->Call("com.freebsdx.AutoBrightness",
-            static_cast<uint32_t>(AutoBrightnessOpcode::SetEnabled),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-
-    ctx.auto_br_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("💡 Auto-Brightness", 12.0f),
-        std::make_shared<Spacer>(1, 1, true),
-        ctx.auto_br_switch,
-    });
-}
-
 // Screen Timeout quick-selector (quick-settings card). A 4-preset selector
 // (30s/2m/10m/Never) keyed off a builder-local kStoutPresets table; shared
 // index + button row + stout_hl highlight helper (stays builder-local) +
@@ -1015,30 +931,6 @@ void buildScreenTimeoutPanel(ShellContext& ctx) {
             }
         }
         stout_hl();
-    };
-}
-
-// Screen Rotation Lock (quick-settings card). Lock switch + orientation label;
-// update_rot_ui mirrors a RotationLockState (orientation index → label via a
-// builder-local kOrientLabels table). Behaviour is identical to the former
-// inline block.
-void buildRotationLockPanel(ShellContext& ctx) {
-    static const char* kOrientLabels[] = { "Landscape", "Portrait", "Landscape ↕", "Portrait ↕" };
-    ctx.rot_lock_switch  = std::make_shared<SwitchWidget>(false);
-    ctx.rot_orient_lbl   = std::make_shared<TextWidget>("Landscape", 11.0f);
-    ctx.rot_orient_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
-    ctx.rot_lock_switch->setOnChanged([](bool on) {
-        if (!g_shell_xbus) return;
-        RotationLockRequest req{};
-        req.locked_ = on ? 1u : 0u;
-        g_shell_xbus->Call("com.freebsdx.RotationLock",
-            static_cast<uint32_t>(RotationLockOpcode::SetLocked),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-    ctx.update_rot_ui = [rot_lock_switch = ctx.rot_lock_switch, rot_orient_lbl = ctx.rot_orient_lbl](const RotationLockState& st) {
-        rot_lock_switch->setValue(st.locked_ != 0);
-        uint32_t idx = st.orientation_ < 4 ? st.orientation_ : 0;
-        rot_orient_lbl->setText(kOrientLabels[idx]);
     };
 }
 
