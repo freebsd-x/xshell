@@ -6255,15 +6255,6 @@ int main() {
     auto& du_scan_btn        = ctx.du_scan_btn;
     auto& rebuild_disk_usage = ctx.rebuild_disk_usage;
 
-    // ── Archive ── (carved into buildArchivePanel; header/status + extract/create
-    // rows escape — the form inputs + buttons stay builder-local, held by the rows.
-    // Aliases keep card/broadcast/reply/timer refs unchanged.)
-    buildArchivePanel(ctx);
-    auto& arch_hdr_lbl     = ctx.arch_hdr_lbl;
-    auto& arch_status_lbl  = ctx.arch_status_lbl;
-    auto& arch_extract_row = ctx.arch_extract_row;
-    auto& arch_create_row  = ctx.arch_create_row;
-
     // ── Print Queue ── (carved into buildPrintSpoolerPanel; header/col + refresh-
     // btn + rebuild_print escape — the local PrintFetcher stays in the rebuild.
     // Aliases keep card/broadcast/timer refs unchanged.)
@@ -7109,35 +7100,6 @@ int main() {
         du_scan_btn,
         std::make_shared<Spacer>(1, 6),
         du_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Archive ──────────────────────────────────────────────────────────
-        arch_hdr_lbl,
-        std::make_shared<Spacer>(1, 4),
-        arch_status_lbl,
-        std::make_shared<Spacer>(1, 8),
-        arch_extract_row,
-        std::make_shared<Spacer>(1, 6),
-        arch_create_row,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // Print spooler (com.freebsdx.Print / PrintSpoolerOpcode — backed by print_service.cc)
-        print_hdr_lbl_b,
-        std::make_shared<Spacer>(1, 6),
-        print_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        print_col_b,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            bm_hdr_lbl, std::make_shared<Spacer>(8, 1),
-            bm_count_lbl, std::make_shared<Spacer>(1, 1, true),
-            bm_clear_btn}),
-        std::make_shared<Spacer>(1, 6),
-        bm_col,
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
@@ -8850,8 +8812,9 @@ int main() {
     // The slot stays wired to the Wallpaper service calls below (harmless no-ops on
     // a detached widget) so re-enabling shell-side rendering later is a one-liner.
     auto print_overlay = buildPrintWindow();
+    auto ring_overlay = buildRingWindow();
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
-        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, switcher_panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, tu_overlay, pc_overlay
+        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, switcher_panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, tu_overlay, pc_overlay, ring_overlay
     });
     root_overlay->setAlignment(Alignment::Center);
 
@@ -8863,7 +8826,7 @@ int main() {
     {
         const std::vector<std::shared_ptr<Widget>> kb_popups{
             search_portal, start_menu, action_center, qs_panel, ch_overlay, cp_overlay,
-            notes_overlay, shortcuts_overlay, fc_overlay, print_overlay, pc_overlay, tu_overlay, cal_popover};
+            notes_overlay, shortcuts_overlay, fc_overlay, print_overlay, pc_overlay, tu_overlay, ring_overlay, cal_popover};
         auto grabbed = std::make_shared<bool>(false);
         auto search_was_open = std::make_shared<bool>(false);
         auto fc_was_open = std::make_shared<bool>(false);
@@ -9106,7 +9069,6 @@ int main() {
          cam_dev_col, cam_dev_count_lbl, rebuild_cam_dev,
          bm_col, bm_count_lbl, rebuild_bm,
          seat_count_lbl, seat_col, rebuild_seats,
-         arch_status_lbl,
          unlock_locked, unlock_inputs_row, unlock_status_lbl,
          uev_col, uev_count_lbl, uev_range_cur, rebuild_uev,
          dns_primary_input, dns_secondary_input,
@@ -10878,7 +10840,6 @@ int main() {
                      cam_dev_col, cam_dev_count_lbl, rebuild_cam_dev,
                      bm_col, bm_count_lbl, rebuild_bm,
                      seat_count_lbl, seat_col, rebuild_seats,
-                     arch_status_lbl,
                      unlock_locked, unlock_inputs_row, unlock_status_lbl,
                      uev_col, uev_count_lbl, rebuild_uev,
                      update_dns_cfg_ui,

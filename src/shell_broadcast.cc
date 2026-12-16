@@ -255,7 +255,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& update_monoaud_ui = ctx.update_monoaud_ui;
     auto& rebuild_kbsc = ctx.rebuild_kbsc;
     auto& rebuild_dapp = ctx.rebuild_dapp;
-    auto& arch_status_lbl = ctx.arch_status_lbl;
     auto& iapps_prog_lbl = ctx.iapps_prog_lbl;
     auto& rebuild_cam_dev = ctx.rebuild_cam_dev;
     auto& rebuild_clip = ctx.rebuild_clip;
@@ -1605,23 +1604,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
-            // Archive operation completed
-            if (std::strcmp(msg.service_name_, "com.freebsdx.Archive") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(ArchiveOpcode::OperationDone)) {
-                ArchiveStatusResponse resp{};
-                std::memcpy(&resp, msg.payload_, sizeof(resp));
-                if (resp.success_) {
-                    arch_status_lbl->setText(
-                        std::format("\xe2\x9c\x93 {}", std::string(resp.message_)));
-                    arch_status_lbl->setColor(shellTheme().success);
-                } else {
-                    arch_status_lbl->setText(
-                        std::format("\xe2\x9c\x97 {}", std::string(resp.message_)));
-                    arch_status_lbl->setColor(shellTheme().danger);
-                }
-                return;
-            }
-
             // Calendar changed, or a reminder came — refresh upcoming events list
             if (std::strcmp(msg.service_name_, "com.freebsdx.Calendar") == 0 &&
                 (msg.opcode_ == static_cast<uint32_t>(CalendarOpcode::EventReminder) ||
@@ -1833,6 +1815,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 AppSandboxConsentRequest r{};
                 std::memcpy(&r, msg.payload_, sizeof(r));
                 if (g_show_consent) g_show_consent(r);
+                return;
+            }
+            if (std::strcmp(msg.service_name_, "com.freebsdx.Clock") == 0 && msg.opcode_ == static_cast<uint32_t>(ClockOpcode::Changed)) {
+                if (g_see_ringing) g_see_ringing();
                 return;
             }
             if (std::strcmp(msg.service_name_, "com.freebsdx.Print") == 0 &&

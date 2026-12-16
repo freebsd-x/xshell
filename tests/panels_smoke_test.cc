@@ -185,12 +185,6 @@ TEST(PanelsSmokeTest, DiskUsagePanel) {
     SUCCEED();
 }
 
-TEST(PanelsSmokeTest, ArchivePanel) {
-    SmokeEnv e;
-    buildArchivePanel(e.ctx);
-    SUCCEED();
-}
-
 TEST(PanelsSmokeTest, PrintSpoolerPanel) {
     SmokeEnv e;
     buildPrintSpoolerPanel(e.ctx);

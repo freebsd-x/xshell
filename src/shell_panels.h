@@ -163,6 +163,8 @@ extern std::function<void(const AppSandboxConsentRequest&)> g_show_consent;
 extern std::function<void(const PrintShow&)> g_show_print;   // shell_print.cc
 extern std::function<bool()>                 g_cancel_print; // true if it was open
 std::shared_ptr<Widget> buildPrintWindow();                  // sets both
+extern std::function<void()>                 g_see_ringing;   // shell_ring.cc: an alarm, perhaps
+std::shared_ptr<Widget> buildRingWindow();                   // sets it
 void saveRecentFiles() noexcept;
 extern std::set<std::string>           g_dnd_exceptions;        // app names allowed through DND
 extern std::atomic<uint32_t>           g_dnd_suppressed_count;
@@ -777,13 +779,6 @@ struct ShellContext {
     std::shared_ptr<ButtonWidget>     du_scan_btn;
     std::shared_ptr<std::function<void()>> rebuild_disk_usage;
 
-    // Archive — the extract/create form inputs + buttons stay builder-local, held
-    // by the escaping extract/create rows.
-    std::shared_ptr<TextWidget>       arch_hdr_lbl;
-    std::shared_ptr<TextWidget>       arch_status_lbl;
-    std::shared_ptr<FlexRow>          arch_extract_row;
-    std::shared_ptr<FlexRow>          arch_create_row;
-
     // Print Queue (Fetcher list) — local PrintFetcher stays inside the rebuild.
     std::shared_ptr<TextWidget>       print_hdr_lbl_b;
     std::shared_ptr<FlexColumn>       print_col_b;
@@ -1288,7 +1283,6 @@ void buildStoragePanel(ShellContext& ctx);
 void buildDiskIoPanel(ShellContext& ctx);
 void buildSmartHealthPanel(ShellContext& ctx);
 void buildDiskUsagePanel(ShellContext& ctx);
-void buildArchivePanel(ShellContext& ctx);
 void buildPrintSpoolerPanel(ShellContext& ctx);
 void buildUsbMonitorPanel(ShellContext& ctx);
 void buildBookmarksPanel(ShellContext& ctx);
