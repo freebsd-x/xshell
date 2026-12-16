@@ -273,3 +273,19 @@ TEST(DndCountdownStrTest, FullDay) {
     // Maximum wrap-around value: 24*60 - 1 = 1439 minutes
     EXPECT_EQ(dndCountdownStr(1439), "DND ends in 23h 59m");
 }
+
+TEST(PageRange, Parses) {
+    uint32_t f = 0, t = 0;
+    auto is = [&](const char* s, uint32_t pages, uint32_t from, uint32_t to) {
+        EXPECT_TRUE(parsePageRange(s, pages, f, t)) << s;
+        EXPECT_EQ(f, from) << s;
+        EXPECT_EQ(t, to) << s;
+    };
+    is("3", 0, 3, 3);
+    is(" 2 - 5 ", 9, 2, 5);
+    is("4-", 9, 4, 0xFFFF);
+    is("2-50", 9, 2, 50);       // (to the last one)
+    for (const char* s : {"", " ", "0", "0-3", "-3", "5-2", "a", "2-b", "1,3", "2-3-4", "99999999999"})
+        EXPECT_FALSE(parsePageRange(s, 0, f, t)) << s;
+    EXPECT_FALSE(parsePageRange("10", 9, f, t));
+}

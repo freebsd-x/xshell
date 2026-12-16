@@ -8839,8 +8839,9 @@ int main() {
     // setWallpaper); painting it here (shell surface, above apps) would cover them.
     // The slot stays wired to the Wallpaper service calls below (harmless no-ops on
     // a detached widget) so re-enabling shell-side rendering later is a one-liner.
+    auto print_overlay = buildPrintWindow();
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
-        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, switcher_panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, tu_overlay, pc_overlay
+        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, switcher_panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, tu_overlay, pc_overlay
     });
     root_overlay->setAlignment(Alignment::Center);
 
@@ -8852,7 +8853,7 @@ int main() {
     {
         const std::vector<std::shared_ptr<Widget>> kb_popups{
             search_portal, start_menu, action_center, qs_panel, ch_overlay, cp_overlay,
-            notes_overlay, shortcuts_overlay, fc_overlay, pc_overlay, tu_overlay, cal_popover};
+            notes_overlay, shortcuts_overlay, fc_overlay, print_overlay, pc_overlay, tu_overlay, cal_popover};
         auto grabbed = std::make_shared<bool>(false);
         auto search_was_open = std::make_shared<bool>(false);
         auto fc_was_open = std::make_shared<bool>(false);
@@ -8913,6 +8914,7 @@ int main() {
             constexpr int kEsc = 1, kUp = 103, kDown = 108;
             if (in.value_a_ == kEsc) {
                 if (fc_overlay->isVisible()) { fc_cancel_btn->click(); return true; }
+                if (g_cancel_print && g_cancel_print()) return true;
                 for (const auto& w : esc_order)
                     if (w && w->isVisible()) { w->setVisibility(false); return true; }
                 return false;

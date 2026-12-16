@@ -38,6 +38,32 @@ inline int parseTimerInput(const std::string& raw) noexcept {
     return total;
 }
 
+// ── Pages to print ────────────────────────────────────────────────────────────
+// "3", "2-5", "2 - 5" or "4-" (to the end: to = 0xFFFF). `pages`: how many there are, 0
+// if that isn't known. False if it isn't one of these, or starts past the end.
+inline bool parsePageRange(const std::string& raw, uint32_t pages, uint32_t& from, uint32_t& to) noexcept {
+    size_t i = 0;
+    auto skip = [&] { while (i < raw.size() && raw[i] == ' ') ++i; };
+    auto number = [&](uint32_t& n) {
+        const size_t start = i;
+        n = 0;
+        while (i < raw.size() && raw[i] >= '0' && raw[i] <= '9' && n < 10000) n = n * 10 + static_cast<uint32_t>(raw[i++] - '0');
+        return i > start;
+    };
+    skip();
+    if (!number(from) || from == 0) return false;
+    to = from;
+    skip();
+    if (i < raw.size() && raw[i] == '-') {
+        ++i;
+        skip();
+        if (!number(to)) to = 0xFFFF;
+        skip();
+    }
+    if (i != raw.size() || to < from) return false;
+    return pages == 0 || from <= pages;
+}
+
 // ── Countdown formatter ───────────────────────────────────────────────────────
 // Formats seconds as "Xh MM:SS" / "Xm XXs" / "Xs" / "Done"
 inline std::string fmtCountdown(int secs) noexcept {

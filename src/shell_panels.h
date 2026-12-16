@@ -160,6 +160,9 @@ extern bool                 g_shell_again;         // started anew after a crash
 extern bool g_shell_dark;                          // follows the Theme service
 extern std::function<void(const AppTimeLimitReached&)> g_show_times_up;
 extern std::function<void(const AppSandboxConsentRequest&)> g_show_consent;
+extern std::function<void(const PrintShow&)> g_show_print;   // shell_print.cc
+extern std::function<bool()>                 g_cancel_print; // true if it was open
+std::shared_ptr<Widget> buildPrintWindow();                  // sets both
 void saveRecentFiles() noexcept;
 extern std::set<std::string>           g_dnd_exceptions;        // app names allowed through DND
 extern std::atomic<uint32_t>           g_dnd_suppressed_count;
