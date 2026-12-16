@@ -471,6 +471,12 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     std::memcpy(&req, msg.payload_, sizeof(req));
                     std::string app_id(req.app_id_);
                     std::string file_path(req.file_path_);
+                    if (file_path.empty()) {   // too long for the message: it came beside it
+                        const auto fd = XApplication::getBus()->takeIncomingFd();
+                        char path[PATH_MAX];
+                        const ssize_t n = fd.isValid() ? ::pread(fd.get(), path, sizeof(path) - 1, 0) : 0;
+                        if (n > 0) file_path.assign(path, ::strnlen(path, static_cast<size_t>(n)));
+                    }
                     for (const auto& app : apps) {
                         if (app.identifier == app_id) {
                             launchApp(app.executable_path, file_path);
