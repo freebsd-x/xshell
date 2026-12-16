@@ -484,6 +484,36 @@ void saveSession() noexcept {
 std::vector<WinRule>  g_win_rules;
 std::set<uint32_t>    g_rule_applied_ids; // surface_ids already processed — no re-apply
 
+// The open windows changed: their titles, for the saved session, and the window rules,
+// for those seen for the first time.
+static void windowsChanged(std::vector<std::string>& titles, const std::vector<fbx::xshell::bar::Win>& windows) {
+    titles.clear();
+    const auto lower = [](std::string t) { std::transform(t.begin(), t.end(), t.begin(), [](unsigned char c) { return std::tolower(c); }); return t; };
+    std::set<uint32_t> open;
+    // After a crash the windows there are had their rules already, and may have been moved since.
+    static bool first = true;
+    const bool again = std::exchange(first, false) && g_shell_again;
+    for (const auto& w : windows) {
+        open.insert(w.id);
+        if (again) g_rule_applied_ids.insert(w.id);
+        if (w.title.empty()) continue;                 // (it says what it's called in a moment)
+        titles.push_back(w.title);
+        if (!g_rule_applied_ids.insert(w.id).second || !g_shell_xbus) continue;
+        const std::string title = lower(w.title);
+        for (const auto& rule : g_win_rules) {
+            if (title.find(lower(rule.title_match)) == std::string::npos) continue;
+            const auto call = [](WindowOpcode op, const auto& what) {
+                g_shell_xbus->Call("com.freebsdx.Window", static_cast<uint32_t>(op), {reinterpret_cast<const uint8_t*>(&what), sizeof(what)}, nullptr);
+            };
+            if (rule.maximize) call(WindowOpcode::Maximize, w.id);
+            if (rule.always_on_top) call(WindowOpcode::SetAlwaysOnTop, WinAlwaysOnTopRequest{w.id, 1u});
+            if (rule.workspace >= 0) call(WindowOpcode::SetWorkspace, WinWorkspaceRequest{w.id, static_cast<uint32_t>(rule.workspace)});
+            break;                                     // the first that fits
+        }
+    }
+    std::erase_if(g_rule_applied_ids, [&](uint32_t id) { return !open.contains(id); });
+}
+
 // Format per line: title_match|maximize|always_on_top|workspace
 static void loadWinRules() noexcept {
     StateIn f("win-rules");
@@ -3884,45 +3914,10 @@ int main() {
     auto ws_row = std::make_shared<FlexRow>(std::move(pip_widgets));
     (void)ws_row;  // single workspace: built for easy re-enable, not shown in the taskbar
 
-    // Taskbar window list — pre-allocated chips, one per open window (max 7)
-    // (kMaxTaskbarWindows, TaskbarChip: shell_panels.h)
-    auto tbar_chips = std::make_shared<std::array<TaskbarChip, kMaxTaskbarWindows>>();
-    auto tbar_ids   = std::make_shared<std::array<uint32_t,   kMaxTaskbarWindows>>();
-    tbar_ids->fill(0);
-
-    std::vector<std::shared_ptr<Widget>> tbar_widgets;
-    tbar_widgets.reserve(kMaxTaskbarWindows * 2 - 1);
-    for (int i = 0; i < kMaxTaskbarWindows; ++i) {
-        auto lbl = std::make_shared<TextWidget>("", 12.0f);
-        lbl->setColor(shellTheme().text);
-        lbl->setAlignment(Alignment::Center);
-        auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{lbl});
-        card->setBackgroundColor(withAlpha(shellTheme().surface, 0.9f));
-        card->setPadding(8);
-        card->setFixedSize(110, 28);
-        card->setVisibility(false);
-        (*tbar_chips)[i].label = lbl;
-        (*tbar_chips)[i].card  = card;
-        int idx = i;
-        auto btn = std::make_shared<ButtonWidget>(card, [tbar_ids, idx]() {
-            uint32_t sid = (*tbar_ids)[idx];
-            if (sid == 0) return;
-            if (auto* bus = XApplication::getBus()) {
-                std::span<const uint8_t> payload(
-                    reinterpret_cast<const uint8_t*>(&sid), sizeof(sid));
-                bus->Call("com.freebsdx.Window",
-                          static_cast<uint32_t>(WindowOpcode::Raise),
-                          payload, nullptr);
-            }
-        });
-        // Empty slots hide the (opaque) card; keep the button transparent so
-        // they don't paint theme.surface (white) over the dark taskbar.
-        btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-        tbar_widgets.push_back(btn);
-        if (i < kMaxTaskbarWindows - 1)
-            tbar_widgets.push_back(std::make_shared<Spacer>(4, 1));
-    }
-    auto tbar_row = std::make_shared<FlexRow>(std::move(tbar_widgets));
+    // The open windows and the pinned apps (shell_taskbar.cc).
+    std::vector<SearchApp> bar_apps;
+    for (const auto& app : apps) bar_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
+    const TaskbarWidgets bar = buildTaskbar(std::move(bar_apps), [live_titles](const std::vector<fbx::xshell::bar::Win>& windows) { windowsChanged(*live_titles, windows); });
 
     // ── OSD overlay (volume / brightness) ── (creation carved into
     // buildOsdOverlayPanel; the slider re-wiring below stays in main() as it
@@ -3974,47 +3969,6 @@ int main() {
     auto& notif_badge_box = ctx.notif_badge_box;
     auto& notif_tbar_btn  = ctx.notif_tbar_btn;
 
-    // ── Pinned app launchers ──────────────────────────────────────────────────
-    // PinnedEntry: {identifier, display_name, executable_path}
-    struct PinnedEntry { std::string id, name, exec; };
-    auto pinned_data = std::make_shared<std::vector<PinnedEntry>>();
-    auto pinned_row  = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
-
-    // Rebuild the pinned row from pinned_data (called after any pin/unpin change)
-    auto rebuild_pinned = std::make_shared<std::function<void()>>();
-    *rebuild_pinned = [pinned_data, pinned_row]() {
-        pinned_row->clearChildren();
-        for (const auto& entry : *pinned_data) {
-            auto lbl = std::make_shared<TextWidget>(entry.name, 11.0f);
-            lbl->setColor(shellTheme().text);
-            lbl->setAlignment(Alignment::Center);
-            auto card = std::make_shared<FlexColumn>(
-                std::vector<std::shared_ptr<Widget>>{lbl});
-            card->setBackgroundColor(withAlpha(shellTheme().background, 0.9f));
-            card->setPadding(8);
-            card->setFixedSize(90, 28);
-            std::string exe = entry.exec;
-            pinned_row->addChild(
-                std::make_shared<ButtonWidget>(card, [exe]() { launchApp(exe); }));
-            pinned_row->addChild(std::make_shared<Spacer>(4, 1));
-        }
-    };
-
-    // Persist pinned list to config: comma-separated identifiers in "shell.pinned"
-    auto save_pinned = [pinned_data]() {
-        if (!g_shell_xbus) return;
-        std::string ids;
-        for (const auto& e : *pinned_data) {
-            if (!ids.empty()) ids += ',';
-            ids += e.id;
-        }
-        ConfigValue kv{};
-        std::strncpy(kv.key_,   "shell.pinned", sizeof(kv.key_) - 1);
-        std::strncpy(kv.value_, ids.c_str(),    sizeof(kv.value_) - 1);
-        g_shell_xbus->Call("com.freebsdx.Configuration", 0x02,
-            {reinterpret_cast<const uint8_t*>(&kv), sizeof(kv)}, nullptr);
-    };
-
     // ── System tray icon row ── (carved into buildSystemTrayPanel; aliases keep
     // the taskbar/broadcast/timer references unchanged)
     buildSystemTrayPanel(ctx);
@@ -4048,8 +4002,7 @@ int main() {
 
     auto taskbar = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         start_btn, std::make_shared<Spacer>(20, 1),
-        pinned_row, std::make_shared<Spacer>(8, 1),
-        tbar_row,  std::make_shared<Spacer>(1, 1, true),
+        bar.icons, std::make_shared<Spacer>(1, 1, true),
         tray_row,  std::make_shared<Spacer>(8, 1),
         vol_btn, std::make_shared<Spacer>(8, 1),
         bt_btn,  std::make_shared<Spacer>(8, 1),
@@ -4075,12 +4028,7 @@ int main() {
     for (const auto& app : apps) search_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
     const SearchWidgets search = buildSearch(
         std::move(search_apps),
-        [pinned_data](const std::string& id) { return std::any_of(pinned_data->begin(), pinned_data->end(), [&](const auto& p) { return p.id == id; }); },
-        [pinned_data, rebuild_pinned, save_pinned](const SearchApp& a) {
-            if (std::erase_if(*pinned_data, [&](const auto& p) { return p.id == a.id; }) == 0) pinned_data->push_back({a.id, a.name, a.exec});
-            save_pinned();
-            (*rebuild_pinned)();
-        });
+        bar.pinned, [pin = bar.pin](const SearchApp& a) { pin(a.id); });
     auto search_portal = search.window;
     auto search_input = search.input;
 
@@ -6939,33 +6887,6 @@ int main() {
     notif_tbar_btn->setPadding(6);
     notif_tbar_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f}); // reassignment reset styling
 
-    // Window switcher overlay (Alt+Tab) — 7 pre-allocated chips
-    // (kMaxSwitcherWindows, SwitcherChip: shell_panels.h)
-    auto switcher_chips = std::make_shared<std::array<SwitcherChip, kMaxSwitcherWindows>>();
-    std::vector<std::shared_ptr<Widget>> chip_widgets;
-    chip_widgets.reserve(kMaxSwitcherWindows * 2 - 1);
-    for (int i = 0; i < kMaxSwitcherWindows; ++i) {
-        auto lbl = std::make_shared<TextWidget>("", 13.0f);
-        lbl->setColor({1.0f, 1.0f, 1.0f, 1.0f});
-        lbl->setAlignment(Alignment::Center);
-        auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{lbl});
-        card->setBackgroundColor(withAlpha(shellTheme().surface, 0.95f));
-        card->setPadding(14);
-        card->setFixedSize(130, 50);
-        card->setVisibility(false);
-        (*switcher_chips)[i].label = lbl;
-        (*switcher_chips)[i].card  = card;
-        chip_widgets.push_back(card);
-        if (i < kMaxSwitcherWindows - 1)
-            chip_widgets.push_back(std::make_shared<Spacer>(8, 1));
-    }
-    auto switcher_row   = std::make_shared<FlexRow>(std::move(chip_widgets));
-    auto switcher_panel = std::make_shared<FlexColumn>(
-        std::vector<std::shared_ptr<Widget>>{switcher_row});
-    switcher_panel->setBackgroundColor(withAlpha(shellTheme().background, 0.93f));
-    switcher_panel->setPadding(18);
-    switcher_panel->setVisibility(false);
-
     // ── Virtual Keyboard Panel ───────────────────────────────────────────────
 
     // XBus send helper — fires a VirtualKeyInput to the compositor
@@ -8317,7 +8238,7 @@ int main() {
     auto print_overlay = buildPrintWindow();
     auto ring_overlay = buildRingWindow();
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
-        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, switcher_panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay
+        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, bar.popup, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, bar.switcher
     });
     root_overlay->setAlignment(Alignment::Center);
 
@@ -8338,8 +8259,9 @@ int main() {
         auto tb_applied_dark = std::make_shared<int>(-1);   // -1: not yet applied
         XApplication::setOnFrame([kb_popups, grabbed, search_was_open, search_portal, search_input, search, action_center,
                                   fc_was_open, fc_overlay, fc_save_mode, fc_save_field, fc_back_btn,
-                                  taskbar, start_row, logo_on_dark, logo_on_light,
+                                  taskbar, start_row, logo_on_dark, logo_on_light, bar,
                                   tb_design, tb_applied_dark]() {
+            bar.frame();
             // The taskbar follows the theme. Re-applied every frame in the light
             // theme (items such as window chips are rebuilt with dark-design
             // colours), once on the switch back to dark.
@@ -8421,8 +8343,7 @@ int main() {
          rebuild_usb,
          mp_title_lbl, mp_artist_lbl, mp_progress_lbl, mp_play_btn, mp_playing, update_mp_ui,
          rebuild_storage,
-         ws_pips, switcher_chips, switcher_panel,
-         tbar_chips, tbar_ids, apps,
+         ws_pips, bar, apps,
          tray_row, load_tray,
          fc_overlay, fc_request_id, fc_current_path, fc_filter_mime, fc_save_mode,
          fc_title_w, fc_ok_btn, fc_save_field, fc_sel_w, fc_selected,
@@ -8434,7 +8355,6 @@ int main() {
          rebuild_fc,
          weather_btn,
          wallpaper_img_slot,
-         pinned_data, rebuild_pinned,
          show_osd, notif_badge_lbl, notif_badge_box,
          bat_btn, update_battery,
          shortcuts_overlay,
@@ -10209,10 +10129,7 @@ int main() {
         ctx.start_menu = start_menu;
         ctx.action_center = action_center;
         ctx.ws_pips = ws_pips;
-        ctx.switcher_chips = switcher_chips;
-        ctx.switcher_panel = switcher_panel;
-        ctx.tbar_chips = tbar_chips;
-        ctx.tbar_ids = tbar_ids;
+        ctx.bar = bar;
         ctx.apps = apps;
         ctx.net_btn = net_btn;
         ctx.update_rd_ui = update_rd_ui;
@@ -10285,7 +10202,7 @@ int main() {
                      pomo_phase_lbl, pomo_cd_lbl, pomo_tbar_w, pomo_start_lbl,
                      qs_dnd_switch,
                      update_upd_btn,
-                     pinned_data, rebuild_pinned, apps,
+                     bar, apps,
                      qs_dark_switch,
                      update_battery,
                      qs_ns_switch,
@@ -10434,39 +10351,6 @@ int main() {
                         qs_wifi_switch->setValue(n.is_connected_);
                         qs_wifi_sub->setText(n.is_connected_ ? std::string(n.ip_address_) : "Not connected");
                     });
-
-                // Load persisted pinned apps from config
-                {
-                    char key_buf[32] = "shell.pinned";
-                    xbus.Call("com.freebsdx.Configuration", 0x01,
-                        {reinterpret_cast<const uint8_t*>(key_buf), sizeof(key_buf)},
-                        [pinned_data, rebuild_pinned, apps](const XBusMessage& r) {
-                            const char* val = reinterpret_cast<const char*>(r.payload_);
-                            // (Asked every second: the same as ever, nearly always.)
-                            static std::optional<std::string> last;
-                            const std::string said(val, strnlen(val, sizeof(r.payload_)));
-                            if (last == said) return;
-                            last = said;
-                            pinned_data->clear();
-                            // Parse comma-separated identifiers, look up metadata in apps
-                            const std::string& ids = said;
-                            size_t pos = 0;
-                            while (pos < ids.size()) {
-                                size_t comma = ids.find(',', pos);
-                                std::string id = ids.substr(pos, comma == std::string::npos
-                                    ? std::string::npos : comma - pos);
-                                if (!id.empty()) {
-                                    auto it = std::find_if(apps.begin(), apps.end(),
-                                        [&id](const auto& a){ return a.identifier == id; });
-                                    if (it != apps.end())
-                                        pinned_data->push_back({id, it->name, it->executable_path});
-                                }
-                                if (comma == std::string::npos) break;
-                                pos = comma + 1;
-                            }
-                            (*rebuild_pinned)();
-                        });
-                }
 
                 // Fetch current theme (dark mode + accent)
                 xbus.Call("com.freebsdx.Theme",

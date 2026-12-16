@@ -78,10 +78,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& start_menu = ctx.start_menu;
     auto& action_center = ctx.action_center;
     auto& ws_pips = ctx.ws_pips;
-    auto& switcher_chips = ctx.switcher_chips;
-    auto& switcher_panel = ctx.switcher_panel;
-    auto& tbar_chips = ctx.tbar_chips;
-    auto& tbar_ids = ctx.tbar_ids;
+    auto& bar = ctx.bar;
     auto& apps = ctx.apps;
     auto& net_btn = ctx.net_btn;
     auto& qp_conn_w = ctx.qp_conn_w;
@@ -215,7 +212,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& rebuild_win_rules = ctx.rebuild_win_rules;
     auto& ws_wp_update_hl = ctx.ws_wp_update_hl;
     auto& forecast_rebuild = ctx.forecast_rebuild;
-    auto& live_titles = ctx.live_titles;
     auto& dnd_countdown_lbl = ctx.dnd_countdown_lbl;
     auto& kb_active_lbl = ctx.kb_active_lbl;
     auto& rebuild_tz = ctx.rebuild_tz;
@@ -484,93 +480,15 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                             });
                     }
                 } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::SwitcherUpdate)) {
-                    SwitcherPayload payload{};
-                    std::memcpy(&payload, msg.payload_, sizeof(payload));
-                    for (int i = 0; i < kMaxSwitcherWindows; ++i) {
-                        if (i < static_cast<int>(payload.count_)) {
-                            auto& chip = (*switcher_chips)[i];
-                            chip.surface_id = payload.entries_[i].surface_id_;
-                            chip.label->setText(std::string(payload.entries_[i].title_));
-                            bool focused = (payload.entries_[i].surface_id_ == payload.focused_id_);
-                            chip.card->setBackgroundColor(focused
-                                ? Color{0.22f, 0.44f, 0.88f, 0.97f}
-                                : withAlpha(shellTheme().surface, 0.95f));
-                            chip.card->setVisibility(true);
-                        } else {
-                            (*switcher_chips)[i].card->setVisibility(false);
-                        }
-                    }
-                    switcher_panel->setVisibility(true);
+                    uint32_t id = 0;
+                    std::memcpy(&id, msg.payload_, sizeof(id));
+                    bar.switcherAt(id);
                 } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::SwitcherDismiss)) {
-                    for (auto& chip : *switcher_chips) chip.card->setVisibility(false);
-                    switcher_panel->setVisibility(false);
-                } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::WindowListUpdate)) {
-                    WindowListPayload payload{};
-                    std::memcpy(&payload, msg.payload_, sizeof(payload));
-                    // After a crash the windows there are had their rules already, and may have been
-                    // moved since.
-                    if (static bool first = true; std::exchange(first, false) && g_shell_again)
-                        for (uint32_t i = 0; i < payload.count_ && i < 7; ++i) g_rule_applied_ids.insert(payload.entries_[i].surface_id_);
-                    // Update live title list for session save
-                    live_titles->clear();
-                    for (uint32_t ti = 0; ti < payload.count_ && ti < 7; ++ti)
-                        if (payload.entries_[ti].title_[0])
-                            live_titles->emplace_back(payload.entries_[ti].title_);
-                    for (int i = 0; i < kMaxTaskbarWindows; ++i) {
-                        if (i < static_cast<int>(payload.count_)) {
-                            (*tbar_ids)[i] = payload.entries_[i].surface_id_;
-                            (*tbar_chips)[i].label->setText(
-                                std::string(payload.entries_[i].title_));
-                            (*tbar_chips)[i].card->setVisibility(true);
-
-                            // Apply window rules to newly-seen surfaces
-                            uint32_t sid = payload.entries_[i].surface_id_;
-                            if (sid && g_rule_applied_ids.find(sid) == g_rule_applied_ids.end()) {
-                                g_rule_applied_ids.insert(sid);
-                                std::string title(payload.entries_[i].title_);
-                                std::string title_lc = title;
-                                std::transform(title_lc.begin(), title_lc.end(),
-                                               title_lc.begin(), ::tolower);
-                                for (const auto& rule : g_win_rules) {
-                                    std::string kw = rule.title_match;
-                                    std::transform(kw.begin(), kw.end(), kw.begin(), ::tolower);
-                                    if (title_lc.find(kw) == std::string::npos) continue;
-                                    if (rule.maximize && g_shell_xbus)
-                                        g_shell_xbus->Call("com.freebsdx.Window",
-                                            static_cast<uint32_t>(WindowOpcode::Maximize),
-                                            {reinterpret_cast<const uint8_t*>(&sid), sizeof(sid)},
-                                            nullptr);
-                                    if (rule.always_on_top && g_shell_xbus) {
-                                        WinAlwaysOnTopRequest atr{};
-                                        atr.surface_id_ = sid; atr.enabled_ = 1u;
-                                        g_shell_xbus->Call("com.freebsdx.Window",
-                                            static_cast<uint32_t>(WindowOpcode::SetAlwaysOnTop),
-                                            {reinterpret_cast<const uint8_t*>(&atr), sizeof(atr)},
-                                            nullptr);
-                                    }
-                                    if (rule.workspace >= 0 && g_shell_xbus) {
-                                        WinWorkspaceRequest wsr{};
-                                        wsr.surface_id_    = sid;
-                                        wsr.workspace_idx_ = static_cast<uint32_t>(rule.workspace);
-                                        g_shell_xbus->Call("com.freebsdx.Window",
-                                            static_cast<uint32_t>(WindowOpcode::SetWorkspace),
-                                            {reinterpret_cast<const uint8_t*>(&wsr), sizeof(wsr)},
-                                            nullptr);
-                                    }
-                                    break; // first matching rule wins
-                                }
-                            }
-                        } else {
-                            (*tbar_ids)[i] = 0;
-                            (*tbar_chips)[i].card->setVisibility(false);
-                        }
-                    }
-                    // Prune stale surface IDs (keep set bounded)
-                    if (g_rule_applied_ids.size() > 256) {
-                        auto it = g_rule_applied_ids.begin();
-                        std::advance(it, g_rule_applied_ids.size() - 128);
-                        g_rule_applied_ids.erase(g_rule_applied_ids.begin(), it);
-                    }
+                    bar.switcherEnd();
+                } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::WindowRows)) {
+                    WindowRow r{};
+                    std::memcpy(&r, msg.payload_, sizeof(r));
+                    bar.sees(r);
                 }
                 return;
             }

@@ -17,6 +17,7 @@
 #include "xshell/app_discovery.h"
 #include "shared/protocol.h"
 #include "shell_helpers.h"
+#include "shell_windows.h"
 #include <functional>
 #include <memory>
 #include <array>
@@ -128,18 +129,6 @@ void launchApp(const std::string& exec_path, const std::string& file_path = "") 
 // ── Shared with the broadcast dispatcher (shell_broadcast.cc) ────────────────
 // Defined in main.cc; declared here so the dispatcher can reach them.
 inline constexpr int kNumWorkspaces      = 1;   // single workspace (WindowStack::kWorkspaceCount)
-inline constexpr int kMaxTaskbarWindows  = 7;   // pre-allocated taskbar window chips
-inline constexpr int kMaxSwitcherWindows = 7;   // pre-allocated Alt+Tab chips
-struct TaskbarChip {
-    uint32_t surface_id{0};
-    std::shared_ptr<TextWidget>  label;
-    std::shared_ptr<FlexColumn> card;
-};
-struct SwitcherChip {
-    uint32_t surface_id{0};
-    std::shared_ptr<TextWidget>  label;
-    std::shared_ptr<FlexColumn> card;
-};
 // Notifications (shell_notices.cc).
 struct NoticeWidgets { std::shared_ptr<Widget> header, none, list, cards; };
 NoticeWidgets buildNotices();
@@ -166,6 +155,19 @@ struct SearchWidgets {
     std::function<void(bool down)> move;          // the other results, with the arrow keys
 };
 struct SearchApp { std::string name, exec, id, icon; };
+// The taskbar's icons, with the windows of each, and Alt+Tab (shell_taskbar.cc).
+struct TaskbarWidgets {
+    std::shared_ptr<Widget> icons, popup, switcher;
+    std::function<void()> frame;                               // before each frame
+    std::function<void(const WindowRow&)> sees;
+    std::function<void(uint32_t)> switcherAt;                  // Alt+Tab is at this window
+    std::function<void()> switcherEnd;
+    std::function<bool(const std::string& id)> pinned;
+    std::function<void(const std::string& id)> pin;            // or takes it off
+};
+// `changed`: told the open windows, the one used last first, whenever they change.
+TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(const std::vector<fbx::xshell::bar::Win>&)> changed);
+
 // `pinned`: whether an app is on the taskbar; `pin` puts it there or takes it off.
 SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const std::string& id)> pinned, std::function<void(const SearchApp&)> pin);
 uint32_t timesOpened(const std::string& exec);    // (main.cc counts them)
@@ -1211,10 +1213,7 @@ struct ShellContext {
     std::shared_ptr<ScrollViewWidget> start_menu;
     std::shared_ptr<ScrollViewWidget> action_center;
     std::shared_ptr<std::array<std::shared_ptr<TextWidget>, 1>> ws_pips;
-    std::shared_ptr<std::array<SwitcherChip, 7>> switcher_chips;
-    std::shared_ptr<FlexColumn> switcher_panel;
-    std::shared_ptr<std::array<TaskbarChip, 7>> tbar_chips;
-    std::shared_ptr<std::array<unsigned int, 7>> tbar_ids;
+    TaskbarWidgets bar;
     std::vector<fbx::xshell::AppMetadata> apps;
     std::shared_ptr<ButtonWidget> net_btn;
     std::function<void (const RemoteDesktopStatus &)> update_rd_ui;

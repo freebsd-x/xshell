@@ -22,6 +22,7 @@ src_files = [
   'src/shell_panels_devices.cc',
   'src/shell_panels_display.cc',
   'src/shell_panels_desktop.cc',
+  'src/shell_taskbar.cc',
   '../../sdk/xkit/src/widget.cc',
   '../../sdk/xkit/src/audio_player.cc',
   '../../sdk/xrender/src/display_list.cc',
