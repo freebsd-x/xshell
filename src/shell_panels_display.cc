@@ -4,6 +4,7 @@
 // files split by area from the former shell_panels.cc so they compile in
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
+#include "xkit/application.h"
 #include <format>
 #include <cerrno>
 #include <cstring>
@@ -405,8 +406,9 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
         int gen = osd_gen->fetch_add(1) + 1;
         std::thread([osd_overlay, osd_gen, gen]() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-            if (osd_gen->load() == gen)
-                osd_overlay->setVisibility(false);
+            fbx::xkit::XApplication::post([osd_overlay, osd_gen, gen]() {
+                if (osd_gen->load() == gen) osd_overlay->setVisibility(false);
+            });
         }).detach();
     };
 }

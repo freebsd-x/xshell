@@ -4431,9 +4431,10 @@ int main() {
             file_results_ready->store(false);
             std::string fq = raw_query;
             std::thread([fq, file_results_pending, file_results_ready]() {
-                auto res = searchFiles(fq, 6);
-                *file_results_pending = std::move(res);
-                file_results_ready->store(true);
+                XApplication::post([res = searchFiles(fq, 6), file_results_pending, file_results_ready]() {
+                    *file_results_pending = res;
+                    file_results_ready->store(true);
+                });
             }).detach();
         }
     });
@@ -10796,7 +10797,9 @@ int main() {
         auto prev_rx = std::make_shared<uint64_t>(0);
         auto prev_tx = std::make_shared<uint64_t>(0);
 
-        std::thread([&xbus, clock_w, cpu_w, mem_w,
+        // Once a second, on the UI thread: it changes widgets, which are drawn there. (It ran
+        // on a thread of its own, and now and then the shell crashed.)
+        auto every_second = std::make_shared<std::function<void()>>([&xbus, clock_w, cpu_w, mem_w,
                      net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_bw_w, qp_disc_btn,
                      qs_wifi_switch, qs_wifi_sub,
                      qs_bright_slider, qs_bright_val,
@@ -10876,8 +10879,9 @@ int main() {
                      rebuild_loc, rebuild_totp,
                      update_eq_ui, rebuild_bkp,
                      update_ptr_ui, rebuild_rem,
-                     rebuild_xfr]() {
+                     rebuild_xfr, loop_tick = uint32_t{0}]() mutable {
             // Initial state fetch (once at startup)
+            if (loop_tick == 0)
             xbus.Call("com.freebsdx.Network",
                 static_cast<uint32_t>(NetworkOpcode::GetStatus), {},
                 [qs_wifi_switch, qs_wifi_sub](const XBusMessage& r) {
@@ -10888,8 +10892,7 @@ int main() {
                         ? std::string(n.current_ssid_) : (n.is_connected_ ? std::string(n.ip_address_) : "Not connected"));
                 });
 
-            uint32_t loop_tick = 0;
-            while (true) {
+            {
                 ++loop_tick;
                 auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
                 char ts[16];
@@ -11792,6 +11795,13 @@ int main() {
                     }
                 }
 
+            }
+        });
+        std::thread([every_second]() {
+            auto waiting = std::make_shared<std::atomic<bool>>(false);   // one at a time, if the UI is busy
+            while (true) {
+                if (!waiting->exchange(true))
+                    XApplication::post([every_second, waiting]() { waiting->store(false); (*every_second)(); });
                 std::this_thread::sleep_for(std::chrono::seconds(1));
             }
         }).detach();
