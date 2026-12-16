@@ -513,14 +513,16 @@ struct Bar {
             else waiting |= !over;
         }
         tellPictures();
-        if (waiting || (!g_shown.empty() && settle_ > 0)) { if (settle_) --settle_; XApplication::requestFrame(); }
-        if (g_shown.empty()) settle_ = 4;
-        else if (!popup->isVisible() && !switcher->isVisible()) XApplication::requestFrame();   // (they go with it, and that's told)
+        if (g_shown.size() != had_) { had_ = g_shown.size(); settle_ = 4; }
+        if (waiting || settle_ > 0) { if (settle_) --settle_; XApplication::requestFrame(); }
     }
-    int settle_ = 4;                                    // (where a picture is is known the frame after)
+    int settle_ = 4;                                    // (where a picture is is known the frame after;
+    size_t had_ = 0;                                    //  that they've gone, too)
 };
 
 }  // namespace
+
+std::shared_ptr<Widget> windowPicture(uint32_t id, float w, float h) { return std::make_shared<PictureWidget>(id, w, h); }
 
 TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(const std::vector<bar::Win>&)> changed) {
     auto* b = new Bar;                                  // (as long as the desktop runs)
@@ -543,5 +545,6 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
     return {b->around, b->popup, b->switcher,
             [b] { b->frame(); },
             [b](const WindowRow& r) { b->sees(r); }, [b](uint32_t id) { b->showSwitcher(id); }, [b] { b->endSwitcher(); },
-            [b](const std::string& id) { return b->isPinned(id); }, [b](const std::string& id) { b->pin(id); }};
+            [b](const std::string& id) { return b->isPinned(id); }, [b](const std::string& id) { b->pin(id); },
+            [b]() -> const std::vector<bar::Win>& { return b->windows; }};
 }

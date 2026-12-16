@@ -305,6 +305,11 @@ bool exists(const std::string& path) noexcept {
     return ::fstatat(base, rel.c_str(), &st, 0) == 0;
 }
 
+int openFile(const std::string& path) noexcept {
+    auto [base, rel] = at(path);
+    return ::openat(base, rel.c_str(), O_RDONLY | O_CLOEXEC);
+}
+
 bool isDir(const std::string& path) noexcept {
     auto [base, rel] = at(path);
     struct stat st{};

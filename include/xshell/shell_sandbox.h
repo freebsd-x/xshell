@@ -58,6 +58,8 @@ struct Entry {
 bool list(const std::string& dir, std::vector<Entry>& out) noexcept;
 bool exists(const std::string& path) noexcept;
 bool isDir(const std::string& path) noexcept;
+// The file, for reading, or -1: the caller closes it.
+[[nodiscard]] int openFile(const std::string& path) noexcept;
 
 // The environment an app is started with: ours, the user's overrides
 // (Settings → Environment), the session's two variables and `extra`

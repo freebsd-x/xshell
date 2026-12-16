@@ -159,11 +159,7 @@ void buildCapturesPanel(ShellContext& ctx) {
     ctx.cap_screenshot_btn = std::make_shared<ButtonWidget>("\xf0\x9f\x93\xb8 Screenshot");
     ctx.cap_screenshot_btn->setFixedSize(110, 26);
     ctx.cap_screenshot_btn->setBackgroundColor({0.15f, 0.35f, 0.70f, 1.0f});
-    ctx.cap_screenshot_btn->onClick([]() {
-        if (!g_shell_xbus) return;
-        g_shell_xbus->Call("com.freebsdx.Captures",
-            static_cast<uint32_t>(CaptureOpcode::TakeScreenshot), {}, nullptr);
-    });
+    ctx.cap_screenshot_btn->onClick([] { if (g_capture) g_capture(CaptureWhat::Screen, false); });
 
     ctx.rebuild_captures = std::make_shared<std::function<void()>>();
     *ctx.rebuild_captures = [cap_col = ctx.cap_col, cap_count_lbl = ctx.cap_count_lbl,
@@ -2701,94 +2697,17 @@ void buildAppHeatmapPanel(ShellContext& ctx) {
     });
 }
 
-// Screenshot & Recording. Header + status label + a Full/Delay(3s) capture button
-// row + an Open button (revealed by the capture reply, opens the last file via the
-// MIME handler) + a Record toggle + recording-status label. The recording state
-// (ss_recording bool) + toggle/status labels are driven by RecordingChanged and
-// reply handlers wired elsewhere. The Full/Delay buttons stay builder-local (held
-// by the escaping ss_btn_row). Behaviour identical to the former inline block.
+// Screenshot & Recording: the capture bar, from here as from Print Screen.
 void buildScreenshotPanel(ShellContext& ctx) {
-    ctx.ss_hdr_lbl    = std::make_shared<TextWidget>("📸 Screenshot & Recording", 14.0f);
+    ctx.ss_hdr_lbl = std::make_shared<TextWidget>("📸 Screenshot & Recording", 14.0f);
     ctx.ss_hdr_lbl->setColor(shellTheme().text);
-    ctx.ss_status_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.ss_status_lbl->setColor(shellTheme().textSecondary);
-    ctx.ss_last_path  = std::make_shared<std::string>();
-    ctx.ss_open_btn   = std::make_shared<ButtonWidget>("Open", [ss_last_path = ctx.ss_last_path]() {
-        if (!g_shell_xbus || ss_last_path->empty()) return;
-        MimeQueryRequest qr{};
-        std::strncpy(qr.path_, ss_last_path->c_str(), sizeof(qr.path_) - 1);
-        qr.is_path_ = 1;
-        std::string p = *ss_last_path;
-        g_shell_xbus->Call("com.freebsdx.MIME",
-            static_cast<uint32_t>(MimeOpcode::QueryHandler),
-            {reinterpret_cast<const uint8_t*>(&qr), sizeof(qr)},
-            [p](const XBusMessage& resp) {
-                MimeHandlerInfo info{};
-                std::memcpy(&info, resp.payload_, sizeof(info));
-                if (info.app_id_[0]) launchApp(info.app_id_, p);
-            });
-    });
-    ctx.ss_open_btn->setFixedSize(50, 26);
-    ctx.ss_open_btn->setBackgroundColor({0.18f, 0.22f, 0.35f, 1.0f});
-    ctx.ss_open_btn->setVisibility(false);
-
-    auto ss_full_btn = std::make_shared<ButtonWidget>("📸 Full", []() {
-        if (!g_shell_xbus) return;
-        ScreenshotRequest req{};
-        req.output_idx_ = 0;
-        g_shell_xbus->Call("com.freebsdx.Screenshot",
-            static_cast<uint32_t>(ScreenshotOpcode::Capture),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-    ss_full_btn->setFixedSize(90, 30);
-    ss_full_btn->setBackgroundColor({0.18f, 0.22f, 0.35f, 1.0f});
-
-    auto ss_delay_btn = std::make_shared<ButtonWidget>("⏱ 3s", [ss_status_lbl = ctx.ss_status_lbl]() {
-        if (!g_shell_xbus) return;
-        ss_status_lbl->setText("Capturing in 3s…");
-        std::thread([]() {
-            std::this_thread::sleep_for(std::chrono::seconds(3));
-            if (!g_shell_xbus) return;
-            ScreenshotRequest req{};
-            req.output_idx_ = 0;
-            g_shell_xbus->Call("com.freebsdx.Screenshot",
-                static_cast<uint32_t>(ScreenshotOpcode::Capture),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        }).detach();
-    });
-    ss_delay_btn->setFixedSize(70, 30);
-    ss_delay_btn->setBackgroundColor({0.25f, 0.20f, 0.35f, 1.0f});
-
-    // Recording toggle — state tracked via shared bool, updated from RecordingChanged broadcast
-    ctx.ss_recording       = std::make_shared<bool>(false);
-    ctx.rec_toggle_btn     = std::make_shared<ButtonWidget>("⏺ Record", nullptr);
-    ctx.rec_status_lbl     = std::make_shared<TextWidget>("", 11.0f);
-    ctx.rec_status_lbl->setColor(shellTheme().danger);
-    ctx.rec_toggle_btn->setFixedSize(100, 30);
-    ctx.rec_toggle_btn->setBackgroundColor(shellTheme().dangerFill);
-    ctx.rec_toggle_btn->onClick([ss_recording = ctx.ss_recording, rec_toggle_btn = ctx.rec_toggle_btn,
-                                 rec_status_lbl = ctx.rec_status_lbl]() {
-        if (!g_shell_xbus) return;
-        if (!*ss_recording) {
-            ScreenshotRecordingRequest req{};
-            req.output_idx_ = 0;
-            req.fps_        = 10;
-            g_shell_xbus->Call("com.freebsdx.Screenshot",
-                static_cast<uint32_t>(ScreenshotOpcode::StartRecording),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        } else {
-            g_shell_xbus->Call("com.freebsdx.Screenshot",
-                static_cast<uint32_t>(ScreenshotOpcode::StopRecording), {}, nullptr);
-        }
-    });
-
-    ctx.ss_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        ss_full_btn, std::make_shared<Spacer>(6, 1), ss_delay_btn
-    });
-    ctx.ss_last_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        ctx.ss_status_lbl, std::make_shared<Spacer>(6, 1), ctx.ss_open_btn
-    });
-    ctx.ss_last_row->setAlignment(Alignment::Center);
+    auto picture = std::make_shared<ButtonWidget>("Picture…", [] { if (g_capture) g_capture(CaptureWhat::Screen, false); });
+    auto video = std::make_shared<ButtonWidget>("Video…", [] { if (g_capture) g_capture(CaptureWhat::Screen, true); });
+    for (const auto& b : {picture, video}) {
+        b->setFixedSize(90, 30);
+        b->setBackgroundColor({0.18f, 0.22f, 0.35f, 1.0f});
+    }
+    ctx.ss_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{picture, std::make_shared<Spacer>(6, 1), video});
 }
 // Named Clipboard Slots. Header + a column of kNumClipSlots (A..E) rows, each with
 // a preview label + Save (reads the clipboard into g_clip_slots[i], persists via

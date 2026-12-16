@@ -90,12 +90,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& rebuild_bt_devices = ctx.rebuild_bt_devices;
     auto& update_bt_ui = ctx.update_bt_ui;
     auto& rebuild_usb = ctx.rebuild_usb;
-    auto& ss_status_lbl = ctx.ss_status_lbl;
-    auto& ss_last_path = ctx.ss_last_path;
-    auto& ss_open_btn = ctx.ss_open_btn;
-    auto& ss_recording = ctx.ss_recording;
-    auto& rec_toggle_btn = ctx.rec_toggle_btn;
-    auto& rec_status_lbl = ctx.rec_status_lbl;
     auto& vpn_status_lbl = ctx.vpn_status_lbl;
     auto& vpn_info_lbl = ctx.vpn_info_lbl;
     auto& vpn_conn_btn = ctx.vpn_conn_btn;
@@ -587,48 +581,20 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 msg.opcode_ == static_cast<uint32_t>(ClipboardHistoryOpcode::HistoryChanged)) {
                 if (*reload_ch) (*reload_ch)();
             }
-            // Screenshot taken — update action center panel + show notification
-            if (std::strcmp(msg.service_name_, "com.freebsdx.Screenshot") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(ScreenshotOpcode::ScreenshotTaken)) {
-                ScreenshotResponse resp{};
-                std::memcpy(&resp, msg.payload_, sizeof(resp));
-                if (resp.success_) {
-                    // Update action center status
-                    *ss_last_path = std::string(resp.path_);
-                    std::string fname = *ss_last_path;
-                    auto sl = fname.find_last_of("/\\");
-                    if (sl != std::string::npos) fname = fname.substr(sl + 1);
-                    ss_status_lbl->setText(fname);
-                    ss_open_btn->setVisibility(true);
-                    postNotice("Screenshot", "Screenshot saved", fname, "file", *ss_last_path);
-                } else {
-                    ss_status_lbl->setText("Capture failed");
-                }
-                return;
-            }
-
-            // Recording state changed — update toggle button and status label
-            if (std::strcmp(msg.service_name_, "com.freebsdx.Screenshot") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(ScreenshotOpcode::RecordingChanged)) {
-                ScreenshotRecordingState st{};
-                std::memcpy(&st, msg.payload_, sizeof(st));
-                *ss_recording = st.recording_ != 0;
-                rec_toggle_btn->setText(*ss_recording ? "■ Stop" : "⏺ Record");
-                rec_toggle_btn->setBackgroundColor(*ss_recording
-                    ? Color{0.6f, 0.12f, 0.12f, 1.0f}
-                    : Color{0.32f, 0.12f, 0.12f, 1.0f});
-                if (*ss_recording) {
-                    rec_status_lbl->setText(std::format("● {} fps", st.fps_));
-                } else {
-                    // Recording stopped — show output path filename
-                    if (st.path_[0]) {
-                        std::string fp = std::string(st.path_);
-                        auto sl = fp.find_last_of("/\\");
-                        if (sl != std::string::npos) fp = fp.substr(sl + 1);
-                        rec_status_lbl->setText("Saved: " + fp);
-                    } else {
-                        rec_status_lbl->setText("");
-                    }
+            if (std::strcmp(msg.service_name_, "com.freebsdx.Screenshot") == 0) {
+                const auto has = [&](ScreenshotOpcode o) { return msg.opcode_ == static_cast<uint32_t>(o); };
+                if (has(ScreenshotOpcode::ScreenshotTaken)) {
+                    ScreenshotResponse r{};
+                    std::memcpy(&r, msg.payload_, sizeof(r));
+                    ctx.capture.taken(r);
+                } else if (has(ScreenshotOpcode::RecordingChanged)) {
+                    ScreenshotRecordingState st{};
+                    std::memcpy(&st, msg.payload_, sizeof(st));
+                    ctx.capture.recording(st);
+                } else if (has(ScreenshotOpcode::CaptureBar)) {
+                    uint32_t part = 0;
+                    std::memcpy(&part, msg.payload_, sizeof(part));
+                    if (g_capture) g_capture(part, false);
                 }
                 return;
             }

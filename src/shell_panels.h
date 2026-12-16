@@ -164,7 +164,21 @@ struct TaskbarWidgets {
     std::function<void()> switcherEnd;
     std::function<bool(const std::string& id)> pinned;
     std::function<void(const std::string& id)> pin;            // or takes it off
+    std::function<const std::vector<fbx::xshell::bar::Win>&()> windows;   // the one used last first
 };
+// A live picture of a window, where this widget is.
+std::shared_ptr<Widget> windowPicture(uint32_t surface_id, float w, float h);
+
+// Pictures and videos of the screen (shell_capture.cc).
+struct CaptureWidgets {
+    std::shared_ptr<Widget> area, bar, counting, preview, mark;   // over the screen; `mark` in the taskbar
+    std::function<void()> frame;                                  // before each frame
+    std::function<bool()> cancel;                                 // Esc: false if there's nothing to
+    std::function<void(const ScreenshotResponse&)> taken;
+    std::function<void(const ScreenshotRecordingState&)> recording;
+};
+CaptureWidgets buildCapture(std::function<const std::vector<fbx::xshell::bar::Win>&()> windows);
+extern std::function<void(uint32_t part, bool video)> g_capture;  // shows the bar (CaptureWhat::Part)
 // `changed`: told the open windows, the one used last first, whenever they change.
 TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(const std::vector<fbx::xshell::bar::Win>&)> changed);
 
@@ -768,17 +782,10 @@ struct ShellContext {
     std::shared_ptr<TextWidget>       heat_hr_lbl;
     std::shared_ptr<FlexRow>          heat_hdr_row;
 
-    // Screenshot & Recording — Full/Delay buttons stay builder-local, held by the
-    // escaping ss_btn_row; the rest are driven by RecordingChanged/reply handlers.
+    // Screenshot & Recording: two buttons that show the capture bar.
     std::shared_ptr<TextWidget>       ss_hdr_lbl;
-    std::shared_ptr<TextWidget>       ss_status_lbl;
-    std::shared_ptr<std::string>      ss_last_path;
-    std::shared_ptr<ButtonWidget>     ss_open_btn;
-    std::shared_ptr<bool>             ss_recording;
-    std::shared_ptr<ButtonWidget>     rec_toggle_btn;
-    std::shared_ptr<TextWidget>       rec_status_lbl;
     std::shared_ptr<FlexRow>          ss_btn_row;
-    std::shared_ptr<FlexRow>          ss_last_row;
+    CaptureWidgets                    capture;
 
     // Storage quick-view (Fetcher list) — local PoolFetcher (+ fmtBytes/fmtBar
     // helper closures) stays inside the rebuild.

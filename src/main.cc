@@ -3918,6 +3918,8 @@ int main() {
     std::vector<SearchApp> bar_apps;
     for (const auto& app : apps) bar_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
     const TaskbarWidgets bar = buildTaskbar(std::move(bar_apps), [live_titles](const std::vector<fbx::xshell::bar::Win>& windows) { windowsChanged(*live_titles, windows); });
+    ctx.capture = buildCapture(bar.windows);
+    const CaptureWidgets& capture = ctx.capture;
 
     // ── OSD overlay (volume / brightness) ── (creation carved into
     // buildOsdOverlayPanel; the slider re-wiring below stays in main() as it
@@ -4003,6 +4005,7 @@ int main() {
     auto taskbar = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         start_btn, std::make_shared<Spacer>(20, 1),
         bar.icons, std::make_shared<Spacer>(1, 1, true),
+        capture.mark,
         tray_row,  std::make_shared<Spacer>(8, 1),
         vol_btn, std::make_shared<Spacer>(8, 1),
         bt_btn,  std::make_shared<Spacer>(8, 1),
@@ -5649,20 +5652,10 @@ int main() {
     auto& heat_hr_lbl  = ctx.heat_hr_lbl;
     auto& heat_hdr_row = ctx.heat_hdr_row;
 
-    // ── Screenshot & Recording ── (carved into buildScreenshotPanel; header/status/
-    // last-path/open-btn/recording/toggle/rec-status + btn-row + last-row escape —
-    // the Full/Delay buttons stay builder-local. Aliases keep card/broadcast/reply
-    // refs unchanged.)
+    // ── Screenshot & Recording ──
     buildScreenshotPanel(ctx);
     auto& ss_hdr_lbl     = ctx.ss_hdr_lbl;
-    auto& ss_status_lbl  = ctx.ss_status_lbl;
-    auto& ss_last_path   = ctx.ss_last_path;
-    auto& ss_open_btn    = ctx.ss_open_btn;
-    auto& ss_recording   = ctx.ss_recording;
-    auto& rec_toggle_btn = ctx.rec_toggle_btn;
-    auto& rec_status_lbl = ctx.rec_status_lbl;
     auto& ss_btn_row     = ctx.ss_btn_row;
-    auto& ss_last_row    = ctx.ss_last_row;
 
     // ── Storage quick-view ── (carved into buildStoragePanel; header/col +
     // rebuild_storage escape — the local PoolFetcher + fmtBytes/fmtBar helpers stay
@@ -6507,12 +6500,6 @@ int main() {
         ss_hdr_lbl,
         std::make_shared<Spacer>(1, 8),
         ss_btn_row,
-        std::make_shared<Spacer>(1, 6),
-        ss_last_row,
-        std::make_shared<Spacer>(1, 8),
-        rec_toggle_btn,
-        std::make_shared<Spacer>(1, 4),
-        rec_status_lbl,
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
@@ -8238,7 +8225,7 @@ int main() {
     auto print_overlay = buildPrintWindow();
     auto ring_overlay = buildRingWindow();
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
-        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, bar.popup, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, bar.switcher
+        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, bar.popup, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, bar.switcher, capture.preview, capture.area, capture.bar, capture.counting
     });
     root_overlay->setAlignment(Alignment::Center);
 
@@ -8250,7 +8237,7 @@ int main() {
     {
         const std::vector<std::shared_ptr<Widget>> kb_popups{
             search_portal, start_menu, action_center, qs_panel, ch_overlay, cp_overlay,
-            notes_overlay, shortcuts_overlay, fc_overlay, print_overlay, pc_overlay, tu_overlay, ring_overlay, cal_popover};
+            notes_overlay, shortcuts_overlay, fc_overlay, print_overlay, pc_overlay, tu_overlay, ring_overlay, cal_popover, capture.bar, capture.area};
         auto grabbed = std::make_shared<bool>(false);
         auto search_was_open = std::make_shared<bool>(false);
         auto fc_was_open = std::make_shared<bool>(false);
@@ -8259,9 +8246,10 @@ int main() {
         auto tb_applied_dark = std::make_shared<int>(-1);   // -1: not yet applied
         XApplication::setOnFrame([kb_popups, grabbed, search_was_open, search_portal, search_input, search, action_center,
                                   fc_was_open, fc_overlay, fc_save_mode, fc_save_field, fc_back_btn,
-                                  taskbar, start_row, logo_on_dark, logo_on_light, bar,
+                                  taskbar, start_row, logo_on_dark, logo_on_light, bar, capture,
                                   tb_design, tb_applied_dark]() {
             bar.frame();
+            capture.frame();
             // The taskbar follows the theme. Re-applied every frame in the light
             // theme (items such as window chips are rebuilt with dark-design
             // colours), once on the switch back to dark.
@@ -8308,11 +8296,12 @@ int main() {
         const std::vector<std::shared_ptr<Widget>> esc_order{
             shortcuts_overlay, notes_overlay, cp_overlay, ch_overlay, search_portal,
             start_menu, action_center, qs_panel, cal_popover};
-        XApplication::setOnShortcut([esc_order, search_portal, search, fc_overlay, fc_cancel_btn](const InputMessage& in) {
+        XApplication::setOnShortcut([esc_order, search_portal, search, fc_overlay, fc_cancel_btn, capture](const InputMessage& in) {
             if (in.type_ != InputEventType::KeyPress || in.value_b_ == 0 || (in.modifiers_ & (2u | 4u | 8u)))
                 return false;
             constexpr int kEsc = 1, kUp = 103, kDown = 108;
             if (in.value_a_ == kEsc) {
+                if (capture.cancel()) return true;
                 if (fc_overlay->isVisible()) { fc_cancel_btn->click(); return true; }
                 if (g_cancel_print && g_cancel_print()) return true;
                 for (const auto& w : esc_order)
@@ -8335,7 +8324,6 @@ int main() {
          qp_conn_w, qp_ip_w, qp_signal_w, qp_bw_w,
          qp_disc_btn, do_scan_page, wifi_connect_col,
          rebuild_bt_devices, bt_status_lbl,
-         ss_status_lbl, ss_last_path, ss_open_btn, ss_recording, rec_toggle_btn, rec_status_lbl,
          vpn_status_lbl, vpn_info_lbl, vpn_conn_btn, vpn_disc_btn, update_vpn_ui,
          rd_status_lbl, rd_enable_btn, rd_disable_btn, update_rd_ui,
          rebuild_print,
@@ -9194,21 +9182,6 @@ int main() {
             });
         // Initial printer list
         if (rebuild_print && *rebuild_print) (*rebuild_print)();
-        // Initial screenshot/recording state
-        xbus.Call("com.freebsdx.Screenshot",
-            static_cast<uint32_t>(ScreenshotOpcode::GetStatus), {},
-            [ss_recording, rec_toggle_btn, rec_status_lbl](const XBusMessage& r) {
-                ScreenshotRecordingState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                *ss_recording = st.recording_ != 0;
-                rec_toggle_btn->setText(*ss_recording ? "■ Stop" : "⏺ Record");
-                rec_toggle_btn->setBackgroundColor(*ss_recording
-                    ? Color{0.6f, 0.12f, 0.12f, 1.0f}
-                    : Color{0.32f, 0.12f, 0.12f, 1.0f});
-                if (*ss_recording)
-                    rec_status_lbl->setText(std::format("● {} fps  {} frames",
-                        st.fps_, st.frame_count_));
-            });
         loadDndSched();
         loadNsSched();
         loadStartupApps();
