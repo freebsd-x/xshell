@@ -1864,7 +1864,8 @@ void buildPowerProfilePanel(ShellContext& ctx) {
 void buildBatteryIndicatorPanel(ShellContext& ctx) {
     // Hidden when battery_state_ == 3 (absent / desktop with no battery).
     // Shows "🔋75%" when discharging, "⚡75%" when charging, "⚡" when full/AC.
-    ctx.bat_btn = std::make_shared<ButtonWidget>("🔋", [](){});
+    // (a click is wired in main(): it opens Quick Settings)
+    ctx.bat_btn = std::make_shared<ButtonWidget>("🔋", nullptr);
     ctx.bat_btn->setFontSize(12.0f);
     ctx.bat_btn->setPadding(6);
     ctx.bat_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});

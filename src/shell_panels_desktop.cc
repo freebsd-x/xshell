@@ -2174,15 +2174,15 @@ void buildNotesMiniPanel(ShellContext& ctx) {
 
     ctx.rebuild_notes_mini = std::make_shared<std::function<void(const std::vector<NoteEntry>&)>>();
 
+    // (what it does is set in main(), where the note card is)
+    ctx.notes_mini_new_btn = std::make_shared<ButtonWidget>(std::make_shared<TextWidget>("New  (Super+N)", 11.0f), nullptr);
+    ctx.notes_mini_new_btn->setBackgroundColor({0.15f, 0.15f, 0.22f, 1.0f});
+    ctx.notes_mini_new_btn->setPadding(4);
     ctx.notes_mini_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         []{ auto t = std::make_shared<TextWidget>("Quick Notes", 14.0f);
             t->setColor(0.6f, 0.6f, 0.65f, 1.0f); return t; }(),
         std::make_shared<Spacer>(1, 1, true),
-        []{ auto b = std::make_shared<ButtonWidget>(
-                std::make_shared<TextWidget>("Super+N", 11.0f), [](){});
-            b->setBackgroundColor({0.15f, 0.15f, 0.22f, 1.0f});
-            b->setPadding(4);
-            return b; }()
+        ctx.notes_mini_new_btn
     });
 
     *ctx.rebuild_notes_mini = [notes_mini_col = ctx.notes_mini_col](const std::vector<NoteEntry>& entries) {

@@ -351,6 +351,7 @@ struct ShellContext {
     // Quick Notes mini-grid (action center)
     std::shared_ptr<FlexColumn>       notes_mini_col;
     std::shared_ptr<FlexRow>          notes_mini_hdr_row;
+    std::shared_ptr<ButtonWidget> notes_mini_new_btn;
     std::shared_ptr<std::function<void(const std::vector<NoteEntry>&)>> rebuild_notes_mini;
 
     // Clipboard history mini-panel (action center)
@@ -1176,7 +1177,7 @@ struct ShellContext {
     std::shared_ptr<std::function<void ()>> reload_ch;
     std::shared_ptr<ContainerWidget> cp_overlay;
     std::shared_ptr<FlexColumn> search_portal;
-    std::shared_ptr<FlexColumn> action_center;
+    std::shared_ptr<ScrollViewWidget> action_center;
     std::shared_ptr<std::vector<NotifEntry>> notif_history;
     std::shared_ptr<FlexColumn> notif_list_col;
     std::shared_ptr<TextWidget> notif_empty_lbl;

@@ -306,7 +306,6 @@ static std::string fmtUsage(uint32_t secs) noexcept {
 std::atomic<uint32_t>           g_dnd_suppressed_count{0};
 std::mutex                      g_dnd_digest_mtx;
 std::map<std::string, uint32_t> g_dnd_suppressed_apps; // app → suppressed count
-static bool                            g_dnd_was_on = false;  // state at last 60-tick check
 
 // ── Wallpaper rotation ───────────────────────────────────────────────────────
 bool                     g_wp_rotate_on       = false;
@@ -682,6 +681,7 @@ void launchApp(const std::string& exec_or_id,
     recordAppLaunch();
     // The launcher starts it (and sets its XAPP_ID): the shell is sandboxed
     // and can't run programs itself (shell_sandbox.h).
+    if (XBusClient::noteRequest("launch " + std::filesystem::path(exec_path).filename().string())) return;   // (a test)
     pid_t pid = fbx::xshell::sandbox::launch(exec_path, file_path);
     if (pid <= 0) LOG_WARN("Launching {}: the launcher refused or failed", exec_path);
     if (pid > 0) {
@@ -1328,6 +1328,7 @@ int main() {
     start_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
     // Square-ish box just wide enough for the 24px logo plus padding.
     start_btn->setFixedSize(48, 40);
+    start_btn->setAccessibilityLabel("Apps");
 
     auto clock_w = std::make_shared<TextWidget>("--:--", 16.0f);
     clock_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
@@ -3989,6 +3990,7 @@ int main() {
     buildBatteryIndicatorPanel(ctx);
     auto& bat_btn        = ctx.bat_btn;
     auto& update_battery = ctx.update_battery;
+    bat_btn->onClick([qs_panel]() { qs_panel->setVisibility(!qs_panel->isVisible()); });   // like its neighbours
 
     // ── Notification badge button ── (carved into buildNotifBadgePanel; the
     // click is wired later once action_center exists. Aliases keep refs stable.)
@@ -4282,6 +4284,7 @@ int main() {
     sec_math_hdr->setVisibility(false);
     sec_math_content->setVisibility(false);
     sec_web_hdr->setVisibility(false);
+    web_btn->setVisibility(false);
 
     // File search runs on a background thread; results posted back via shared state
     auto file_results_pending = std::make_shared<std::vector<std::string>>();
@@ -4296,7 +4299,7 @@ int main() {
         sec_files, sec_files_hdr,
         sec_settings, sec_settings_hdr,
         sec_math_hdr, sec_math_content, math_result, math_result_value,
-        sec_web_hdr, web_btn_lbl,
+        sec_web_hdr, web_btn, web_btn_lbl,
         file_results_pending, file_results_ready, file_search_query,
         current_query, make_result_row,
         apps,
@@ -4414,8 +4417,10 @@ int main() {
         if (!empty) {
             web_btn_lbl->setText("🌐  Search DuckDuckGo for \u201c" + raw_query + "\u201d");
             sec_web_hdr->setVisibility(true);
+            web_btn->setVisibility(true);
         } else {
             sec_web_hdr->setVisibility(false);
+            web_btn->setVisibility(false);
         }
 
         // ── Files (background thread) ─────────────────────────────────────────
@@ -4563,9 +4568,6 @@ int main() {
         std::make_shared<Spacer>(1, 1, true),
         notif_clear_btn
     });
-
-    auto notif_scroll = std::make_shared<ScrollViewWidget>(notif_list_col);
-    notif_scroll->setFlexGrow(1.0f);
 
     // ── App Notifications section ─────────────────────────────────────────────
     // known_apps: app names seen in this session (populated from notification broadcasts)
@@ -6526,11 +6528,11 @@ int main() {
     auto& dnd_exc_col         = ctx.dnd_exc_col;
     auto& rebuild_dnd_exc     = ctx.rebuild_dnd_exc;
 
-    auto action_center = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
+    auto ac_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         notif_header_row,
         std::make_shared<Spacer>(1, 16),
         notif_empty_lbl,
-        notif_scroll,
+        notif_list_col,
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
@@ -7429,8 +7431,10 @@ int main() {
         std::make_shared<Spacer>(1, 8),
         audio_vol_col
     });
+    ac_col->setPadding(20);
+    // Many screens tall: all of it scrolls, the notifications with the cards below them.
+    auto action_center = std::make_shared<ScrollViewWidget>(ac_col);
     action_center->setBackgroundColor({0.07f, 0.07f, 0.12f, 0.94f});
-    action_center->setPadding(20);
     action_center->setFixedSize(320, 1052);  // 1080 − 2×14 inset so it floats top+bottom
     action_center->setStackAnchor(StackAnchor::TopRight);  // anchor to the right edge
     action_center->setMarginAll(14.0f);
@@ -8146,8 +8150,11 @@ int main() {
     fc_ok_btn->setBackgroundColor({0.22f, 0.45f, 0.88f, 1.0f});
 
     auto fc_cancel_btn = std::make_shared<ButtonWidget>("Cancel",
-        [fc_overlay_ptr, fc_request_id]() {
+        [fc_overlay_ptr, fc_request_id, fc_wp_ws_idx]() {
             if (*fc_overlay_ptr) (*fc_overlay_ptr)->setVisibility(false);
+            // It was our own picker, for a wallpaper: no app waits for an answer, and the
+            // next file chosen isn't one.
+            if (std::exchange(*fc_wp_ws_idx, -1) >= 0) return;
             if (!g_shell_xbus) return;
             FileChooserResponse resp{};
             resp.opcode_      = static_cast<uint32_t>(FileChooserOpcode::Respond);
@@ -8656,6 +8663,8 @@ int main() {
         {0.65f, 0.15f, 0.35f, 1.0f}, // 4=pink
     };
 
+    static const Color kNotePillRing[] = {{0.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 0.85f}};   // around the chosen one
+
     auto qn_color_idx = std::make_shared<int>(0); // active color index
     auto qn_note_id   = std::make_shared<uint32_t>(0); // 0 = new note
 
@@ -8672,27 +8681,18 @@ int main() {
     qn_pill_row->setGap(6);
     std::array<std::shared_ptr<ButtonWidget>, 5> qn_pills;
     for (int ci = 0; ci < 5; ++ci) {
-        auto pill = std::make_shared<ButtonWidget>(
-            std::make_shared<ContainerWidget>(nullptr),
-            [ci, qn_color_idx, &qn_pills]() {
-                *qn_color_idx = ci;
-                for (int j = 0; j < 5; ++j)
-                    qn_pills[j]->setBackgroundColor(
-                        j == ci ? Color{1.0f,1.0f,1.0f,0.35f} : Color{0,0,0,0});
-            });
-        pill->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-        pill->setFixedSize(26, 26);
         // inner dot showing the colour
         auto dot = std::make_shared<ContainerWidget>(nullptr);
         dot->setBackgroundColor(kNotePillColors[ci]);
         dot->setFixedSize(20, 20);
-        // ButtonWidget stores child; rebuild with inner dot
-        pill = std::make_shared<ButtonWidget>(dot,
+        auto pill = std::make_shared<ButtonWidget>(dot,
             [ci, qn_color_idx, &qn_pills]() {
                 *qn_color_idx = ci;
-                for (int j = 0; j < 5; ++j)
-                    qn_pills[j]->setPadding(j == ci ? 2 : 3);
+                for (int j = 0; j < 5; ++j) qn_pills[j]->setBackgroundColor(kNotePillRing[j == ci]);
             });
+        static constexpr const char* kNotePillNames[] = {"Grey", "Yellow", "Green", "Blue", "Pink"};
+        pill->setAccessibilityLabel(std::string(kNotePillNames[ci]) + " note");
+        pill->setBackgroundColor(kNotePillRing[ci == 0]);
         pill->setPadding(3);
         pill->setFixedSize(26, 26);
         qn_pills[ci] = pill;
@@ -8751,6 +8751,7 @@ int main() {
     notes_overlay->setVisibility(false);
 
     // Wire close button
+    ctx.notes_mini_new_btn->onClick([notes_overlay]() { notes_overlay->setVisibility(true); });
     *qn_close_btn = ButtonWidget(qn_close_btn->child(), [notes_overlay]() {
         notes_overlay->setVisibility(false);
     });
@@ -8762,7 +8763,7 @@ int main() {
             qn_body_field->setText("");
             *qn_note_id   = 0;
             *qn_color_idx = 0;
-            for (int j = 0; j < 5; ++j) qn_pills[j]->setPadding(j == 0 ? 2 : 3);
+            for (int j = 0; j < 5; ++j) qn_pills[j]->setBackgroundColor(kNotePillRing[j == 0]);
         });
 
     // Wire save button (creates new or updates existing note)
@@ -8831,7 +8832,7 @@ int main() {
     {
         const std::vector<std::shared_ptr<Widget>> kb_popups{
             search_portal, start_menu, action_center, qs_panel, ch_overlay, cp_overlay,
-            notes_overlay, shortcuts_overlay, fc_overlay, pc_overlay, tu_overlay};
+            notes_overlay, shortcuts_overlay, fc_overlay, pc_overlay, tu_overlay, cal_popover};
         auto grabbed = std::make_shared<bool>(false);
         auto search_was_open = std::make_shared<bool>(false);
         auto fc_was_open = std::make_shared<bool>(false);
@@ -8885,7 +8886,7 @@ int main() {
         // move through the results (Enter opens one).
         const std::vector<std::shared_ptr<Widget>> esc_order{
             shortcuts_overlay, notes_overlay, cp_overlay, ch_overlay, search_portal,
-            start_menu, action_center, qs_panel};
+            start_menu, action_center, qs_panel, cal_popover};
         XApplication::setOnShortcut([esc_order, search_portal, fc_overlay, fc_cancel_btn](const InputMessage& in) {
             if (in.type_ != InputEventType::KeyPress || in.value_b_ == 0 || (in.modifiers_ & (2u | 4u | 8u)))
                 return false;
@@ -9940,8 +9941,17 @@ int main() {
         // Wire workspace wallpaper picker to the real file-chooser objects
         *fc_wp_ws_idx = -1;
         *ws_wp_open_fn = [fc_filter_mime, fc_title_w, fc_overlay, fc_current_path,
-                          rebuild_fc, fc_wp_ws_idx](int ws_idx) {
-            *fc_filter_mime = "image/";
+                          rebuild_fc, fc_wp_ws_idx, fc_save_mode, fc_save_field, fc_ok_btn, fc_selected, fc_sel_w](int ws_idx) {
+            *fc_filter_mime = "image/*";
+            *fc_save_mode = false;                         // (as the last one may have left it)
+            fc_save_field->setVisibility(false);
+            fc_ok_btn->setText("Open");
+            *fc_selected = "";
+            fc_sel_w->setText("");
+            if (fc_current_path->empty()) {
+                const char* home = std::getenv("HOME");
+                *fc_current_path = home ? home : "/";
+            }
             fc_title_w->setText("Set Wallpaper — Workspace " + std::to_string(ws_idx + 1));
             *fc_wp_ws_idx = ws_idx;
             if (*rebuild_fc) (*rebuild_fc)(*fc_current_path);
@@ -11388,13 +11398,17 @@ int main() {
 
                         // DND schedule
                         bool should_dnd = dndSchedActive(ltnow->tm_hour);
-                        if (should_dnd != g_dnd) {
+                        // Only as it begins and ends: in between, the switch is the
+                        // user's (it was turned back off within a minute).
+                        static bool dnd_was_due = false;
+                        if (should_dnd != dnd_was_due) {
+                            dnd_was_due = should_dnd;
                             g_dnd = should_dnd;
                             qs_dnd_switch->setValue(g_dnd);
                         }
 
                         // DND digest — post when DND transitions from on → off
-                        if (g_dnd_was_on && !g_dnd) {
+                        if (!g_dnd) {
                             uint32_t cnt = g_dnd_suppressed_count.exchange(0);
                             if (cnt > 0 && g_shell_xbus) {
                                 std::map<std::string, uint32_t> apps_snap;
@@ -11420,11 +11434,13 @@ int main() {
                                     nullptr);
                             }
                         }
-                        g_dnd_was_on = g_dnd;
 
                         // Night Shift schedule
                         bool should_ns = nsSchedActive(ltnow->tm_hour);
-                        if (g_ns_sched_on && g_shell_xbus) {
+                        static int ns_was_due = -1;   // -1: the schedule hasn't been followed yet
+                        if (!g_ns_sched_on) ns_was_due = -1;
+                        if (g_ns_sched_on && g_shell_xbus && ns_was_due != static_cast<int>(should_ns)) {
+                            ns_was_due = should_ns;
                             NightShiftConfig cfg{};
                             cfg.enabled_   = should_ns ? 1u : 0u;
                             cfg.intensity_ = should_ns
