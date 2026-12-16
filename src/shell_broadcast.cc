@@ -75,6 +75,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& reload_ch = ctx.reload_ch;
     auto& cp_overlay = ctx.cp_overlay;
     auto& search_portal = ctx.search_portal;
+    auto& start_menu = ctx.start_menu;
     auto& action_center = ctx.action_center;
     auto& notif_history = ctx.notif_history;
     auto& notif_list_col = ctx.notif_list_col;
@@ -685,6 +686,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 qs_dark_switch->setValue(input->value_a_ != 0);
             } else if (input->type_ == InputEventType::SearchToggle) {
                 search_portal->setVisibility(!search_portal->isVisible());
+            } else if (input->type_ == InputEventType::LauncherToggle) {
+                const bool open = !start_menu->isVisible();
+                if (open) search_portal->setVisibility(false);   // (they'd cover each other)
+                start_menu->setVisibility(open);
             } else if (input->type_ == InputEventType::DashboardToggle) {
                 action_center->setVisibility(!action_center->isVisible());
             } else if (input->type_ == InputEventType::ClipboardHistoryToggle) {

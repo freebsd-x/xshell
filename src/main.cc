@@ -8907,7 +8907,7 @@ int main() {
     }
 
     return XApplication::Run(root_overlay, "/tmp/freebsdx.sock", false, true,
-        [&ctx, clock_w, cpu_w, mem_w, net_btn, search_portal, action_center,
+        [&ctx, clock_w, cpu_w, mem_w, net_btn, search_portal, start_menu, action_center,
          qs_panel, qs_wifi_switch, qs_wifi_sub, qs_bt_switch, qs_dnd_switch, qs_dark_switch,
          qs_bright_slider, qs_bright_val, qs_vol_slider, qs_vol_val,
          bt_btn, vol_btn,
@@ -10727,6 +10727,7 @@ int main() {
         ctx.reload_ch = reload_ch;
         ctx.cp_overlay = cp_overlay;
         ctx.search_portal = search_portal;
+        ctx.start_menu = start_menu;
         ctx.action_center = action_center;
         ctx.notif_history = notif_history;
         ctx.notif_list_col = notif_list_col;

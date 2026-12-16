@@ -1177,6 +1177,7 @@ struct ShellContext {
     std::shared_ptr<std::function<void ()>> reload_ch;
     std::shared_ptr<ContainerWidget> cp_overlay;
     std::shared_ptr<FlexColumn> search_portal;
+    std::shared_ptr<ScrollViewWidget> start_menu;
     std::shared_ptr<ScrollViewWidget> action_center;
     std::shared_ptr<std::vector<NotifEntry>> notif_history;
     std::shared_ptr<FlexColumn> notif_list_col;
