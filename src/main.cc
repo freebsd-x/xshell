@@ -7787,10 +7787,12 @@ int main() {
             {"json","text/"},{"xml","text/"},{"csv","text/"},{"sh","text/"},
             {"pdf","application/"},{"zip","application/"},{"tar","application/"},
             {"gz","application/"},{"xpkg","application/"},
+            {"ttf","font/"},{"otf","font/"},{"ttc","font/"},{"otc","font/"},{"pcf","font/"},{"bdf","font/"},
             {nullptr, nullptr}
         };
 
         for (const auto& [name, is_dir] : entries) {
+            if (!is_dir && filter == kPickFolder) continue;
             if (!is_dir && !filter.empty() && filter != "*/*") {
                 // Apply MIME category filter (e.g. "image/*")
                 auto dot = name.rfind('.');
@@ -8081,7 +8083,7 @@ int main() {
     auto fc_wp_ws_idx = std::make_shared<int>(-1);
     auto fc_ok_btn = std::make_shared<ButtonWidget>("Open",
         [fc_overlay_ptr, fc_request_id, fc_selected, fc_save_mode, fc_current_path, fc_save_field,
-         fc_wp_ws_idx, fc_sel_w]() {
+         fc_wp_ws_idx, fc_sel_w, fc_filter_mime]() {
             std::string path;
             if (*fc_save_mode) {
                 std::string fname = fc_save_field->getText();
@@ -8097,6 +8099,8 @@ int main() {
                 }
             } else {
                 path = *fc_selected;
+                // Where a folder will do, none of its files chosen means the folder shown.
+                if (path.empty() && (*fc_filter_mime == kPickFolder || *fc_filter_mime == kPickAny)) path = *fc_current_path;
                 if (path.empty()) return;
             }
             if (!g_shell_xbus) return;

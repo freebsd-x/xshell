@@ -640,7 +640,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
 
                 fc_title_w->setText(req.title_[0] ? std::string(req.title_)
                                                    : (*fc_save_mode ? "Save File" : "Open File"));
-                fc_ok_btn->setText(*fc_save_mode ? "Save" : "Open");
+                const bool folder = *fc_filter_mime == kPickFolder || *fc_filter_mime == kPickAny;
+                fc_ok_btn->setText(*fc_save_mode ? "Save" : folder ? "Choose" : "Open");
                 fc_save_field->setVisibility(*fc_save_mode);
                 fc_save_field->setText("");
 
