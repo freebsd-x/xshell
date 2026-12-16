@@ -2083,7 +2083,6 @@ void buildFocusModePanel(ShellContext& ctx) {
 }
 
 void buildNotifBadgePanel(ShellContext& ctx) {
-    ctx.notif_unread = std::make_shared<int>(0);
     ctx.notif_badge_lbl = std::make_shared<TextWidget>("", 9.0f);
     ctx.notif_badge_lbl->setColor({1.0f, 1.0f, 1.0f, 1.0f});
     ctx.notif_badge_box = std::make_shared<ContainerWidget>(ctx.notif_badge_lbl);

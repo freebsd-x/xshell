@@ -285,7 +285,7 @@ bool list(const std::string& dir, std::vector<Entry>& out) noexcept {
     if (!d) { ::close(fd); return false; }
     while (dirent* e = ::readdir(d)) {
         if (!std::strcmp(e->d_name, ".") || !std::strcmp(e->d_name, "..")) continue;
-        Entry en{e->d_name, e->d_type == DT_DIR, e->d_type == DT_REG};
+        Entry en{e->d_name, e->d_type == DT_DIR, e->d_type == DT_REG, e->d_type == DT_LNK};
         if (e->d_type == DT_UNKNOWN || e->d_type == DT_LNK) {
             struct stat st{};
             if (::fstatat(fd, e->d_name, &st, 0) == 0) {

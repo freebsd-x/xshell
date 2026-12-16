@@ -140,14 +140,39 @@ struct SwitcherChip {
     std::shared_ptr<TextWidget>  label;
     std::shared_ptr<FlexColumn> card;
 };
-struct NotifEntry {
-    uint32_t                     id{0};
-    std::string                  title;
-    std::string                  message;
-    std::string                  time_str;   // "HH:MM" at arrival
-    std::shared_ptr<FlexColumn>  card;       // the card widget
-    bool                         dismissed{false};
+// Notifications (shell_notices.cc).
+struct NoticeWidgets { std::shared_ptr<Widget> header, none, list, cards; };
+NoticeWidgets buildNotices();
+void noticeCame(const fbx::shared::NotificationPayload& p, bool quiet);    // quiet: into the list with no card
+void noticeGone(uint32_t id);
+void noticeHere(const std::string& app, const std::string& title, const std::string& message);   // a card, and in no list
+void loadNotices();
+// One that stays in the list. `opens`, `what`: as openIn, for when it's clicked.
+void postNotice(const std::string& app, const std::string& title, const std::string& message, const std::string& opens = {}, const std::string& what = {});
+void noticesLookedAt(bool open);                                          // the list is on the screen, or not any more
+void onNotices(std::function<void(uint32_t unseen, const std::vector<std::string>& apps, const std::set<std::string>& muted)> told);
+extern std::function<void()> g_close_notices;                             // the list goes away
+
+// Opens something in an app: in its window if it has one, else the app starts with it. `app`:
+// its program or "com.freebsdx.notes"; "file": `what` is a path, for the app that opens it.
+void openIn(const std::string& app, const std::string& what);
+void openPath(const std::string& path);
+
+// The search window (shell_search.cc).
+struct SearchWidgets {
+    std::shared_ptr<FlexColumn> window;
+    std::shared_ptr<TextInputWidget> input;
+    std::function<void()> opened, closed;         // it has just been shown, or hidden
+    std::function<void(bool down)> move;          // the other results, with the arrow keys
 };
+struct SearchApp { std::string name, exec, id, icon; };
+// `pinned`: whether an app is on the taskbar; `pin` puts it there or takes it off.
+SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const std::string& id)> pinned, std::function<void(const SearchApp&)> pin);
+uint32_t timesOpened(const std::string& exec);    // (main.cc counts them)
+extern std::vector<std::string> g_recent_queries;
+void pushRecentQuery(const std::string& q) noexcept;
+void rememberFile(const std::string& path) noexcept;   // one of the recent files
+
 struct WinRule {
     std::string title_match;          // substring matched (case-insensitive) against window title
     bool        maximize{false};
@@ -340,7 +365,6 @@ struct ShellContext {
     std::shared_ptr<std::function<void(const PowerState&)>> update_battery;
 
     // Notification badge button (taskbar)
-    std::shared_ptr<int>              notif_unread;
     std::shared_ptr<TextWidget>       notif_badge_lbl;
     std::shared_ptr<ContainerWidget>  notif_badge_box;
     std::shared_ptr<ButtonWidget>     notif_tbar_btn;
@@ -1186,10 +1210,6 @@ struct ShellContext {
     std::shared_ptr<FlexColumn> search_portal;
     std::shared_ptr<ScrollViewWidget> start_menu;
     std::shared_ptr<ScrollViewWidget> action_center;
-    std::shared_ptr<std::vector<NotifEntry>> notif_history;
-    std::shared_ptr<FlexColumn> notif_list_col;
-    std::shared_ptr<TextWidget> notif_empty_lbl;
-    std::function<std::shared_ptr<FlexColumn>(uint32_t, const std::string&, const std::string&, const std::string&, const std::string&)> make_notif_card;
     std::shared_ptr<std::array<std::shared_ptr<TextWidget>, 1>> ws_pips;
     std::shared_ptr<std::array<SwitcherChip, 7>> switcher_chips;
     std::shared_ptr<FlexColumn> switcher_panel;

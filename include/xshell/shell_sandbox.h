@@ -52,6 +52,7 @@ struct Entry {
     std::string name;
     bool is_dir = false;
     bool is_file = false;
+    bool is_link = false;      // (is_dir, is_file: what it leads to)
 };
 // The entries of folder `dir` (no "." or ".."); false if it can't be read.
 bool list(const std::string& dir, std::vector<Entry>& out) noexcept;

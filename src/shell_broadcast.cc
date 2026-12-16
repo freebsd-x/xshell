@@ -77,10 +77,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& search_portal = ctx.search_portal;
     auto& start_menu = ctx.start_menu;
     auto& action_center = ctx.action_center;
-    auto& notif_history = ctx.notif_history;
-    auto& notif_list_col = ctx.notif_list_col;
-    auto& notif_empty_lbl = ctx.notif_empty_lbl;
-    auto& make_notif_card = ctx.make_notif_card;
     auto& ws_pips = ctx.ws_pips;
     auto& switcher_chips = ctx.switcher_chips;
     auto& switcher_panel = ctx.switcher_panel;
@@ -195,7 +191,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& wallpaper_img_slot = ctx.wallpaper_img_slot;
     auto& audio = ctx.audio;
     auto& show_osd = ctx.show_osd;
-    auto& notif_unread = ctx.notif_unread;
     auto& notif_badge_lbl = ctx.notif_badge_lbl;
     auto& notif_badge_box = ctx.notif_badge_box;
     auto& update_battery = ctx.update_battery;
@@ -392,74 +387,24 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 if (msg.opcode_ == static_cast<uint32_t>(NotificationOpcode::Post)) {
                     NotificationPayload payload{};
                     std::memcpy(&payload, msg.payload_, sizeof(payload));
-                    // DND: suppress unless app is in priority exceptions list
-                    if (g_dnd && g_dnd_exceptions.find(std::string(payload.app_name_)) == g_dnd_exceptions.end()) {
+                    // DND: no card, unless the app is in the priority exceptions list
+                    const std::string app(payload.app_name_, ::strnlen(payload.app_name_, sizeof(payload.app_name_)));
+                    const bool quiet = g_dnd && !g_dnd_exceptions.contains(app);
+                    noticeCame(payload, quiet);
+                    if (payload.timeout_ms_ == kNotificationNoCard) return;     // (the compositor says how many there were)
+                    if (quiet) {
                         ++g_dnd_suppressed_count;
-                        {
-                            std::lock_guard<std::mutex> dlk(g_dnd_digest_mtx);
-                            if (payload.app_name_[0])
-                                ++g_dnd_suppressed_apps[std::string(payload.app_name_)];
-                        }
+                        std::lock_guard<std::mutex> dlk(g_dnd_digest_mtx);
+                        if (!app.empty()) ++g_dnd_suppressed_apps[app];
                         return;
                     }
                     audio->playChime();
-                    // Badge: increment unread count on the notification bell
-                    ++(*notif_unread);
-                    notif_badge_lbl->setText(std::to_string(*notif_unread));
-                    notif_badge_box->setVisibility(true);
-
-                    // Timestamp
-                    auto t = std::chrono::system_clock::to_time_t(
-                        std::chrono::system_clock::now());
-                    char ts_buf[8];
-                    std::strftime(ts_buf, sizeof(ts_buf), "%H:%M", std::localtime(&t));
-
-                    auto card = make_notif_card(payload.id_,
-                        std::string(payload.title_), std::string(payload.message_), ts_buf,
-                        std::string(payload.app_name_));
-
-                    // Cap history at 50 — drop oldest visible card from list
-                    if (notif_history->size() >= 50) {
-                        auto& oldest = notif_history->front();
-                        oldest.card->setVisibility(false);
-                        notif_history->erase(notif_history->begin());
-                    }
-
-                    NotifEntry entry;
-                    entry.id       = payload.id_;
-                    entry.title    = payload.title_;
-                    entry.message  = payload.message_;
-                    entry.time_str = ts_buf;
-                    entry.card     = card;
-                    notif_history->push_back(entry);
-
-                    // Append to scroll list (newest at bottom)
-                    notif_list_col->addChild(card);
-                    notif_empty_lbl->setVisibility(false);
-                    action_center->setVisibility(true);
-
-                    // Track app name for per-app notification settings and DND exceptions
-                    if (payload.app_name_[0]) {
-                        std::string aname(payload.app_name_);
-                        bool found = false;
-                        for (const auto& a : *known_apps)
-                            if (a == aname) { found = true; break; }
-                        if (!found) {
-                            known_apps->push_back(aname);
-                            if (*rebuild_app_list) (*rebuild_app_list)();
-                            if (*rebuild_dnd_exc)  (*rebuild_dnd_exc)();
-                        }
-                    }
-
                 } else if (msg.opcode_ == static_cast<uint32_t>(NotificationOpcode::Dismiss)) {
                     uint32_t id = 0;
                     std::memcpy(&id, msg.payload_, sizeof(id));
-                    for (auto& e : *notif_history) {
-                        if (e.id == id) { e.dismissed = true; e.card->setVisibility(false); break; }
-                    }
-                    bool any = false;
-                    for (const auto& e : *notif_history) if (!e.dismissed) { any = true; break; }
-                    notif_empty_lbl->setVisibility(!any);
+                    noticeGone(id);
+                } else if (msg.opcode_ == static_cast<uint32_t>(NotificationOpcode::Changed)) {
+                    loadNotices();
                 }
                 return;
             }
@@ -737,16 +682,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     if (sl != std::string::npos) fname = fname.substr(sl + 1);
                     ss_status_lbl->setText(fname);
                     ss_open_btn->setVisibility(true);
-                    if (g_shell_xbus) {
-                        NotificationPayload notif{};
-                        notif.timeout_ms_ = 4000;
-                        std::strncpy(notif.title_,   "Screenshot saved",  sizeof(notif.title_) - 1);
-                        std::strncpy(notif.message_,  resp.path_,         sizeof(notif.message_) - 1);
-                        std::strncpy(notif.app_name_, "Screenshot",       sizeof(notif.app_name_) - 1);
-                        g_shell_xbus->Call("com.freebsdx.Notification",
-                            static_cast<uint32_t>(NotificationOpcode::Post),
-                            {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)}, nullptr);
-                    }
+                    postNotice("Screenshot", "Screenshot saved", fname, "file", *ss_last_path);
                 } else {
                     ss_status_lbl->setText("Capture failed");
                 }
@@ -1025,22 +961,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 UpdateAvailableState st{};
                 std::memcpy(&st, msg.payload_, sizeof(st));
                 update_upd_btn(st.count_);
-                if (st.count_ > 0 && g_shell_xbus) {
-                    NotificationPayload notif{};
-                    notif.timeout_ms_ = 6000;
-                    std::strncpy(notif.title_, "Software Updates Available",
-                                 sizeof(notif.title_) - 1);
-                    char body[128];
-                    std::snprintf(body, sizeof(body),
-                                  "%u package%s can be updated. Click ⬆ to open App Manager.",
-                                  st.count_, st.count_ == 1 ? "" : "s");
-                    std::strncpy(notif.message_,  body,          sizeof(notif.message_) - 1);
-                    std::strncpy(notif.app_name_, "App Manager", sizeof(notif.app_name_) - 1);
-                    g_shell_xbus->Call("com.freebsdx.Notification",
-                        static_cast<uint32_t>(NotificationOpcode::Post),
-                        {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)},
-                        nullptr);
-                }
+                if (st.count_ > 0)
+                    postNotice("App Manager", "Software Updates Available", std::to_string(st.count_) + (st.count_ == 1 ? " package" : " packages") + " can be updated.", "com.freebsdx.appmanager");
             }
 
             // Lock state changed — sync auto-lock toggle + admin unlock row visibility
@@ -1056,17 +978,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     unlock_status_lbl->setText("");
                     unlock_status_lbl->setVisibility(false);
                 }
-            }
-
-            // Muted apps list changed — re-sync local set and rebuild UI
-            if (std::strcmp(msg.service_name_, "com.freebsdx.Notification") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(NotificationOpcode::MutedAppsChanged)) {
-                NotifMutedAppList list{};
-                std::memcpy(&list, msg.payload_, sizeof(list));
-                muted_apps->clear();
-                for (uint32_t i = 0; i < list.count_ && i < 8; ++i)
-                    muted_apps->insert(std::string(list.names_[i]));
-                if (*rebuild_app_list) (*rebuild_app_list)();
             }
 
             // Display output changed — rebuild display settings panel

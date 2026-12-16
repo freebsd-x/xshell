@@ -13,7 +13,6 @@
 #include "xshell/shell_sandbox.h"
 #include "shared/autostart.h"
 #include "shell_helpers.h"
-#include "shell_query.h"    // MathParser, quickMathEval, searchFiles (carved out)
 #include "shell_panels.h"   // ShellContext + buildXPanel() builders (Phase 2)
 #include <functional>
 #include <iostream>
@@ -91,6 +90,13 @@ void saveRecentFiles() noexcept {
         f << name << '|' << path << '\n';
 }
 
+void rememberFile(const std::string& path) noexcept {
+    std::erase_if(g_recent_files, [&](const auto& e) { return e.second == path; });
+    g_recent_files.insert(g_recent_files.begin(), {path.substr(path.rfind('/') + 1), path});
+    if (g_recent_files.size() > 20) g_recent_files.resize(20);
+    saveRecentFiles();
+}
+
 // Named clipboard slots (A–E) — 5 persistent text slots
 // kNumClipSlots now lives in shell_panels.h (inline constexpr, shared with ShellContext)
 std::array<std::string, kNumClipSlots> g_clip_slots;
@@ -109,7 +115,7 @@ void saveClipSlots() noexcept {
 }
 
 // Recent search queries — saved/loaded to disk, max 10 entries
-static std::vector<std::string> g_recent_queries;
+std::vector<std::string> g_recent_queries;
 
 static void loadRecentQueries() noexcept {
     StateIn f("recent-queries");
@@ -124,7 +130,7 @@ static void saveRecentQueries() noexcept {
     if (!f.is_open()) return;
     for (const auto& q : g_recent_queries) f << q << '\n';
 }
-static void pushRecentQuery(const std::string& q) noexcept {
+void pushRecentQuery(const std::string& q) noexcept {
     if (q.empty()) return;
     g_recent_queries.erase(
         std::remove(g_recent_queries.begin(), g_recent_queries.end(), q),
@@ -419,7 +425,27 @@ void saveAppHeatmap() noexcept {
     if (!f) return;
     for (int i = 0; i < 24; ++i) f << g_app_hourly[i] << (i < 23 ? ' ' : '\n');
 }
-static void recordAppLaunch() noexcept {
+// How often each app was opened: those used most come first in the search.
+static std::map<std::string, uint32_t> g_app_uses;
+static std::string appKey(const std::string& exec) { return exec.substr(exec.rfind('/') + 1); }
+uint32_t timesOpened(const std::string& exec) {
+    const auto it = g_app_uses.find(appKey(exec));
+    return it == g_app_uses.end() ? 0 : it->second;
+}
+static void loadAppUses() noexcept {
+    StateIn f("app-uses");
+    std::string name;
+    uint32_t n = 0;
+    while (g_app_uses.size() < 500 && f >> n && std::getline(f >> std::ws, name)) g_app_uses[name] = n;
+}
+static void recordAppLaunch(const std::string& exec) noexcept {
+    uint32_t& uses = g_app_uses[appKey(exec)];
+    // (What was used long ago fades, as the others are used.)
+    if (++uses > 1000) for (auto& [_, n] : g_app_uses) n /= 2;
+    {
+        StateOut f("app-uses");
+        for (const auto& [name, n] : g_app_uses) f << n << ' ' << name << '\n';
+    }
     std::time_t t = std::time(nullptr);
     struct tm lt{};
     localtime_r(&t, &lt);
@@ -496,15 +522,6 @@ static void saveWinRules() noexcept {
 }
 
 // ── Notification snooze ───────────────────────────────────────────────────────
-struct SnoozedNotif {
-    uint32_t    id;
-    std::string title;
-    std::string message;
-    std::string app_name;
-    std::time_t wake_at{0};
-};
-static std::mutex                g_snooze_mtx;
-static std::vector<SnoozedNotif> g_snoozed;
 
 // ── Quick notes scratch pad ───────────────────────────────────────────────────
 std::string g_scratch_note;
@@ -680,7 +697,7 @@ void launchApp(const std::string& exec_or_id,
         }
     }
     LOG_INFO("Launching: {}{}", exec_path, file_path.empty() ? "" : " --open " + file_path);
-    recordAppLaunch();
+    recordAppLaunch(exec_path);
     // The launcher starts it (and sets its XAPP_ID): the shell is sandboxed
     // and can't run programs itself (shell_sandbox.h).
     if (XBusClient::noteRequest("launch " + std::filesystem::path(exec_path).filename().string())) return;   // (a test)
@@ -751,68 +768,6 @@ static void runAutostart() {
     }
 }
 
-struct SettingsKw {
-    const char* keyword;
-    const char* label;
-};
-static const SettingsKw kSettingsKeywords[] = {
-    {"display",       "Display Settings"},
-    {"brightness",    "Brightness"},
-    {"resolution",    "Display Resolution"},
-    {"scale",         "HiDPI / Scaling"},
-    {"hdr",           "HDR Output"},
-    {"vrr",           "Variable Refresh Rate"},
-    {"night",         "Night Shift"},
-    {"dark",          "Dark Mode"},
-    {"theme",         "Appearance & Theme"},
-    {"accent",        "Accent Color"},
-    {"wallpaper",     "Wallpaper"},
-    {"font",          "Fonts"},
-    {"wifi",          "Wi-Fi"},
-    {"network",       "Network"},
-    {"ethernet",      "Ethernet"},
-    {"vpn",           "VPN"},
-    {"bluetooth",     "Bluetooth"},
-    {"volume",        "Sound & Volume"},
-    {"audio",         "Sound & Volume"},
-    {"microphone",    "Microphone"},
-    {"speaker",       "Speaker Output"},
-    {"battery",       "Power & Battery"},
-    {"sleep",         "Sleep Settings"},
-    {"power",         "Power Management"},
-    {"backlight",     "Screen Brightness"},
-    {"keyboard",      "Keyboard"},
-    {"mouse",         "Mouse & Trackpad"},
-    {"touchscreen",   "Touchscreen"},
-    {"gamepad",       "Gamepad / Controller"},
-    {"lock",          "Lock Screen"},
-    {"password",      "Login & Password"},
-    {"user",          "User Account"},
-    {"language",      "Language & Region"},
-    {"accessibility", "Accessibility"},
-    {"screen reader", "Screen Reader"},
-    {"ime",           "Input Method"},
-    {"print",         "Printers & Scanning"},
-    {"update",        "Software Updates"},
-    {"remote",        "Remote Desktop"},
-    {"rdp",           "Remote Desktop"},
-    {"vnc",           "Remote Desktop"},
-    {"camera",        "Camera"},
-    {"screenshot",    "Screenshot"},
-    {"storage",       "Storage & ZFS"},
-    {"zfs",           "ZFS Snapshots"},
-    {"sandbox",       "App Sandbox"},
-    {"security",      "Security & Privacy"},
-    {"notification",  "Notifications"},
-    {"dnd",           "Do Not Disturb"},
-    {"seat",          "Multi-Seat"},
-    {"profile",       "Power Profile"},
-    {nullptr, nullptr}
-};
-
-// Returns non-empty string with result if expr is a simple arithmetic expression,
-// empty if it can't be evaluated (don't attempt complex parsing — just strtod + +-*/).
-// MathParser / quickMathEval / searchFiles were carved out to shell_query.h.
 
 // (NotifEntry: shell_panels.h)
 
@@ -4015,7 +3970,6 @@ int main() {
     // ── Notification badge button ── (carved into buildNotifBadgePanel; the
     // click is wired later once action_center exists. Aliases keep refs stable.)
     buildNotifBadgePanel(ctx);
-    auto& notif_unread    = ctx.notif_unread;
     auto& notif_badge_lbl = ctx.notif_badge_lbl;
     auto& notif_badge_box = ctx.notif_badge_box;
     auto& notif_tbar_btn  = ctx.notif_tbar_btn;
@@ -4116,479 +4070,22 @@ int main() {
     // Inset 14px left/right so the rounded bar floats free of the screen edges.
     taskbar->setMargin(0.0f, 14.0f, 0.0f, 14.0f);
 
-    // ── Spotlight Search ──────────────────────────────────────────────────────
-    // Input box
-    // A placeholder, not the field's text (it used to be the text: typing
-    // edited the hint and the search ran on the whole sentence).
-    auto search_input = std::make_shared<TextInputWidget>("");
-    search_input->setPlaceholder("🔍  Search apps, files, settings…");
-
-    // Section headers
-    auto make_sec_hdr = [](const std::string& title) {
-        auto t = std::make_shared<TextWidget>(title, 10.0f);
-        t->setColor({0.45f, 0.55f, 0.75f, 1.0f});
-        auto row = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 8), t, std::make_shared<Spacer>(1, 4)
+    // ── The search window ── (shell_search.cc)
+    std::vector<SearchApp> search_apps;
+    for (const auto& app : apps) search_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
+    const SearchWidgets search = buildSearch(
+        std::move(search_apps),
+        [pinned_data](const std::string& id) { return std::any_of(pinned_data->begin(), pinned_data->end(), [&](const auto& p) { return p.id == id; }); },
+        [pinned_data, rebuild_pinned, save_pinned](const SearchApp& a) {
+            if (std::erase_if(*pinned_data, [&](const auto& p) { return p.id == a.id; }) == 0) pinned_data->push_back({a.id, a.name, a.exec});
+            save_pinned();
+            (*rebuild_pinned)();
         });
-        return row;
-    };
+    auto search_portal = search.window;
+    auto search_input = search.input;
 
-    // ── Apps section ──────────────────────────────────────────────────────────
-    auto sec_apps_hdr = make_sec_hdr("APPS");
-    auto sec_apps     = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
-
-    struct AppEntry { std::string name, exec, id; };
-    std::vector<AppEntry> app_entries;
-    for (const auto& app : apps)
-        app_entries.push_back({app.name, app.executable_path, app.identifier});
-
-    // ── Files section ─────────────────────────────────────────────────────────
-    auto sec_files_hdr = make_sec_hdr("FILES");
-    auto sec_files     = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
-
-    // ── Settings section ──────────────────────────────────────────────────────
-    auto sec_settings_hdr = make_sec_hdr("SETTINGS");
-    auto sec_settings     = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
-
-    // ── Math section ──────────────────────────────────────────────────────────
-    auto sec_math_hdr = make_sec_hdr("CALCULATOR");
-    auto math_result  = std::make_shared<TextWidget>("", 18.0f);
-    math_result->setColor({1.0f, 1.0f, 1.0f, 1.0f});
-    auto math_result_value = std::make_shared<std::string>(); // just the numeric result
-    auto math_copy_btn = std::make_shared<ButtonWidget>("📋 Copy", [math_result_value]() {
-        if (math_result_value->empty() || !g_shell_xbus) return;
-        struct { char text[252]; uint8_t pad[4]; } req{};
-        std::strncpy(req.text, math_result_value->c_str(), sizeof(req.text) - 1);
-        g_shell_xbus->Call("com.freebsdx.Clipboard", 0x01,
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-    math_copy_btn->setFixedSize(90, 28);
-    math_copy_btn->setFontSize(12.0f);
-    auto math_open_btn = std::make_shared<ButtonWidget>("Open in Calculator", [apps]() {
-        for (const auto& a : apps) {
-            std::string nl = a.name;
-            std::transform(nl.begin(), nl.end(), nl.begin(), ::tolower);
-            if (nl.find("calc") != std::string::npos) { launchApp(a.executable_path); break; }
-        }
-    });
-    auto math_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        math_copy_btn, std::make_shared<Spacer>(8, 1), math_open_btn
-    });
-    auto sec_math_content = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        math_result, std::make_shared<Spacer>(1,4), math_btn_row
-    });
-
-    // ── Web section ───────────────────────────────────────────────────────────
-    auto sec_web_hdr  = make_sec_hdr("WEB");
-    auto web_btn_lbl  = std::make_shared<TextWidget>("Search DuckDuckGo", 14.0f);
-    web_btn_lbl->setColor({0.6f, 0.8f, 1.0f, 1.0f});
-
-    // Current web query for the web button — shared so click handler reads it at click time
-    auto current_query = std::make_shared<std::string>();
-
-    auto web_btn = std::make_shared<ButtonWidget>(web_btn_lbl, [current_query, apps]() {
-        if (current_query->empty() || !g_shell_xbus) return;
-        std::string url = "https://duckduckgo.com/?q=";
-        for (char c : *current_query) {
-            if (std::isalnum(static_cast<unsigned char>(c)) || c=='-' || c=='_' || c=='.' || c=='~')
-                url += c;
-            else
-                url += std::format("%{:02X}", static_cast<unsigned char>(c));
-        }
-        // Find Browser app and launch with URL
-        for (const auto& a : apps) {
-            std::string nl = a.name;
-            std::transform(nl.begin(), nl.end(), nl.begin(), ::tolower);
-            if (nl.find("browser") != std::string::npos) {
-                launchApp(a.executable_path, url);
-                break;
-            }
-        }
-    });
-
-    // ── Search result row factory (used by recent, apps, and file searches) ────
-    auto make_result_row = [](const std::string& icon, const std::string& label,
-                               const std::string& sub, std::function<void()> action)
-        -> std::shared_ptr<Widget>
-    {
-        auto icon_w  = std::make_shared<TextWidget>(icon, 16.0f);
-        auto label_w = std::make_shared<TextWidget>(label, 13.0f);
-        label_w->setColor(shellTheme().text);
-        std::vector<std::shared_ptr<Widget>> row_ch = {icon_w, std::make_shared<Spacer>(10,1), label_w};
-        if (!sub.empty()) {
-            auto sub_w = std::make_shared<TextWidget>(sub, 10.0f);
-            sub_w->setColor(shellTheme().textSecondary);
-            row_ch.push_back(std::make_shared<Spacer>(8,1));
-            row_ch.push_back(sub_w);
-        }
-        auto row = std::make_shared<FlexRow>(row_ch);
-        row->setPadding(6);
-        auto col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            row, std::make_shared<Spacer>(1,2)
-        });
-        return std::make_shared<ButtonWidget>(col, std::move(action));
-    };
-
-    // ── Recent files section (shown when query is empty) ─────────────────────
-    auto sec_recent_hdr = make_sec_hdr("RECENT");
-    auto sec_recent     = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
-
-    auto rebuild_recent = std::make_shared<std::function<void()>>();
-    *rebuild_recent = [sec_recent, sec_recent_hdr, make_result_row]() {
-        sec_recent->clearChildren();
-        bool any = false;
-        for (const auto& [name, path] : g_recent_files) {
-            std::string p = path;
-            sec_recent->addChild(make_result_row("📄", name, "", [p]() {
-                if (!g_shell_xbus) return;
-                MimeQueryRequest qr{};
-                std::strncpy(qr.path_, p.c_str(), sizeof(qr.path_) - 1);
-                qr.is_path_ = 1;
-                g_shell_xbus->Call("com.freebsdx.MIME",
-                    static_cast<uint32_t>(MimeOpcode::QueryHandler),
-                    {reinterpret_cast<const uint8_t*>(&qr), sizeof(qr)},
-                    [p](const XBusMessage& resp) {
-                        MimeHandlerInfo info{};
-                        std::memcpy(&info, resp.payload_, sizeof(info));
-                        if (info.app_id_[0]) launchApp(info.app_id_, p);
-                    });
-            }));
-            any = true;
-        }
-        sec_recent_hdr->setVisibility(any);
-        sec_recent->setVisibility(any);
-    };
-
-    // ── Recent search queries section (shown when query is empty) ────────────
-    auto sec_queries_hdr = make_sec_hdr("RECENT SEARCHES");
-    auto sec_queries     = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
-
-    auto rebuild_queries = std::make_shared<std::function<void()>>();
-    *rebuild_queries = [sec_queries, sec_queries_hdr, search_input]() {
-        sec_queries->clearChildren();
-        bool any = false;
-        for (const auto& q : g_recent_queries) {
-            std::string qcopy = q;
-            auto lbl  = std::make_shared<TextWidget>("🔍  " + q, 13.0f);
-            auto btn  = std::make_shared<ButtonWidget>(lbl,
-                [qcopy, search_input]() {
-                    search_input->setText(qcopy);
-                });
-            sec_queries->addChild(btn);
-            any = true;
-        }
-        sec_queries_hdr->setVisibility(any);
-        sec_queries->setVisibility(any);
-    };
-
-    // ── Combined results list ─────────────────────────────────────────────────
-    auto results_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        sec_queries_hdr,  sec_queries,
-        sec_recent_hdr,   sec_recent,
-        sec_apps_hdr,     sec_apps,
-        sec_files_hdr,    sec_files,
-        sec_settings_hdr, sec_settings,
-        sec_math_hdr,     sec_math_content,
-        sec_web_hdr,      std::make_shared<FlexColumn>(
-            std::vector<std::shared_ptr<Widget>>{web_btn})
-    });
-
-    // All sections hidden when query is empty (recent shown separately)
-    sec_queries_hdr->setVisibility(false);
-    sec_queries->setVisibility(false);
-    sec_recent_hdr->setVisibility(false);
-    sec_recent->setVisibility(false);
-    sec_apps_hdr->setVisibility(false);
-    sec_files_hdr->setVisibility(false);
-    sec_settings_hdr->setVisibility(false);
-    sec_math_hdr->setVisibility(false);
-    sec_math_content->setVisibility(false);
-    sec_web_hdr->setVisibility(false);
-    web_btn->setVisibility(false);
-
-    // File search runs on a background thread; results posted back via shared state
-    auto file_results_pending = std::make_shared<std::vector<std::string>>();
-    auto file_results_ready   = std::make_shared<std::atomic<bool>>(false);
-    auto file_search_query    = std::make_shared<std::string>();
-
-    // The main search handler
-    auto last_saved_query = std::make_shared<std::string>();
-
-    search_input->setOnChanged([
-        sec_apps, sec_apps_hdr, app_entries,
-        sec_files, sec_files_hdr,
-        sec_settings, sec_settings_hdr,
-        sec_math_hdr, sec_math_content, math_result, math_result_value,
-        sec_web_hdr, web_btn, web_btn_lbl,
-        file_results_pending, file_results_ready, file_search_query,
-        current_query, make_result_row,
-        apps,
-        pinned_data, rebuild_pinned, save_pinned,
-        sec_recent, sec_recent_hdr, rebuild_recent,
-        sec_queries, sec_queries_hdr, rebuild_queries,
-        last_saved_query
-    ](const std::string& raw_query) mutable
-    {
-        const bool empty = raw_query.empty();
-
-        // When going from non-empty → empty, save the last typed query
-        if (empty && !last_saved_query->empty()) {
-            pushRecentQuery(*last_saved_query);
-            last_saved_query->clear();
-        } else if (!empty) {
-            *last_saved_query = raw_query;
-        }
-
-        *current_query = raw_query;
-
-        // Show recent searches + recent files when query is empty
-        if (empty) {
-            (*rebuild_queries)();
-            (*rebuild_recent)();
-        } else {
-            sec_queries_hdr->setVisibility(false);
-            sec_queries->setVisibility(false);
-            sec_recent_hdr->setVisibility(false);
-            sec_recent->setVisibility(false);
-        }
-
-        // ── Apps ──────────────────────────────────────────────────────────────
-        std::string ql = raw_query;
-        std::transform(ql.begin(), ql.end(), ql.begin(), ::tolower);
-        sec_apps->clearChildren();
-        int app_hits = 0;
-        for (const auto& ae : app_entries) {
-            const auto& [name, exec, appid] = ae;
-            std::string nl = name;
-            std::transform(nl.begin(), nl.end(), nl.begin(), ::tolower);
-            if (!empty && nl.find(ql) != std::string::npos) {
-                std::string e = exec, id = appid, n = name;
-                bool pinned = std::any_of(pinned_data->begin(), pinned_data->end(),
-                    [&id](const auto& p){ return p.id == id; });
-                auto pin_lbl = std::make_shared<TextWidget>(pinned ? "📌" : "○", 13.0f);
-                auto pin_btn = std::make_shared<ButtonWidget>(pin_lbl,
-                    [id, n, e, pinned_data, rebuild_pinned, save_pinned]() mutable {
-                        auto it = std::find_if(pinned_data->begin(), pinned_data->end(),
-                            [&id](const auto& p){ return p.id == id; });
-                        if (it != pinned_data->end())
-                            pinned_data->erase(it);
-                        else
-                            pinned_data->push_back({id, n, e});
-                        save_pinned();
-                        (*rebuild_pinned)();
-                    });
-                auto app_result = make_result_row("📦", name, "", [e](){ launchApp(e); });
-                auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                    app_result, std::make_shared<Spacer>(1, 1, true), pin_btn
-                });
-                sec_apps->addChild(row);
-                if (++app_hits >= 5) break;
-            }
-        }
-        sec_apps_hdr->setVisibility(!empty && app_hits > 0);
-
-        // ── Settings ──────────────────────────────────────────────────────────
-        sec_settings->clearChildren();
-        int set_hits = 0;
-        if (!empty) {
-            for (int i = 0; kSettingsKeywords[i].keyword; ++i) {
-                std::string kw = kSettingsKeywords[i].keyword;
-                if (ql.find(kw) != std::string::npos || kw.find(ql) != std::string::npos) {
-                    std::string lbl = kSettingsKeywords[i].label;
-                    sec_settings->addChild(make_result_row("⚙", lbl, "Settings", [apps]() {
-                        // Launch Settings app
-                        for (const auto& a : apps) {
-                            std::string nl = a.name;
-                            std::transform(nl.begin(), nl.end(), nl.begin(), ::tolower);
-                            if (nl.find("settings") != std::string::npos ||
-                                nl.find("setting") != std::string::npos)
-                            {
-                                launchApp(a.executable_path);
-                                break;
-                            }
-                        }
-                    }));
-                    if (++set_hits >= 3) break;
-                }
-            }
-        }
-        sec_settings_hdr->setVisibility(!empty && set_hits > 0);
-
-        // ── Math ──────────────────────────────────────────────────────────────
-        if (!empty) {
-            auto mres = quickMathEval(raw_query);
-            if (!mres.empty()) {
-                // Strip leading "= " to get just the numeric value for copy
-                *math_result_value = (mres.size() > 2 && mres[0] == '=')
-                    ? mres.substr(2) : mres;
-                math_result->setText(raw_query + "  " + mres);
-                sec_math_hdr->setVisibility(true);
-                sec_math_content->setVisibility(true);
-            } else {
-                sec_math_hdr->setVisibility(false);
-                sec_math_content->setVisibility(false);
-            }
-        } else {
-            sec_math_hdr->setVisibility(false);
-            sec_math_content->setVisibility(false);
-        }
-
-        // ── Web ───────────────────────────────────────────────────────────────
-        if (!empty) {
-            web_btn_lbl->setText("🌐  Search DuckDuckGo for \u201c" + raw_query + "\u201d");
-            sec_web_hdr->setVisibility(true);
-            web_btn->setVisibility(true);
-        } else {
-            sec_web_hdr->setVisibility(false);
-            web_btn->setVisibility(false);
-        }
-
-        // ── Files (background thread) ─────────────────────────────────────────
-        sec_files->clearChildren();
-        sec_files_hdr->setVisibility(false);
-        if (!empty && raw_query.size() >= 2) {
-            *file_search_query = raw_query;
-            file_results_ready->store(false);
-            std::string fq = raw_query;
-            std::thread([fq, file_results_pending, file_results_ready]() {
-                XApplication::post([res = searchFiles(fq, 6), file_results_pending, file_results_ready]() {
-                    *file_results_pending = res;
-                    file_results_ready->store(true);
-                });
-            }).detach();
-        }
-    });
-
-    auto search_results_scroll = std::make_shared<ScrollViewWidget>(results_col);
-    search_results_scroll->setFlexGrow(1.0f);
-
-    auto search_portal = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        search_input,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 8),
-        search_results_scroll
-    });
-    search_portal->setBackgroundColor(withAlpha(shellTheme().background, 0.96f));
-    search_portal->setPadding(24);
-    search_portal->setFixedSize(660, 520);
-    search_portal->setVisibility(false);
-
-    // Notification Center — persistent history with per-card dismiss and Clear All
-    auto notif_history = std::make_shared<std::vector<NotifEntry>>();
-
-    // Forward-declare scroll list and empty label for circular capture in lambdas
-    auto notif_list_col  = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
-    auto notif_empty_lbl = std::make_shared<TextWidget>("No notifications", 14.0f);
-    notif_empty_lbl->setColor(shellTheme().textSecondary);
-    notif_empty_lbl->setAlignment(Alignment::Center);
-
-    auto make_notif_card = [notif_history, notif_list_col, notif_empty_lbl](
-            uint32_t id, const std::string& title,
-            const std::string& message, const std::string& ts,
-            const std::string& app_name)
-        -> std::shared_ptr<FlexColumn>
-    {
-        auto title_w = std::make_shared<TextWidget>(title, 13.0f);
-        title_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
-
-        auto msg_w = std::make_shared<TextWidget>(message, 11.0f);
-        msg_w->setColor(shellTheme().text);
-
-        auto ts_w = std::make_shared<TextWidget>(ts, 10.0f);
-        ts_w->setColor(shellTheme().textSecondary);
-        ts_w->setAlignment(Alignment::End);
-
-        // Helper: dismiss this card from history + notify service
-        auto do_dismiss = [id, notif_history, notif_list_col, notif_empty_lbl]() {
-            for (auto& e : *notif_history) {
-                if (e.id == id) { e.dismissed = true; e.card->setVisibility(false); break; }
-            }
-            bool any = false;
-            for (const auto& e : *notif_history) if (!e.dismissed) { any = true; break; }
-            notif_empty_lbl->setVisibility(!any);
-            if (g_shell_xbus) {
-                uint32_t did = id;
-                g_shell_xbus->Call("com.freebsdx.Notification",
-                    static_cast<uint32_t>(NotificationOpcode::Dismiss),
-                    {reinterpret_cast<const uint8_t*>(&did), sizeof(did)}, nullptr);
-            }
-        };
-
-        auto dismiss_btn = std::make_shared<ButtonWidget>("✕", do_dismiss);
-        dismiss_btn->setPadding(4);
-
-        // Snooze buttons — 5 min, 15 min, 30 min
-        auto make_snooze_btn = [=](int minutes) {
-            std::string lbl = std::to_string(minutes) + "m";
-            auto btn = std::make_shared<ButtonWidget>(lbl,
-                [=]() mutable {
-                    SnoozedNotif sn;
-                    sn.id       = id;
-                    sn.title    = title;
-                    sn.message  = message;
-                    sn.app_name = app_name;
-                    sn.wake_at  = std::time(nullptr) + minutes * 60;
-                    {
-                        std::lock_guard<std::mutex> lk(g_snooze_mtx);
-                        g_snoozed.push_back(std::move(sn));
-                    }
-                    do_dismiss();
-                });
-            btn->setFontSize(10.0f);
-            btn->setFixedSize(34, 22);
-            btn->setBackgroundColor({0.18f, 0.22f, 0.32f, 1.0f});
-            return btn;
-        };
-
-        auto snooze_lbl = std::make_shared<TextWidget>("💤", 10.0f);
-        snooze_lbl->setColor({0.55f, 0.65f, 0.80f, 1.0f});
-        auto snooze_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            snooze_lbl,
-            std::make_shared<Spacer>(4, 1),
-            make_snooze_btn(5),
-            std::make_shared<Spacer>(3, 1),
-            make_snooze_btn(15),
-            std::make_shared<Spacer>(3, 1),
-            make_snooze_btn(30)
-        });
-
-        auto header_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            title_w,
-            std::make_shared<Spacer>(1, 1, true),
-            ts_w,
-            std::make_shared<Spacer>(6, 1),
-            dismiss_btn
-        });
-
-        auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            header_row,
-            std::make_shared<Spacer>(1, 4),
-            msg_w,
-            std::make_shared<Spacer>(1, 6),
-            snooze_row,
-            std::make_shared<Spacer>(1, 8),
-            std::make_shared<DividerWidget>(0.3f),
-        });
-        card->setPadding(12);
-        card->setBackgroundColor(withAlpha(shellTheme().surface, 0.97f));
-        return card;
-    };
-
-    // "Clear All" button
-    auto notif_clear_btn = std::make_shared<ButtonWidget>("Clear All",
-        [notif_history, notif_list_col, notif_empty_lbl]() {
-            for (auto& e : *notif_history) e.dismissed = true;
-            notif_history->clear();
-            notif_list_col->clearChildren();
-            notif_empty_lbl->setVisibility(true);
-        });
-
-    auto notif_header_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("Notifications", 18.0f),
-        std::make_shared<Spacer>(1, 1, true),
-        notif_clear_btn
-    });
+    // ── Notifications ── (shell_notices.cc)
+    const NoticeWidgets notices = buildNotices();
 
     // ── App Notifications section ─────────────────────────────────────────────
     // known_apps: app names seen in this session (populated from notification broadcasts)
@@ -6541,10 +6038,10 @@ int main() {
     auto& rebuild_dnd_exc     = ctx.rebuild_dnd_exc;
 
     auto ac_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        notif_header_row,
+        notices.header,
         std::make_shared<Spacer>(1, 16),
-        notif_empty_lbl,
-        notif_list_col,
+        notices.none,
+        notices.list,
         std::make_shared<Spacer>(1, 12),
         std::make_shared<DividerWidget>(0.25f),
         std::make_shared<Spacer>(1, 10),
@@ -7425,14 +6922,20 @@ int main() {
 
     // Wire notification bell button now that action_center exists
     *notif_tbar_btn = ButtonWidget(notif_tbar_btn->child(),
-        [action_center, notif_badge_box, notif_unread]() {
-            bool opening = !action_center->isVisible();
-            action_center->setVisibility(opening);
-            if (opening) {
-                *notif_unread = 0;
-                notif_badge_box->setVisibility(false);
-            }
-        });
+        [action_center]() { action_center->setVisibility(!action_center->isVisible()); });
+    g_close_notices = [action_center] { action_center->setVisibility(false); };
+    onNotices([notif_badge_lbl, notif_badge_box, known_apps, muted_apps, rebuild_app_list, rebuild_dnd_exc](uint32_t unseen, const std::vector<std::string>& apps_heard, const std::set<std::string>& muted) {
+        notif_badge_lbl->setText(std::to_string(unseen));
+        notif_badge_box->setVisibility(unseen > 0);
+        // The apps there's a switch for, below the list.
+        bool more = *muted_apps != muted;
+        *muted_apps = muted;
+        for (const auto& a : apps_heard)
+            if (std::find(known_apps->begin(), known_apps->end(), a) == known_apps->end()) { known_apps->push_back(a); more = true; }
+        if (!more) return;
+        if (*rebuild_app_list) (*rebuild_app_list)();
+        if (*rebuild_dnd_exc) (*rebuild_dnd_exc)();
+    });
     notif_tbar_btn->setPadding(6);
     notif_tbar_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f}); // reassignment reset styling
 
@@ -8814,7 +8317,7 @@ int main() {
     auto print_overlay = buildPrintWindow();
     auto ring_overlay = buildRingWindow();
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
-        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, switcher_panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, tu_overlay, pc_overlay, ring_overlay
+        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, switcher_panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay
     });
     root_overlay->setAlignment(Alignment::Center);
 
@@ -8833,7 +8336,7 @@ int main() {
         // Taskbar theme state: design colours of its items, and the theme last applied.
         auto tb_design = std::make_shared<taskbar_theme::DesignMap>();
         auto tb_applied_dark = std::make_shared<int>(-1);   // -1: not yet applied
-        XApplication::setOnFrame([kb_popups, grabbed, search_was_open, search_portal, search_input,
+        XApplication::setOnFrame([kb_popups, grabbed, search_was_open, search_portal, search_input, search, action_center,
                                   fc_was_open, fc_overlay, fc_save_mode, fc_save_field, fc_back_btn,
                                   taskbar, start_row, logo_on_dark, logo_on_light,
                                   tb_design, tb_applied_dark]() {
@@ -8864,7 +8367,9 @@ int main() {
                                    {reinterpret_cast<const uint8_t*>(&on), sizeof(on)}, nullptr);
             }
             const bool search_open = search_portal->isVisible();
-            if (search_open && !*search_was_open) (void)XApplication::focusWidget(search_input);
+            if (search_open && !*search_was_open) { search.opened(); (void)XApplication::focusWidget(search_input); }
+            if (!search_open && *search_was_open) search.closed();
+            noticesLookedAt(action_center->isVisible());
             *search_was_open = search_open;
             // The picker opens ready for the keyboard: the name field when
             // saving; for opening, Tab goes from Back into the files.
@@ -8881,7 +8386,7 @@ int main() {
         const std::vector<std::shared_ptr<Widget>> esc_order{
             shortcuts_overlay, notes_overlay, cp_overlay, ch_overlay, search_portal,
             start_menu, action_center, qs_panel, cal_popover};
-        XApplication::setOnShortcut([esc_order, search_portal, fc_overlay, fc_cancel_btn](const InputMessage& in) {
+        XApplication::setOnShortcut([esc_order, search_portal, search, fc_overlay, fc_cancel_btn](const InputMessage& in) {
             if (in.type_ != InputEventType::KeyPress || in.value_b_ == 0 || (in.modifiers_ & (2u | 4u | 8u)))
                 return false;
             constexpr int kEsc = 1, kUp = 103, kDown = 108;
@@ -8893,7 +8398,7 @@ int main() {
                 return false;
             }
             if ((in.value_a_ == kDown || in.value_a_ == kUp) && search_portal->isVisible()) {
-                XApplication::moveFocus(in.value_a_ == kDown);
+                search.move(in.value_a_ == kDown);
                 return true;
             }
             return false;
@@ -8916,7 +8421,6 @@ int main() {
          rebuild_usb,
          mp_title_lbl, mp_artist_lbl, mp_progress_lbl, mp_play_btn, mp_playing, update_mp_ui,
          rebuild_storage,
-         notif_history, notif_list_col, notif_empty_lbl, make_notif_card,
          ws_pips, switcher_chips, switcher_panel,
          tbar_chips, tbar_ids, apps,
          tray_row, load_tray,
@@ -8929,11 +8433,9 @@ int main() {
          update_cp, cp_copy_hex_btn, cp_copy_rgb_btn, cp_recent_row,
          rebuild_fc,
          weather_btn,
-         file_results_ready, file_results_pending,
-         sec_files, sec_files_hdr, make_result_row,
          wallpaper_img_slot,
          pinned_data, rebuild_pinned,
-         show_osd, notif_unread, notif_badge_lbl, notif_badge_box,
+         show_osd, notif_badge_lbl, notif_badge_box,
          bat_btn, update_battery,
          shortcuts_overlay,
          qs_ns_switch, qs_ns_slider, qs_ns_val, send_ns_config,
@@ -9914,6 +9416,7 @@ int main() {
         }
         dnd_countdown_lbl->setText(dndCountdownText());
         loadAppHeatmap();
+        loadAppUses();
         heat_bar_lbl->setText(fmtHeatmap(g_app_hourly));
         g_heat_update_fn = [heat_bar_lbl]() {
             heat_bar_lbl->setText(fmtHeatmap(g_app_hourly));
@@ -10299,17 +9802,8 @@ int main() {
                 (*update_battery)(ps);
             });
 
-        // ── Notification muted apps: fetch initial list ───────────────────────
-        xbus.Call("com.freebsdx.Notification",
-            static_cast<uint32_t>(NotificationOpcode::GetMutedApps), {},
-            [muted_apps, rebuild_app_list](const XBusMessage& r) {
-                NotifMutedAppList list{};
-                std::memcpy(&list, r.payload_, sizeof(list));
-                muted_apps->clear();
-                for (uint32_t i = 0; i < list.count_ && i < 8; ++i)
-                    muted_apps->insert(std::string(list.names_[i]));
-                if (*rebuild_app_list) (*rebuild_app_list)();
-            });
+        // ── Notifications: those there are, and the muted apps ───────────────
+        loadNotices();
 
         // ── Notes: load first page for action center mini-grid ───────────────
         {
@@ -10714,10 +10208,6 @@ int main() {
         ctx.search_portal = search_portal;
         ctx.start_menu = start_menu;
         ctx.action_center = action_center;
-        ctx.notif_history = notif_history;
-        ctx.notif_list_col = notif_list_col;
-        ctx.notif_empty_lbl = notif_empty_lbl;
-        ctx.make_notif_card = make_notif_card;
         ctx.ws_pips = ws_pips;
         ctx.switcher_chips = switcher_chips;
         ctx.switcher_panel = switcher_panel;
@@ -10792,8 +10282,6 @@ int main() {
                      qs_vol_slider, qs_vol_val, vol_btn,
                      qs_bt_switch, bt_btn,
                      prev_rx, prev_tx,
-                     file_results_ready, file_results_pending,
-                     sec_files, sec_files_hdr, make_result_row,
                      pomo_phase_lbl, pomo_cd_lbl, pomo_tbar_w, pomo_start_lbl,
                      qs_dnd_switch,
                      update_upd_btn,
@@ -11027,39 +10515,6 @@ int main() {
                 // Per-app volume — refresh every 30 seconds
                 if (loop_tick % 30 == 0 && *rebuild_audio_vol)
                     (*rebuild_audio_vol)();
-
-                // Snoozed notifications — re-fire expired entries every 30 seconds
-                if (loop_tick % 30 == 0 && g_shell_xbus) {
-                    std::vector<SnoozedNotif> fired;
-                    {
-                        std::lock_guard<std::mutex> lk(g_snooze_mtx);
-                        std::time_t now = std::time(nullptr);
-                        auto it = g_snoozed.begin();
-                        while (it != g_snoozed.end()) {
-                            if (it->wake_at <= now) {
-                                fired.push_back(*it);
-                                it = g_snoozed.erase(it);
-                            } else {
-                                ++it;
-                            }
-                        }
-                    }
-                    for (const auto& sn : fired) {
-                        NotificationPayload notif{};
-                        notif.timeout_ms_ = 8000;
-                        std::strncpy(notif.title_,    sn.title.c_str(),
-                            sizeof(notif.title_) - 1);
-                        std::strncpy(notif.message_,  sn.message.c_str(),
-                            sizeof(notif.message_) - 1);
-                        std::strncpy(notif.app_name_, sn.app_name.c_str(),
-                            sizeof(notif.app_name_) - 1);
-                        notif.id_ = sn.id; // preserve original id
-                        g_shell_xbus->Call("com.freebsdx.Notification",
-                            static_cast<uint32_t>(NotificationOpcode::Post),
-                            {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)},
-                            nullptr);
-                    }
-                }
 
                 // CPU/RAM sparklines — sample every 10 seconds
                 if (loop_tick % 10 == 0 && g_shell_xbus) {
@@ -11407,19 +10862,8 @@ int main() {
                                     if (!msg_str.empty()) msg_str += ", ";
                                     msg_str += aname;
                                 }
-                                NotificationPayload notif{};
-                                notif.timeout_ms_ = 8000;
-                                std::strncpy(notif.app_name_, "System",
-                                    sizeof(notif.app_name_) - 1);
-                                std::snprintf(notif.title_, sizeof(notif.title_),
-                                    "%u notification%s missed while DND was on",
-                                    cnt, cnt == 1 ? "" : "s");
-                                std::strncpy(notif.message_, msg_str.c_str(),
-                                    sizeof(notif.message_) - 1);
-                                g_shell_xbus->Call("com.freebsdx.Notification",
-                                    static_cast<uint32_t>(NotificationOpcode::Post),
-                                    {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)},
-                                    nullptr);
+                                noticeHere("System", std::to_string(cnt) + (cnt == 1 ? " notification" : " notifications") + " while Do Not Disturb was on",
+                                           msg_str.empty() ? "They're in the list." : "From " + msg_str);
                             }
                         }
 
@@ -11546,46 +10990,6 @@ int main() {
                             std::memcpy(&st, r.payload_, sizeof(st));
                             update_upd_btn(st.count_);
                         });
-                }
-
-                // Flush file search results if ready
-                if (file_results_ready->load()) {
-                    file_results_ready->store(false);
-                    sec_files->clearChildren();
-                    for (const auto& path : *file_results_pending) {
-                        std::string fname = std::filesystem::path(path).filename().string();
-                        std::string dir   = std::filesystem::path(path).parent_path().string();
-                        // Shorten home prefix
-                        const char* home = std::getenv("HOME");
-                        if (home && dir.starts_with(home))
-                            dir = "~" + dir.substr(std::strlen(home));
-                        std::string p = path;
-                        sec_files->addChild(make_result_row("📄", fname, dir, [p, fname]() {
-                            // Record in recent files
-                            g_recent_files.erase(
-                                std::remove_if(g_recent_files.begin(), g_recent_files.end(),
-                                    [&p](const auto& e){ return e.second == p; }),
-                                g_recent_files.end());
-                            g_recent_files.insert(g_recent_files.begin(), {fname, p});
-                            if (g_recent_files.size() > 20) g_recent_files.resize(20);
-                            saveRecentFiles();
-                            // Open via MIME service
-                            if (g_shell_xbus) {
-                                MimeQueryRequest qr{};
-                                std::strncpy(qr.path_, p.c_str(), sizeof(qr.path_)-1);
-                                qr.is_path_ = 1;
-                                g_shell_xbus->Call("com.freebsdx.MIME",
-                                    static_cast<uint32_t>(MimeOpcode::QueryHandler),
-                                    {reinterpret_cast<const uint8_t*>(&qr), sizeof(qr)},
-                                    [p](const XBusMessage& resp) {
-                                        MimeHandlerInfo info{};
-                                        std::memcpy(&info, resp.payload_, sizeof(info));
-                                        if (info.app_id_[0]) launchApp(info.app_id_, p);
-                                    });
-                            }
-                        }));
-                    }
-                    sec_files_hdr->setVisibility(!file_results_pending->empty());
                 }
 
                 // ── Pomodoro tick ─────────────────────────────────────────
