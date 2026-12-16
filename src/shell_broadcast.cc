@@ -660,11 +660,14 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 const bool folder = *fc_filter_mime == kPickFolder || *fc_filter_mime == kPickAny;
                 fc_ok_btn->setText(*fc_save_mode ? "Save" : folder ? "Choose" : "Open");
                 fc_save_field->setVisibility(*fc_save_mode);
-                // To save, something that isn't a path is the name to suggest.
-                const bool name = *fc_save_mode && req.initial_path_[0] && req.initial_path_[0] != '/';
-                fc_save_field->setText(name ? req.initial_path_ : "");
+                // To save, something that isn't a path is the name to suggest; so is what
+                // follows a "//" after one.
+                std::string suggested;
+                if (*fc_save_mode && req.initial_path_[0] && req.initial_path_[0] != '/') suggested = std::exchange(req.initial_path_[0], '\0') + std::string(req.initial_path_ + 1);
+                else if (char* at = *fc_save_mode ? std::strstr(req.initial_path_, "//") : nullptr) { suggested = at + 2; at[at == req.initial_path_ ? 1 : 0] = '\0'; }
+                fc_save_field->setText(suggested);
 
-                std::string start = req.initial_path_[0] && !name
+                std::string start = req.initial_path_[0]
                     ? std::string(req.initial_path_)
                     : (std::getenv("HOME") ? std::string(std::getenv("HOME")) : "/");
                 *fc_current_path = start;
