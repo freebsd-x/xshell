@@ -1357,6 +1357,8 @@ void buildOsdOverlayPanel(ShellContext& ctx);
 void buildSystemTrayPanel(ShellContext& ctx);
 void buildContactSearchPanel(ShellContext& ctx);
 void buildNotesMiniPanel(ShellContext& ctx);
+// The first few notes, asked for and handed to `show` (ShellContext::rebuild_notes_mini).
+void loadNotesMini(const std::shared_ptr<std::function<void(const std::vector<NoteEntry>&)>>& show);
 void buildClipboardMiniPanel(ShellContext& ctx);
 void buildSparklinesPanel(ShellContext& ctx);
 void buildLicensePanel(ShellContext& ctx);

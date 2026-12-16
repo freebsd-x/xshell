@@ -1,3 +1,6 @@
+#include "xkit/toast.h"
+#include "xkit/text_call.h"
+#include "shared/personal_data.h"
 #include "xkit/widget.h"
 #include "xkit/animation.h"
 #include "xkit/application.h"
@@ -268,8 +271,6 @@ void saveThemePreset() noexcept {
 }
 
 // ── Calendar event reminders ─────────────────────────────────────────────────
-static std::set<uint32_t> g_notified_event_ids;
-static int                g_notif_day = -1; // last day reminders were sent; reset set at midnight
 
 // ── DND priority apps (exceptions) ───────────────────────────────────────────
 std::set<std::string> g_dnd_exceptions; // app names allowed through DND
@@ -8790,22 +8791,31 @@ int main() {
     *qn_save_btn = ButtonWidget(qn_save_btn->child(),
         [qn_title_field, qn_body_field, qn_note_id, qn_color_idx]() {
             if (!g_shell_xbus) return;
-            NoteEntry entry{};
-            entry.id_     = *qn_note_id;
-            entry.color_  = static_cast<uint32_t>(*qn_color_idx);
-            std::strncpy(entry.title_, qn_title_field->text().c_str(),
-                         sizeof(entry.title_) - 1);
-            std::strncpy(entry.body_,  qn_body_field->text().c_str(),
-                         sizeof(entry.body_)  - 1);
-            auto op = (*qn_note_id == 0)
-                ? static_cast<uint32_t>(NotesOpcode::Add)
-                : static_cast<uint32_t>(NotesOpcode::Update);
-            g_shell_xbus->Call("com.freebsdx.Notes", op,
-                {reinterpret_cast<const uint8_t*>(&entry), sizeof(entry)},
-                [qn_note_id](const XBusMessage& r) {
-                    NotesStatusResponse sr{};
-                    std::memcpy(&sr, r.payload_, sizeof(sr));
-                    if (sr.success_ && sr.id_) *qn_note_id = sr.id_;   // the next save updates it
+            personal::Note n;
+            n.id = *qn_note_id;
+            n.color = static_cast<uint8_t>(*qn_color_idx);
+            n.title = qn_title_field->text();
+            n.body = qn_body_field->text();
+            if (n.title.empty() && n.body.empty()) return;
+            static personal::Note last;                 // as the card saved it
+            const auto save = [qn_note_id](const personal::Note& note) {
+                callWithText<NotesStatusResponse>("com.freebsdx.Notes", note.id ? NotesOpcode::Update : NotesOpcode::Add, 0u, personal::writeAll<personal::Note>({note}),
+                    [qn_note_id, note](const NotesStatusResponse& r, const std::string&) {
+                        *qn_note_id = r.id_;            // the next save updates it (or, deleted meanwhile, makes a new one)
+                        last = note;
+                        Toast::show(r.success_ ? "Note saved" : "The note couldn't be saved");
+                    });
+            };
+            if (!n.id) return save(n);
+            // Written on in Notes since? Then that stays, and this is another note.
+            callWithText<NotesStatusResponse>("com.freebsdx.Notes", NotesOpcode::Get, NotesIdRequest{n.id, {}}, "",
+                [save, n](const NotesStatusResponse&, const std::string& text) {
+                    personal::Note now = n;
+                    const auto records = personal::readRecords(text);
+                    const personal::Note there = records.empty() ? personal::Note{} : personal::noteFrom(records[0]);
+                    if (there.title != last.title || there.body != last.body) now.id = 0;
+                    now.pinned = now.id && there.pinned;
+                    save(now);
                 });
         });
 
@@ -10341,18 +10351,7 @@ int main() {
 
         // ── Notes: load first page for action center mini-grid ───────────────
         {
-            NotesPageRequest notes_req{};
-            notes_req.page_ = 0;
-            xbus.Call("com.freebsdx.Notes",
-                static_cast<uint32_t>(NotesOpcode::List),
-                {reinterpret_cast<const uint8_t*>(&notes_req), sizeof(notes_req)},
-                [rebuild_notes_mini](const XBusMessage& r) {
-                    NotesListPage pg{};
-                    std::memcpy(&pg, r.payload_, sizeof(pg));
-                    std::vector<NoteEntry> entries;
-                    if (pg.count_ > 0) entries.push_back(pg.entry_);
-                    if (*rebuild_notes_mini) (*rebuild_notes_mini)(entries);
-                });
+            loadNotesMini(rebuild_notes_mini);
         }
 
         // ── Night Shift: fetch initial state ─────────────────────────────────
@@ -11538,57 +11537,6 @@ int main() {
                 // Storage quick-view refresh — every 5 minutes
                 if (loop_tick % 300 == 0) {
                     if (rebuild_storage && *rebuild_storage) (*rebuild_storage)();
-                }
-
-                // Calendar event reminders — check every 5 minutes
-                if (loop_tick % 300 == 0 && g_shell_xbus) {
-                    std::time_t tnow = std::time(nullptr);
-                    std::tm* lt = std::localtime(&tnow);
-                    if (lt) {
-                        // Reset notified set at midnight
-                        if (lt->tm_mday != g_notif_day) {
-                            g_notif_day = lt->tm_mday;
-                            g_notified_event_ids.clear();
-                        }
-                        CalendarListRequest req{};
-                        req.year_  = static_cast<uint16_t>(1900 + lt->tm_year);
-                        req.month_ = static_cast<uint8_t>(1 + lt->tm_mon);
-                        req.page_  = 0;
-                        int now_mins = lt->tm_hour * 60 + lt->tm_min;
-                        g_shell_xbus->Call("com.freebsdx.Calendar",
-                            static_cast<uint32_t>(CalendarOpcode::ListEvents),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                            [now_mins](const XBusMessage& r) {
-                                CalendarEventPage ep{};
-                                std::memcpy(&ep, r.payload_, sizeof(ep));
-                                if (!ep.valid_) return;
-                                if (ep.all_day_) return; // skip all-day events
-                                int evt_mins = static_cast<int>(ep.hour_) * 60
-                                             + static_cast<int>(ep.minute_);
-                                int diff = evt_mins - now_mins;
-                                if (diff >= 0 && diff <= 15
-                                    && g_notified_event_ids.find(ep.event_id_) == g_notified_event_ids.end()
-                                    && g_shell_xbus) {
-                                    g_notified_event_ids.insert(ep.event_id_);
-                                    NotificationPayload notif{};
-                                    notif.timeout_ms_ = 10000;
-                                    std::strncpy(notif.app_name_, "Calendar",
-                                        sizeof(notif.app_name_) - 1);
-                                    if (diff == 0)
-                                        std::snprintf(notif.title_, sizeof(notif.title_),
-                                            "Event now: %s", ep.title_);
-                                    else
-                                        std::snprintf(notif.title_, sizeof(notif.title_),
-                                            "Event in %d min: %s", diff, ep.title_);
-                                    std::strncpy(notif.message_, ep.title_,
-                                        sizeof(notif.message_) - 1);
-                                    g_shell_xbus->Call("com.freebsdx.Notification",
-                                        static_cast<uint32_t>(NotificationOpcode::Post),
-                                        {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)},
-                                        nullptr);
-                                }
-                            });
-                    }
                 }
 
                 // Disk space check — warn when any ZFS pool >= 90% full (hourly)

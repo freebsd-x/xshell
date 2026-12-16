@@ -716,20 +716,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
             // Notes changed broadcast — reload mini-grid in action center
             if (std::strcmp(msg.service_name_, "com.freebsdx.Notes") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(NotesOpcode::NoteChanged)) {
-                if (g_shell_xbus) {
-                    NotesPageRequest notes_req{};
-                    notes_req.page_ = 0;
-                    g_shell_xbus->Call("com.freebsdx.Notes",
-                        static_cast<uint32_t>(NotesOpcode::List),
-                        {reinterpret_cast<const uint8_t*>(&notes_req), sizeof(notes_req)},
-                        [rebuild_notes_mini](const XBusMessage& r) {
-                            NotesListPage pg{};
-                            std::memcpy(&pg, r.payload_, sizeof(pg));
-                            std::vector<NoteEntry> entries;
-                            if (pg.count_ > 0) entries.push_back(pg.entry_);
-                            if (*rebuild_notes_mini) (*rebuild_notes_mini)(entries);
-                        });
-                }
+                loadNotesMini(rebuild_notes_mini);
             }
             if (std::strcmp(msg.service_name_, "com.freebsdx.ClipboardHistory") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(ClipboardHistoryOpcode::HistoryChanged)) {
@@ -1632,9 +1619,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
-            // Calendar event reminder — refresh upcoming events list
+            // Calendar changed, or a reminder came — refresh upcoming events list
             if (std::strcmp(msg.service_name_, "com.freebsdx.Calendar") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(CalendarOpcode::EventReminder)) {
+                (msg.opcode_ == static_cast<uint32_t>(CalendarOpcode::EventReminder) ||
+                 msg.opcode_ == static_cast<uint32_t>(CalendarOpcode::Changed))) {
                 if (rebuild_uev && *rebuild_uev) (*rebuild_uev)();
                 return;
             }

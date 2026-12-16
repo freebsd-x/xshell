@@ -4,6 +4,8 @@
 // files split by area from the former shell_panels.cc so they compile in
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
+#include "xkit/text_call.h"
+#include "shared/personal_data.h"
 #include <format>
 #include <cerrno>
 #include <cstring>
@@ -2168,6 +2170,23 @@ void buildContactSearchPanel(ShellContext& ctx) {
 // Quick Notes mini-grid (action center). Pure move out of main(): builds the
 // header row + result column and the rebuild callback that renders up to 4 note
 // cards. Behaviour is identical to the former inline block.
+void loadNotesMini(const std::shared_ptr<std::function<void(const std::vector<NoteEntry>&)>>& show) {
+    callWithText<NotesStatusResponse>("com.freebsdx.Notes", NotesOpcode::ListAll, 0u, "", [show](const NotesStatusResponse&, const std::string& text) {
+        std::vector<NoteEntry> some;
+        for (const auto& f : personal::readRecords(text)) {
+            if (some.size() == 4) break;                  // (what the panel has room for)
+            const personal::Note n = personal::noteFrom(f);
+            NoteEntry& e = some.emplace_back();
+            e = {};
+            e.id_ = n.id;
+            e.color_ = n.color;
+            personal::put(e.title_, n.title);
+            personal::put(e.body_, n.body);
+        }
+        if (*show) (*show)(some);
+    });
+}
+
 void buildNotesMiniPanel(ShellContext& ctx) {
     ctx.notes_mini_col = std::make_shared<FlexColumn>();
     ctx.notes_mini_col->setGap(4);
@@ -2206,7 +2225,7 @@ void buildNotesMiniPanel(ShellContext& ctx) {
             }
             if (e.body_[0]) {
                 std::string preview(e.body_);
-                if (preview.size() > 60) preview = preview.substr(0, 57) + "...";
+                if (preview.size() > 60) preview = personal::cut(preview, 57) + "…";
                 auto bl = std::make_shared<TextWidget>(preview, 11.0f);
                 bl->setColor(shellTheme().textSecondary);
                 card_col->addChild(bl);
@@ -2388,11 +2407,18 @@ void buildCalendarQuickAddPanel(ShellContext& ctx) {
             ev.end_hour_   = static_cast<uint8_t>((h + 1) % 24);
             ev.end_minute_ = static_cast<uint8_t>(m);
             ev.reminder_min_ = 10;
-            std::strncpy(ev.title_, title.c_str(), sizeof(ev.title_) - 1);
+            personal::put(ev.title_, title);
             g_shell_xbus->Call("com.freebsdx.Calendar",
                 static_cast<uint32_t>(CalendarOpcode::AddEvent),
                 {reinterpret_cast<const uint8_t*>(&ev), sizeof(ev)},
-                [cal_add_input, cal_add_status](const XBusMessage&) {
+                [cal_add_input, cal_add_status](const XBusMessage& r) {
+                    CalendarSaved saved{};
+                    std::memcpy(&saved, r.payload_, sizeof(saved));
+                    if (!saved.ok_) {
+                        cal_add_status->setColor({0.90f, 0.50f, 0.40f, 1.0f});
+                        cal_add_status->setText("Couldn't be saved. Is the disk full?");
+                        return;
+                    }
                     cal_add_input->setText("");
                     cal_add_status->setColor(shellTheme().success);
                     cal_add_status->setText("✓ Event added");
