@@ -467,6 +467,12 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
 
             // Shell service broadcasts
             if (std::strcmp(msg.service_name_, "com.freebsdx.Shell") == 0) {
+                // The desktop asks whether we still run: this is the UI thread, so yes.
+                if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::Alive)) {
+                    XApplication::getBus()->Call("com.freebsdx.Shell", static_cast<uint32_t>(ShellOpcode::Alive),
+                                                 {msg.payload_, sizeof(uint32_t)}, nullptr);
+                    return;
+                }
                 if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::LaunchWithFile)) {
                     ShellLaunchRequest req{};
                     std::memcpy(&req, msg.payload_, sizeof(req));

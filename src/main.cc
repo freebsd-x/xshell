@@ -1243,7 +1243,13 @@ inline std::shared_ptr<ImageWidget> logo(uint8_t v) {
 
 }  // namespace taskbar_theme
 
+// A test's (FBX_UI_DUMP=1): SIGUSR2 freezes the UI thread, as a bug might, to see the desktop
+// find out (ShellOpcode::Alive) and start another shell.
+static std::atomic<bool> g_freeze_for_test{false};
+
 int main() {
+    if (std::getenv("FBX_UI_DUMP"))
+        (void)std::signal(SIGUSR2, [](int) { g_freeze_for_test.store(true); });
     // Children are reaped by waitpid() on the main loop's tick (crash
     // notifications, screen time, running-app checks). SIG_IGN would make the
     // kernel auto-reap them, so waitpid() never saw an exit.
@@ -11807,6 +11813,8 @@ int main() {
         std::thread([every_second]() {
             auto waiting = std::make_shared<std::atomic<bool>>(false);   // one at a time, if the UI is busy
             while (true) {
+                if (g_freeze_for_test.exchange(false))
+                    XApplication::post([] { std::cerr << "[xshell] Frozen, for a test\n"; for (;;) ::pause(); });
                 if (!waiting->exchange(true))
                     XApplication::post([every_second, waiting]() { waiting->store(false); (*every_second)(); });
                 std::this_thread::sleep_for(std::chrono::seconds(1));
