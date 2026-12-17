@@ -5,6 +5,7 @@
 // linked and constructed without the full shell/XBus/Vulkan process.
 
 #include "shell_panels.h"
+#include "xshell/shell_sandbox.h"
 
 // ── Promoted globals ─────────────────────────────────────────────────────────
 XBusClient* g_shell_xbus;
@@ -57,3 +58,8 @@ void saveScratchNote() noexcept {}
 void savePomoLog() noexcept {}
 std::string signalBars(int32_t) noexcept { return {}; }
 void launchApp(const std::string&, const std::string&) noexcept {}
+bool g_shell_dark = true;
+void noticeHere(const std::string&, const std::string&, const std::string&) {}
+void postNotice(const std::string&, const std::string&, const std::string&, const std::string&, const std::string&) {}
+void openPath(const std::string&) {}
+int fbx::xshell::sandbox::openFile(const std::string&) noexcept { return -1; }

@@ -186,7 +186,7 @@ struct Capture {
         preview->setVisibility(false);
         bar->setVisibility(true);
         arrange();
-        (void)XApplication::focusWidget(go);
+        want_go = true;
         XApplication::announce(video ? "Record the screen. Enter starts" : "Capture the screen. Enter takes the whole screen");
     }
     void hide() {
@@ -203,7 +203,7 @@ struct Capture {
         auto s = std::make_shared<SegmentedControlWidget>(std::move(of), chosen, [this, then](int i) {
             then(i);
             // (Not while the control is still handling the press.)
-            XApplication::post([this] { if (bar->isVisible()) { arrange(); (void)XApplication::focusWidget(go); } });
+            XApplication::post([this] { if (bar->isVisible()) { arrange(); want_go = true; } });
         }, each);
         s->setAccessibilityLabel(label);
         return s;
@@ -245,7 +245,7 @@ struct Capture {
         go->setFixedSize(140, 34);
         hint->setFlexGrow(1);
         add(row({hint, button("Cancel", kPlain, [this] { hide(); }), go}, 34), 34);
-        wide = std::max(wide, 640.0f);
+        wide = std::max(wide, 664.0f);
         bar->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
         bar->setFixedSize(wide, tall);
         bar->setMargin(0, 0, 84, std::max(8.0f, (static_cast<float>(sw) - wide) / 2));
@@ -271,7 +271,7 @@ struct Capture {
                 auto c = std::make_shared<FlexColumn>(Widgets{room, name});
                 c->setGap(4);
                 c->setCrossAxisAlignment(CrossAxisAlignment::Center);
-                auto b = std::make_shared<ButtonWidget>(c, [this, id = w.id] { window = id; ready(); (void)XApplication::focusWidget(go); });
+                auto b = std::make_shared<ButtonWidget>(c, [this, id = w.id] { window = id; ready(); want_go = true; });
                 b->setFixedSize(kW, kH + 24);
                 b->setPadding(6);
                 b->setBorderRadius(10);
@@ -305,7 +305,7 @@ struct Capture {
         // (Not in the way of what's being drawn.)
         if (part == 2 && bar->isVisible() == p.held()) {
             bar->setVisibility(!p.held());
-            if (!p.held()) (void)XApplication::focusWidget(go);
+            if (!p.held()) want_go = true;
         }
         XApplication::requestFrame();
     }
@@ -436,7 +436,13 @@ struct Capture {
         XApplication::wakeIn(1000.0 - static_cast<double>(std::chrono::duration_cast<milliseconds>(now - began).count() % 1000) + 5);
     }
 
+    // The focus for the button that starts it, once it's on the screen: it's made anew each time.
+    bool want_go = false;
     void frame() {
+        if (want_go) {
+            if (!bar->isVisible() || !go || XApplication::focusWidget(go)) want_go = false;
+            else XApplication::requestFrame();
+        }
         const auto now = Clock::now();
         if (!asked_state && g_shell_xbus) {             // (the shell may have started again meanwhile)
             asked_state = true;
