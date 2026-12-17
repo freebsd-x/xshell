@@ -557,6 +557,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::WindowListUpdate)) {
                     WindowListPayload payload{};
                     std::memcpy(&payload, msg.payload_, sizeof(payload));
+                    // After a crash the windows there are had their rules already, and may have been
+                    // moved since.
+                    if (static bool first = true; std::exchange(first, false) && g_shell_again)
+                        for (uint32_t i = 0; i < payload.count_ && i < 7; ++i) g_rule_applied_ids.insert(payload.entries_[i].surface_id_);
                     // Update live title list for session save
                     live_titles->clear();
                     for (uint32_t ti = 0; ti < payload.count_ && ti < 7; ++ti)

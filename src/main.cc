@@ -432,6 +432,7 @@ static void recordAppLaunch() noexcept {
 bool                     g_session_enabled = false;
 std::vector<std::string> g_session_execs;
 static bool                     g_session_restored = false;
+bool                            g_shell_again = false;   // started anew in a session that goes on
 
 static void loadSession() noexcept {
     StateIn f("session");
@@ -1247,6 +1248,8 @@ int main() {
     // notifications, screen time, running-app checks). SIG_IGN would make the
     // kernel auto-reap them, so waitpid() never saw an exit.
     signal(SIGCHLD, SIG_DFL);
+    g_shell_again = std::getenv("FBX_SHELL_AGAIN") != nullptr;
+    ::unsetenv("FBX_SHELL_AGAIN");   // (not for the apps)
     // The launcher first, while this process has one thread: it starts apps
     // for the shell once the shell is sandboxed (shell_sandbox.h).
     if (!fbx::xshell::sandbox::startLauncher())
@@ -9931,13 +9934,16 @@ int main() {
         if (saved_n > 0)
             sess_count_lbl->setText(std::format("{} app{} saved", saved_n,
                                                 saved_n == 1 ? "" : "s"));
-        // Restore previous session (once per process lifetime)
-        if (g_session_enabled && !g_session_restored) {
+        // Restore previous session, once: not by a shell started again after a crash,
+        // whose apps are still open.
+        if (g_session_enabled && !g_session_restored && !g_shell_again) {
             g_session_restored = true;
             for (const auto& exec : g_session_execs)
                 launchApp(exec);
         }
         loadWinRules();
+        // The workspace and the windows there are: after a crash, not none.
+        xbus.Call("com.freebsdx.Shell", static_cast<uint32_t>(ShellOpcode::GetState), {}, nullptr);
         if (*rebuild_win_rules) (*rebuild_win_rules)();
         // Wire workspace wallpaper picker to the real file-chooser objects
         *fc_wp_ws_idx = -1;

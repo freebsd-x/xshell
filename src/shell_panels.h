@@ -148,6 +148,7 @@ struct WinRule {
 };
 extern std::vector<WinRule> g_win_rules;
 extern std::set<uint32_t>   g_rule_applied_ids;    // surface ids already processed
+extern bool                 g_shell_again;         // started anew after a crash, in a session that goes on
 extern bool g_shell_dark;                          // follows the Theme service
 extern std::function<void(const AppTimeLimitReached&)> g_show_times_up;
 extern std::function<void(const AppSandboxConsentRequest&)> g_show_consent;
