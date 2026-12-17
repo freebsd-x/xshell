@@ -1215,11 +1215,14 @@ inline void prune(DesignMap& design) {   // rebuilt items leave expired entries
         it = it->first.expired() ? design.erase(it) : std::next(it);
 }
 
-// The FreeBSD-X logo — an X of two round-capped strokes (the geometry of
-// Branding/logo_x.svg) — rasterised in one colour, anti-aliased.
-inline std::shared_ptr<ImageWidget> logo(uint8_t v) {
+// The FreeBSD-X logo on the Apps button: the X (two round-capped strokes, the geometry
+// of Branding/logo_x.svg) in white on a blue rounded square, anti-aliased. A bare X
+// alone at the corner of the bar read as a close button; as a badge it reads as the
+// way to the apps. The same on the dark and the light bar, so v is unused.
+inline std::shared_ptr<ImageWidget> logo(uint8_t /*v*/) {
     constexpr int N = 48;
-    constexpr float a = N * 0.20f, b = N * 0.80f, half = N * 0.06f;   // stroke 12/100
+    constexpr float r = N * 0.22f;                                    // the square's corners
+    constexpr float a = N * 0.32f, b = N * 0.68f, half = N * 0.055f;  // the X, inset
     std::vector<uint8_t> px(N * N * 4, 0);
     auto segDist = [](float x, float y, float x0, float y0, float x1, float y1) {
         float dx = x1 - x0, dy = y1 - y0;
@@ -1230,14 +1233,21 @@ inline std::shared_ptr<ImageWidget> logo(uint8_t v) {
     for (int y = 0; y < N; ++y)
         for (int x = 0; x < N; ++x) {
             float fx = x + 0.5f, fy = y + 0.5f;
+            // Inside the rounded square: distance past the inner rectangle's edge.
+            float qx = std::max(std::abs(fx - N / 2.0f) - (N / 2.0f - r), 0.0f);
+            float qy = std::max(std::abs(fy - N / 2.0f) - (N / 2.0f - r), 0.0f);
+            float box = std::clamp(r + 0.5f - std::sqrt(qx * qx + qy * qy), 0.0f, 1.0f);
             float d = std::min(segDist(fx, fy, a, a, b, b), segDist(fx, fy, b, a, a, b));
-            float cov = std::clamp(half + 0.5f - d, 0.0f, 1.0f);
+            float x_cov = std::clamp(half + 0.5f - d, 0.0f, 1.0f);
             uint8_t* p = &px[(y * N + x) * 4];
-            p[0] = p[1] = p[2] = v;
-            p[3] = static_cast<uint8_t>(cov * 255.0f + 0.5f);
+            // Blue (#0A84FF, the default accent), white where the X is.
+            p[0] = static_cast<uint8_t>(10 + (255 - 10) * x_cov);
+            p[1] = static_cast<uint8_t>(132 + (255 - 132) * x_cov);
+            p[2] = 255;
+            p[3] = static_cast<uint8_t>(box * 255.0f + 0.5f);
         }
     auto img = std::make_shared<ImageWidget>(std::move(px), N, N);
-    img->setFixedSize(24, 24);
+    img->setFixedSize(28, 28);
     return img;
 }
 
@@ -1322,8 +1332,8 @@ int main() {
     *close_launcher = [start_menu]() { start_menu->setVisibility(false); };
 
     // Taskbar
-    // Just the X logo (the "FREEBSD-X" wordmark was removed to keep the start
-    // button compact): white on the dark-theme bar, black on the light one.
+    // The logo as a badge (taskbar_theme::logo); the "FREEBSD-X" wordmark was removed
+    // to keep the start button compact.
     auto logo_on_dark  = taskbar_theme::logo(255);
     auto logo_on_light = taskbar_theme::logo(20);
     auto start_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -1335,7 +1345,7 @@ int main() {
     // Transparent over the bar (whose glass follows the theme); without an
     // explicit background the button paints theme.surface over the logo.
     start_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-    // Square-ish box just wide enough for the 24px logo plus padding.
+    // Square-ish box just wide enough for the 28px badge plus padding.
     start_btn->setFixedSize(48, 40);
     start_btn->setAccessibilityLabel("Apps");
 
