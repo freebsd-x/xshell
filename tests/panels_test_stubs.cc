@@ -63,3 +63,5 @@ void noticeHere(const std::string&, const std::string&, const std::string&) {}
 void postNotice(const std::string&, const std::string&, const std::string&, const std::string&, const std::string&) {}
 void openPath(const std::string&) {}
 int fbx::xshell::sandbox::openFile(const std::string&) noexcept { return -1; }
+void noticeAsks(const std::string&, const std::string&, const std::string&, std::vector<std::pair<std::string, std::function<void()>>>) {}
+void openIn(const std::string&, const std::string&) {}

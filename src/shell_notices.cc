@@ -58,8 +58,9 @@ std::string clock(std::time_t t) {
     ::localtime_r(&t, &then);
     ::localtime_r(&now, &today);
     char b[32];
-    std::strftime(b, sizeof(b), then.tm_year == today.tm_year && then.tm_yday == today.tm_yday ? "%H:%M" : "%d %b %H:%M", &then);
-    return b;
+    const bool h12 = XApplication::hour12(), now_day = then.tm_year == today.tm_year && then.tm_yday == today.tm_yday;
+    std::strftime(b, sizeof(b), now_day ? (h12 ? "%l:%M %p" : "%H:%M") : h12 ? "%d %b %l:%M %p" : "%d %b %H:%M", &then);
+    return b[0] == ' ' ? b + 1 : b;
 }
 
 struct Notices {
@@ -194,7 +195,8 @@ struct Notices {
     }
 
     // ── In the corner ───────────────────────────────────────────────────────
-    void card(uint32_t id, const std::string& app, const std::string& title, const std::string& message, uint32_t ms) {
+    using Buttons = std::vector<std::pair<std::string, std::function<void()>>>;
+    void card(uint32_t id, const std::string& app, const std::string& title, const std::string& message, uint32_t ms, Buttons buttons = {}) {
         if (id) drop(id);
         const uint64_t number = ++next;
         auto text = std::make_shared<FlexColumn>();
@@ -202,9 +204,13 @@ struct Notices {
         if (!app.empty()) text->addChild(label(app, 11.0f, kDim));
         lines(text, title, 13.0f, kWhite, 284, 2, 600);
         if (!message.empty()) lines(text, message, 12.0f, kText, 284, 3);
-        auto body = std::make_shared<ButtonWidget>(text, [this, id, number] {
-            take(number);
-            if (id) openById(id);
+        auto body = std::make_shared<ButtonWidget>(text, [this, id, number, first = buttons.empty() ? std::function<void()>{} : buttons.front().second] {
+            const auto act = first;                  // (taking the card away may take this with it)
+            const uint32_t which = id;
+            Notices& here = *this;
+            here.take(number);
+            if (act) act();
+            if (which) here.openById(which);
         });
         body->setBackgroundColor(kNone);
         body->setPadding(0);
@@ -213,11 +219,28 @@ struct Notices {
         // Away from the corner, not from the list.
         auto row = std::make_shared<FlexRow>(Widgets{body, small("✕", "Hide", [this, number] { take(number); })});
         row->setGap(8);
-        row->setPadding(14);
-        row->setBorderRadius(12);
-        row->setBackgroundColor({0.12f, 0.13f, 0.19f, 0.98f});
-        row->setFixedSize(356, 0);
-        up.push_back({id, number, row});
+        auto all = std::make_shared<FlexColumn>(Widgets{row});
+        all->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+        all->setGap(10);
+        if (!buttons.empty()) {
+            auto under = std::make_shared<FlexRow>(Widgets{});
+            under->setGap(8);
+            for (size_t i = 0; i < buttons.size(); ++i) {
+                auto b = std::make_shared<ButtonWidget>(buttons[i].first, [this, number, does = buttons[i].second] { const auto act = does; take(number); act(); });
+                b->setFontSize(13.0f);
+                b->setPadding(8);
+                b->setBorderRadius(7);
+                b->setBackgroundColor(i == 0 ? Color{0.18f, 0.42f, 0.85f, 1.0f} : kButton);
+                b->setAccessibilityLabel(buttons[i].first + ": " + title);
+                under->addChild(b);
+            }
+            all->addChild(under);
+        }
+        all->setPadding(14);
+        all->setBorderRadius(12);
+        all->setBackgroundColor({0.12f, 0.13f, 0.19f, 0.98f});
+        all->setFixedSize(356, 0);
+        up.push_back({id, number, all});
         if (up.size() > 3) up.erase(up.begin());
         arrange();
         XApplication::announce(title + ". " + message);
@@ -254,8 +277,9 @@ void openPath(const std::string& path) {
     q.is_path_ = 1;
     g_shell_xbus->Call("com.freebsdx.MIME", static_cast<uint32_t>(MimeOpcode::QueryHandler), {reinterpret_cast<const uint8_t*>(&q), sizeof(q)},
                        [path](const XBusMessage& m) {
-        MimeHandlerInfo info{};
-        std::memcpy(&info, m.payload_, sizeof(info));
+        MimeHandlerList found{};
+        std::memcpy(&found, m.payload_, sizeof(found));
+        MimeHandlerInfo& info = found.handler_;
         info.app_id_[sizeof(info.app_id_) - 1] = '\0';
         if (info.app_id_[0]) launchApp(info.app_id_, path);
         else noticeHere("Files", "Nothing here opens that", path.substr(path.rfind('/') + 1));
@@ -277,6 +301,10 @@ void openIn(const std::string& app, const std::string& what) {
 }
 
 void noticeHere(const std::string& app, const std::string& title, const std::string& message) { notices().card(0, app, title, message, 0); }
+
+void noticeAsks(const std::string& app, const std::string& title, const std::string& message, std::vector<std::pair<std::string, std::function<void()>>> buttons) {
+    notices().card(0, app, title, message, 15000, std::move(buttons));
+}
 
 void noticeCame(const NotificationPayload& p, bool quiet) {
     const auto s = [](const auto& field) { return std::string(field, ::strnlen(field, sizeof(field))); };

@@ -1383,18 +1383,7 @@ void buildRecentFilesPanel(ShellContext& ctx) {
                 std::vector<std::shared_ptr<Widget>>{name_lbl, path_lbl});
             info_col->setGap(1);
             auto open_btn = std::make_shared<ButtonWidget>("Open", [p]() {
-                if (!g_shell_xbus) return;
-                MimeQueryRequest qr{};
-                std::strncpy(qr.path_, p.c_str(), sizeof(qr.path_) - 1);
-                qr.is_path_ = 1;
-                g_shell_xbus->Call("com.freebsdx.MIME",
-                    static_cast<uint32_t>(MimeOpcode::QueryHandler),
-                    {reinterpret_cast<const uint8_t*>(&qr), sizeof(qr)},
-                    [p](const XBusMessage& resp) {
-                        MimeHandlerInfo info{};
-                        std::memcpy(&info, resp.payload_, sizeof(info));
-                        if (info.app_id_[0]) launchApp(info.app_id_, p);
-                    });
+                openPath(p);
             });
             open_btn->setFixedSize(52, 26);
             open_btn->setBackgroundColor({0.18f, 0.22f, 0.35f, 1.0f});

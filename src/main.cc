@@ -4691,17 +4691,7 @@ int main() {
                                     if (!g_shell_xbus || !home || fname.empty() ||
                                         fname.find('/') != std::string::npos) return;
                                     std::string p = std::string(home) + "/Downloads/" + fname;
-                                    MimeQueryRequest qr{};
-                                    std::strncpy(qr.path_, p.c_str(), sizeof(qr.path_) - 1);
-                                    qr.is_path_ = 1;
-                                    g_shell_xbus->Call("com.freebsdx.MIME",
-                                        static_cast<uint32_t>(MimeOpcode::QueryHandler),
-                                        {reinterpret_cast<const uint8_t*>(&qr), sizeof(qr)},
-                                        [p](const XBusMessage& resp) {
-                                            MimeHandlerInfo info{};
-                                            std::memcpy(&info, resp.payload_, sizeof(info));
-                                            if (info.app_id_[0]) launchApp(info.app_id_, p);
-                                        });
+                                    openPath(p);
                                 });
                             open_btn->setFixedSize(48, 22);
                             auto done_row = std::make_shared<FlexRow>(
@@ -9300,13 +9290,17 @@ int main() {
 
         loadKeymap();
         kb_active_lbl->setText(kLayouts[g_keymap_idx].label);
-        // Send active layout to compositor on connect
-        {
-            KeymapRequest kr{}; std::strncpy(kr.layout_, kLayouts[g_keymap_idx].code, 15);
-            xbus.Call("com.freebsdx.Keymap",
-                static_cast<uint32_t>(KeymapOpcode::SetLayout),
-                {reinterpret_cast<const uint8_t*>(&kr), sizeof(kr)}, nullptr);
-        }
+        // The layout there is. (It's the compositor's to remember: sending ours put back
+        // the one before, at every login, when another was chosen in Settings.)
+        xbus.Call("com.freebsdx.Keymap", static_cast<uint32_t>(KeymapOpcode::GetLayout), {}, [kb_active_lbl](const XBusMessage& m) {
+            KeymapRequest now{};
+            std::memcpy(&now, m.payload_, sizeof(now));
+            now.layout_[sizeof(now.layout_) - 1] = '\0';
+            std::string label = now.layout_;
+            for (char& c : label) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+            for (int i = 0; i < kNumLayouts; ++i) if (std::strcmp(kLayouts[i].code, now.layout_) == 0) { g_keymap_idx = i; label = kLayouts[i].label; }
+            if (!label.empty()) kb_active_lbl->setText(label);
+        });
         dnd_countdown_lbl->setText(dndCountdownText());
         loadAppHeatmap();
         loadAppUses();
@@ -10259,7 +10253,9 @@ int main() {
                 ++loop_tick;
                 auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
                 char ts[16];
-                std::strftime(ts, sizeof(ts), "%I:%M %p", std::localtime(&t));
+                std::tm at{};
+                ::localtime_r(&t, &at);
+                std::strftime(ts, sizeof(ts), XApplication::hour12() ? "%I:%M %p" : "%H:%M", &at);
                 clock_w->setText(ts);
 
                 // CPU / MEM taskbar indicators were removed; no System poll needed.

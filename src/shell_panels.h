@@ -135,7 +135,10 @@ NoticeWidgets buildNotices();
 void noticeCame(const fbx::shared::NotificationPayload& p, bool quiet);    // quiet: into the list with no card
 void noticeGone(uint32_t id);
 void noticeHere(const std::string& app, const std::string& title, const std::string& message);   // a card, and in no list
+// The same with buttons under it, and longer; pressing one, or the card (as the first one), puts it away.
+void noticeAsks(const std::string& app, const std::string& title, const std::string& message, std::vector<std::pair<std::string, std::function<void()>>> buttons);
 void loadNotices();
+void stickEvent(const fbx::shared::StickEvent& e);                        // a USB stick or a card (shell_sticks.cc)
 // One that stays in the list. `opens`, `what`: as openIn, for when it's clicked.
 void postNotice(const std::string& app, const std::string& title, const std::string& message, const std::string& opens = {}, const std::string& what = {});
 void noticesLookedAt(bool open);                                          // the list is on the screen, or not any more

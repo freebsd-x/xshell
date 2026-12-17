@@ -38,10 +38,13 @@ TEST(Find, Settings) {
         return std::string(b ? b->section : "nothing");
     };
     EXPECT_EQ(best("sound"), "sound");
-    EXPECT_EQ(best("volume"), "sound");
-    EXPECT_EQ(best("brightn"), "display");
+    EXPECT_EQ(best("volume"), "volume");
+    EXPECT_EQ(best("brightn"), "brightness");
     EXPECT_EQ(best("wifi"), "network");
-    EXPECT_EQ(best("screen reader"), "accessibility");
+    EXPECT_EQ(best("time zone"), "timezone");
+    EXPECT_EQ(best("hangul"), "keyboard");
+    EXPECT_EQ(best("24"), "hour12");
+    EXPECT_EQ(best("screen reader"), "reader");
     EXPECT_EQ(best("lock"), "lock");
     EXPECT_EQ(best("zzz"), "nothing");
 }

@@ -372,6 +372,16 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
+            // A USB stick or a memory card came, or was taken out too early
+            if (std::strcmp(msg.service_name_, "com.freebsdx.Sticks") == 0) {
+                if (msg.opcode_ == static_cast<uint32_t>(StickOpcode::Event)) {
+                    StickEvent e{};
+                    std::memcpy(&e, msg.payload_, sizeof(e));
+                    stickEvent(e);
+                }
+                return;
+            }
+
             // Notification XBusMessages have the service name set
             if (std::strcmp(msg.service_name_, "com.freebsdx.Notification") == 0) {
                 if (msg.opcode_ == static_cast<uint32_t>(NotificationOpcode::Post)) {
