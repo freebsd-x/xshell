@@ -16,6 +16,53 @@
 #include <thread>
 #include <utility>
 #include "shared/icons.h"
+#include "xshell/shell_sandbox.h"
+#include <string>
+#include <vector>
+
+// Updates are told once: which ones were is kept ("updates-told"), so the same
+// list isn't announced again, at the next check or the next login. Up to date,
+// it's forgotten, and whatever comes later is new.
+static void noticeUpdates(const UpdateAvailableState& st) {
+    const std::string names(st.names_, ::strnlen(st.names_, sizeof(st.names_)));
+    if (st.count_ == 0) {
+        if (!fbx::xshell::sandbox::readState("updates-told").empty())
+            (void)fbx::xshell::sandbox::writeState("updates-told", "");
+        return;
+    }
+    const std::string told = std::to_string(st.count_) + "\n" + names;
+    if (fbx::xshell::sandbox::readState("updates-told") == told) return;
+    (void)fbx::xshell::sandbox::writeState("updates-told", told);
+
+    // "tailscale 1.106.4_1 → 1.106.6" a line each, from the update service.
+    std::vector<std::string> lines;
+    for (size_t at = 0; at < names.size();) {
+        size_t nl = names.find('\n', at);
+        if (nl == std::string::npos) nl = names.size();
+        if (nl > at) lines.push_back(names.substr(at, nl - at));
+        at = nl + 1;
+    }
+    const std::string how = "To update: sudo pkg upgrade";
+    std::string title, message;
+    if (lines.empty()) {                               // (a service that doesn't say which)
+        title = "Software Updates Available";
+        message = std::to_string(st.count_) + (st.count_ == 1 ? " package" : " packages") + " can be updated. " + how;
+    } else {
+        title = st.count_ == 1 ? "Update for " + lines[0].substr(0, lines[0].find(' '))
+                               : std::to_string(st.count_) + " packages can be updated";
+        uint32_t shown = 0;
+        for (const auto& l : lines) {   // as many as fit (the message holds 155 bytes)
+            const uint32_t left = st.count_ - shown - 1;
+            const size_t more = left ? 16 : 0;          // ", and N more"
+            if (shown && message.size() + 2 + l.size() + more + 2 + how.size() > 150) break;
+            message += (shown ? ", " : "") + l;
+            ++shown;
+        }
+        if (st.count_ > shown) message += ", and " + std::to_string(st.count_ - shown) + " more";
+        message += ". " + how;
+    }
+    postNotice("App Manager", title, message, "com.freebsdx.appmanager");
+}
 
 // ── The input method's choices (Hanja) ────────────────────────────────────────
 // Beside the caret of the window being typed into, which keeps the keyboard: the
@@ -467,8 +514,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 UpdateAvailableState st{};
                 std::memcpy(&st, msg.payload_, sizeof(st));
                 update_upd_btn(st.count_);
-                if (st.count_ > 0)
-                    postNotice("App Manager", "Software Updates Available", std::to_string(st.count_) + (st.count_ == 1 ? " package" : " packages") + " can be updated.", "com.freebsdx.appmanager");
+                noticeUpdates(st);
             }
 
             // Color filter toggled, type or intensity changed
