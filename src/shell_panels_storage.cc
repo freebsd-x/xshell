@@ -197,7 +197,7 @@ void buildFileSyncPanel(ShellContext& ctx) {
                         action_btn->setFixedSize(64, 24);
                         action_btn->setBackgroundColor(is_paused
                             ? Color{0.20f, 0.55f, 0.90f, 1.0f}
-                            : Color{0.30f, 0.30f, 0.35f, 1.0f});
+                            : shellTheme().surfaceRaised);
 
                         auto hdr_row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -284,10 +284,10 @@ void buildNetworkSharesPanel(ShellContext& ctx) {
                             is_mounted ? "Unmount" : "Mount");
                         act_btn->setFixedSize(64, 22);
                         act_btn->setBackgroundColor(is_error
-                            ? Color{0.50f, 0.25f, 0.08f, 1.0f}
+                            ? shellTheme().dangerFill
                             : is_mounted
                                 ? Color{0.12f, 0.36f, 0.16f, 1.0f}
-                                : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                                : shellTheme().surface);
                         act_btn->onClick([name, is_mounted,
                                           rebuild_weak = sf->rebuild_weak]() {
                             if (!g_shell_xbus) return;
@@ -1241,9 +1241,9 @@ void buildNetworkSharesMountPanel(ShellContext& ctx) {
     auto ns_proto_hl = [ns_proto_cur, ns_proto_smb_btn, ns_proto_nfs_btn]() {
         bool smb = (*ns_proto_cur == 0);
         ns_proto_smb_btn->setBackgroundColor(smb
-            ? Color{0.20f, 0.50f, 0.95f, 1.0f} : Color{0.22f, 0.22f, 0.25f, 1.0f});
+            ? Color{0.20f, 0.50f, 0.95f, 1.0f} : shellTheme().surface);
         ns_proto_nfs_btn->setBackgroundColor(!smb
-            ? Color{0.20f, 0.50f, 0.95f, 1.0f} : Color{0.22f, 0.22f, 0.25f, 1.0f});
+            ? Color{0.20f, 0.50f, 0.95f, 1.0f} : shellTheme().surface);
     };
     ns_proto_hl();
     ns_proto_smb_btn->onClick([ns_proto_cur, ns_proto_hl]() { *ns_proto_cur = 0; ns_proto_hl(); });

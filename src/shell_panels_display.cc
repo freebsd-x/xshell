@@ -43,7 +43,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
         });
         (*ctx.cf_type_btns)[i]->setFontSize(10.0f);
         (*ctx.cf_type_btns)[i]->setFixedSize(58, 24);
-        (*ctx.cf_type_btns)[i]->setBackgroundColor({0.18f, 0.18f, 0.22f, 1.0f});
+        (*ctx.cf_type_btns)[i]->setBackgroundColor(shellTheme().surface);
     }
     ctx.cf_type_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         (*ctx.cf_type_btns)[0],
@@ -93,7 +93,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
             (*cf_type_btns)[i]->setBackgroundColor(
                 (static_cast<uint32_t>(i) == t)
                     ? Color{0.30f, 0.55f, 0.90f, 1.0f}
-                    : Color{0.18f, 0.18f, 0.22f, 1.0f});
+                    : shellTheme().surface);
         }
         cf_mono_switch->setValue(st.monochrome_ != 0);
         float iv = std::clamp(static_cast<float>(st.intensity_), 0.0f, 100.0f);
@@ -164,7 +164,7 @@ void buildScreenLockPanel(ShellContext& ctx) {
                     static_cast<uint32_t>(ScreenLockOpcode::LockNow), {}, nullptr);
         });
     ctx.slk_lock_btn->setFixedSize(90, 26);
-    ctx.slk_lock_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
+    ctx.slk_lock_btn->setBackgroundColor(withAlpha(shellTheme().dangerFill, 0.9f));
 
     ctx.update_slk_ui = [slk_enabled_sw = ctx.slk_enabled_sw, slk_require_sw = ctx.slk_require_sw,
                           slk_sleep_sw = ctx.slk_sleep_sw,
@@ -255,14 +255,14 @@ void buildDevOverlayPanel(ShellContext& ctx) {
                              : (i == 1) ? Color{0.20f, 0.45f, 0.85f, 1.0f}
                                         : Color{0.75f, 0.50f, 0.10f, 1.0f};
             (*dev_overlay_btns)[i]->setBackgroundColor(
-                active ? active_col : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                active ? active_col : shellTheme().surface);
         }
     };
 
     for (int i = 0; i < kDevOverlayCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kDevOverlayLabels[i]);
         btn->setFixedSize(i == 2 ? 60 : 40, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         btn->onClick([i, dev_overlay_cur = ctx.dev_overlay_cur, dev_overlay_hl]() {
             *dev_overlay_cur = static_cast<uint32_t>(i);
             dev_overlay_hl();
@@ -349,7 +349,7 @@ void buildDisplaySettingsPanel(ShellContext& ctx) {
     disp_panel_col->setPadding(14);
 
     ctx.disp_overlay = std::make_shared<ContainerWidget>(disp_panel_col);
-    ctx.disp_overlay->setBackgroundColor({0.10f, 0.11f, 0.18f, 0.97f});
+    ctx.disp_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     ctx.disp_overlay->setFixedSize(310, 300);
     ctx.disp_overlay->setVisibility(false);
 
@@ -374,7 +374,7 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
     osd_bar_fill->setBackgroundColor({0.90f, 0.90f, 0.90f, 1.0f});
     osd_bar_fill->setFixedSize(90.0f, 6.0f);
     auto osd_bar_rest  = std::make_shared<ContainerWidget>(nullptr);
-    osd_bar_rest->setBackgroundColor({0.30f, 0.30f, 0.30f, 1.0f});
+    osd_bar_rest->setBackgroundColor(shellTheme().surfaceRaised);
     osd_bar_rest->setFixedSize(30.0f, 6.0f);
     auto osd_bar = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         osd_bar_fill, osd_bar_rest});
@@ -390,7 +390,7 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
     // held in a 10000x10000 box, which stretched it (and its dark fill) over the
     // whole screen, taskbar included, every time the volume or brightness changed.
     auto osd_pill = std::make_shared<ContainerWidget>(osd_row);
-    osd_pill->setBackgroundColor({0.10f, 0.10f, 0.14f, 0.92f});
+    osd_pill->setBackgroundColor(withAlpha(shellTheme().background, 0.92f));
     osd_pill->setPadding(18);
     osd_pill->setVisibility(false);
     ctx.osd_overlay = osd_pill;
@@ -675,14 +675,14 @@ void buildColorProfilePanel(ShellContext& ctx) {
             bool active = (*color_prof_cur == static_cast<uint32_t>(i));
             (*color_prof_btns)[i]->setBackgroundColor(
                 active ? Color{0.20f, 0.45f, 0.85f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                       : shellTheme().surface);
         }
     };
 
     for (int i = 0; i < kColorProfileCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kColorProfileLabels[i]);
         btn->setFixedSize(46, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         btn->onClick([i, color_prof_cur = ctx.color_prof_cur, color_prof_hl]() {
             *color_prof_cur = static_cast<uint32_t>(i);
             color_prof_hl();
@@ -730,14 +730,14 @@ void buildDisplayScalePanel(ShellContext& ctx) {
             bool active = (*disp_scale_cur == kScaleValues[i]);
             (*disp_scale_btns)[i]->setBackgroundColor(
                 active ? Color{0.20f, 0.45f, 0.85f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                       : shellTheme().surface);
         }
     };
 
     for (int i = 0; i < kScaleCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kScaleLabels[i]);
         btn->setFixedSize(i == 1 ? 40 : 34, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         btn->onClick([i, disp_scale_cur = ctx.disp_scale_cur, disp_scale_hl]() {
             *disp_scale_cur = kScaleValues[i];
             disp_scale_hl();
@@ -793,8 +793,8 @@ void buildRefreshRatePanel(ShellContext& ctx) {
             bool active    = (*rrate_cur == kRrateHz[i]);
             (*rrate_btns)[i]->setBackgroundColor(
                 active    ? Color{0.20f, 0.45f, 0.85f, 1.0f} :
-                supported ? Color{0.22f, 0.22f, 0.26f, 1.0f} :
-                            Color{0.14f, 0.14f, 0.16f, 0.6f});
+                supported ? shellTheme().surface :
+                            withAlpha(shellTheme().background, 0.6f));
         }
     };
 
@@ -850,14 +850,14 @@ void buildTextSizePanel(ShellContext& ctx) {
             bool active = (*text_size_cur == static_cast<uint32_t>(i));
             (*text_size_btns)[i]->setBackgroundColor(
                 active ? Color{0.20f, 0.45f, 0.85f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                       : shellTheme().surface);
         }
     };
 
     for (int i = 0; i < kTextSizeCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kTextSizeLabels[i]);
         btn->setFixedSize(36, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         btn->onClick([i, text_size_cur = ctx.text_size_cur, text_size_hl]() {
             *text_size_cur = static_cast<uint32_t>(i);
             text_size_hl();
@@ -1045,7 +1045,7 @@ void buildWorkspaceWallpaperPanel(ShellContext& ctx) {
             bool active = (i == g_current_ws);
             (*ws_wp_btns)[i]->setBackgroundColor(active
                 ? Color{0.22f, 0.44f, 0.88f, 0.95f}
-                : Color{0.14f, 0.16f, 0.24f, 1.0f});
+                : shellTheme().surface);
         }
     };
 
@@ -1059,7 +1059,7 @@ void buildWorkspaceWallpaperPanel(ShellContext& ctx) {
                 if (g_shell_xbus && *ws_wp_open_fn) (*ws_wp_open_fn)(wi);
             });
         btn->setFixedSize(68, 36);
-        btn->setBackgroundColor({0.14f, 0.16f, 0.24f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         (*ctx.ws_wp_btns)[i] = btn;
         ctx.ws_wp_row->addChild(btn);
         if (i < 3) ctx.ws_wp_row->addChild(std::make_shared<Spacer>(4, 1));

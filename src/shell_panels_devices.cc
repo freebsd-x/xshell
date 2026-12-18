@@ -159,8 +159,8 @@ void buildBatteryDrainPanel(ShellContext& ctx) {
                     quit_btn->setFontSize(10.0f);
                     quit_btn->setFixedSize(58, 22);
                     quit_btn->setBackgroundColor(pid == 0
-                        ? Color{0.20f, 0.20f, 0.22f, 1.0f}  // greyed: no pid
-                        : Color{0.35f, 0.10f, 0.10f, 1.0f});
+                        ? shellTheme().surface  // greyed: no pid
+                        : shellTheme().dangerFill);
                     auto row = std::make_shared<FlexRow>(
                         std::vector<std::shared_ptr<Widget>>{
                             name_lbl,
@@ -169,7 +169,7 @@ void buildBatteryDrainPanel(ShellContext& ctx) {
                             std::make_shared<Spacer>(6, 1),
                             quit_btn,
                         });
-                    row->setBackgroundColor({0.10f, 0.12f, 0.18f, 1.0f});
+                    row->setBackgroundColor(shellTheme().background);
                     row->setPadding(6);
                     bdrain_col->addChild(row);
                 };
@@ -262,7 +262,7 @@ void buildAudioRoutingPanel(ShellContext& ctx) {
                         dev_lbl->setColor(shellTheme().textSecondary);
                         auto cycle_btn = std::make_shared<ButtonWidget>("\xe2\x96\xb6");
                         cycle_btn->setFixedSize(28, 22);
-                        cycle_btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+                        cycle_btn->setBackgroundColor(shellTheme().surface);
                         uint32_t cur_idx = e.device_idx_;
                         cycle_btn->onClick([app_id, dev_lbl, cur_idx, dev_count,
                                             rebuild_weak = arf->rebuild_weak]() mutable {
@@ -382,7 +382,7 @@ void buildPrinterQueuePanel(ShellContext& ctx) {
 
                         auto cancel_btn = std::make_shared<ButtonWidget>("\xc3\x97");
                         cancel_btn->setFixedSize(26, 22);
-                        cancel_btn->setBackgroundColor({0.45f, 0.12f, 0.12f, 1.0f});
+                        cancel_btn->setBackgroundColor(shellTheme().dangerFill);
                         uint32_t jid = e.job_id_;
                         cancel_btn->onClick([jid, pf]() {
                             if (!g_shell_xbus) return;
@@ -628,7 +628,7 @@ void buildUsbMonitorPanel(ShellContext& ctx) {
                             auto eject_btn = std::make_shared<ButtonWidget>("⏏ Eject",
                                 [addr, name = std::string(dev.name_)]() { ejectUsbDrive(addr, name, nullptr); });
                             eject_btn->setFixedSize(70, 26);
-                            eject_btn->setBackgroundColor({0.35f, 0.15f, 0.15f, 1.0f});
+                            eject_btn->setBackgroundColor(shellTheme().dangerFill);
                             row_ws.push_back(cap_lbl);
                             row_ws.push_back(std::make_shared<Spacer>(4, 1));
                             row_ws.push_back(eject_btn);
@@ -731,7 +731,7 @@ void buildGameControllersPanel(ShellContext& ctx) {
 
                 auto forget_btn = std::make_shared<ButtonWidget>("Forget");
                 forget_btn->setFixedSize(60, 22);
-                forget_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
+                forget_btn->setBackgroundColor(withAlpha(shellTheme().dangerFill, 0.9f));
                 forget_btn->onClick([id_val, gcf_weak]() {
                     if (!g_shell_xbus) return;
                     GameControllerRequest req{};
@@ -869,7 +869,7 @@ void buildBtAudioPanel(ShellContext& ctx) {
                     });
                 conn_btn->setFixedSize(conn ? 90 : 72, 24);
                 conn_btn->setBackgroundColor(conn
-                    ? Color{0.55f, 0.20f, 0.20f, 0.90f}
+                    ? withAlpha(shellTheme().dangerFill, 0.9f)
                     : Color{0.18f, 0.36f, 0.78f, 0.95f});
 
                 // Status dot
@@ -989,7 +989,7 @@ void buildUsbDeviceDetailPanel(ShellContext& ctx) {
                             });
                         });
                     eject_btn->setFixedSize(72, 24);
-                    eject_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
+                    eject_btn->setBackgroundColor(withAlpha(shellTheme().dangerFill, 0.9f));
                     ud_row_ws.push_back(eject_btn);
                 }
                 pf->col->addChild(std::make_shared<FlexRow>(ud_row_ws));
@@ -1147,7 +1147,7 @@ void buildAudioOutputPanel(ShellContext& ctx) {
                     btn->setFontSize(10.0f);
                     btn->setBackgroundColor(e.active_
                         ? Color{0.25f, 0.45f, 0.72f, 1.0f}
-                        : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                        : shellTheme().surface);
                     char sink_id[12]{};
                     std::memcpy(sink_id, e.id_, sizeof(sink_id));
                     btn->onClick([sink_id, ra_weak]() {
@@ -1305,7 +1305,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                             });
                         action_btn->setFixedSize(80, 26);
                         action_btn->setBackgroundColor(connected
-                            ? Color{0.35f, 0.15f, 0.15f, 1.0f}
+                            ? shellTheme().dangerFill
                             : Color{0.15f, 0.28f, 0.45f, 1.0f});
 
                         auto rssi_lbl = dev.rssi_ > 0
@@ -1365,7 +1365,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.bt_disable_btn->setFixedSize(72, 28);
-    ctx.bt_disable_btn->setBackgroundColor({0.35f, 0.15f, 0.15f, 1.0f});
+    ctx.bt_disable_btn->setBackgroundColor(shellTheme().dangerFill);
     ctx.bt_disable_btn->setVisibility(false);
 
     ctx.bt_toggle_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -1545,7 +1545,7 @@ void buildPowerMenuPanel(ShellContext& ctx) {
     auto make_power_btn = [](const std::string& label) {
         auto btn = std::make_shared<ButtonWidget>(label, [](){});
         btn->setPadding(8);
-        btn->setBackgroundColor({0.16f, 0.18f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         return btn;
     };
     ctx.power_sleep_btn    = make_power_btn("💤 Sleep");
@@ -1664,14 +1664,14 @@ void buildWakeLockPanel(ShellContext& ctx) {
             bool sel = (*wl_dur_cur == static_cast<uint32_t>(i));
             (*wl_dur_btns)[i]->setBackgroundColor(
                 (*wl_active && sel) ? Color{0.22f, 0.50f, 0.88f, 1.0f}
-                                    : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                                    : shellTheme().surface);
         }
     };
 
     for (int i = 0; i < kWakeLockDurCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kWakeLockDurLabels[i]);
         btn->setFixedSize(36, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         btn->onClick([i, wl_active = ctx.wl_active, wl_switch = ctx.wl_switch,
                       wl_dur_cur = ctx.wl_dur_cur, wl_dur_hl,
                       wl_status_lbl = ctx.wl_status_lbl]() {
@@ -1955,14 +1955,14 @@ void buildCursorSizePanel(ShellContext& ctx) {
             bool active = (*cursor_size_cur == static_cast<uint32_t>(i));
             (*cursor_size_btns)[i]->setBackgroundColor(
                 active ? Color{0.20f, 0.45f, 0.85f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                       : shellTheme().surface);
         }
     };
 
     for (int i = 0; i < kCursorSizeCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kCursorSizeLabels[i]);
         btn->setFixedSize(36, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         btn->onClick([i, cursor_size_cur = ctx.cursor_size_cur, cursor_size_hl]() {
             *cursor_size_cur = static_cast<uint32_t>(i);
             cursor_size_hl();

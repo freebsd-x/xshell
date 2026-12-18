@@ -550,7 +550,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                             bool focused = (payload.entries_[i].surface_id_ == payload.focused_id_);
                             chip.card->setBackgroundColor(focused
                                 ? Color{0.22f, 0.44f, 0.88f, 0.97f}
-                                : Color{0.2f, 0.2f, 0.28f, 0.95f});
+                                : withAlpha(shellTheme().surface, 0.95f));
                             chip.card->setVisibility(true);
                         } else {
                             (*switcher_chips)[i].card->setVisibility(false);

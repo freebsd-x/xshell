@@ -1325,7 +1325,7 @@ int main() {
     // sentinel a non-stretch column hands down.
     start_menu_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     auto start_menu = std::make_shared<ScrollViewWidget>(start_menu_col);
-    start_menu->setBackgroundColor({0.11f, 0.13f, 0.18f, 0.96f});
+    start_menu->setBackgroundColor(withAlpha(shellTheme().background, 0.96f));
     start_menu->setBorderRadius(20.0f);
     start_menu->setFixedSize(520, 880);  // tall enough to show all apps (4-col grid)
     start_menu->setVisibility(false);
@@ -1441,7 +1441,7 @@ int main() {
     auto& hs_disable_btn = hs.disable_btn;
     auto& update_hs_ui   = hs.update;
     hs_enable_btn->setBackgroundColor({0.18f, 0.38f, 0.22f, 1.0f});
-    hs_disable_btn->setBackgroundColor({0.35f, 0.15f, 0.15f, 1.0f});
+    hs_disable_btn->setBackgroundColor(shellTheme().dangerFill);
 
     auto hs_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         hs_enable_btn, std::make_shared<Spacer>(6, 1), hs_disable_btn
@@ -1489,7 +1489,7 @@ int main() {
     auto& rd_disable_btn = rd.disable_btn;
     auto& update_rd_ui   = rd.update;
     rd_enable_btn->setBackgroundColor({0.18f, 0.38f, 0.22f, 1.0f});
-    rd_disable_btn->setBackgroundColor({0.35f, 0.15f, 0.15f, 1.0f});
+    rd_disable_btn->setBackgroundColor(shellTheme().dangerFill);
 
     auto rd_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         rd_enable_btn, std::make_shared<Spacer>(6, 1), rd_disable_btn
@@ -1523,7 +1523,7 @@ int main() {
     auto& fw_disable_btn = fw.disable_btn;
     auto& update_fw_ui   = fw.update;
     fw_enable_btn->setBackgroundColor({0.18f, 0.38f, 0.22f, 1.0f});
-    fw_disable_btn->setBackgroundColor({0.35f, 0.15f, 0.15f, 1.0f});
+    fw_disable_btn->setBackgroundColor(shellTheme().dangerFill);
 
     auto fw_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         fw_enable_btn, std::make_shared<Spacer>(6, 1), fw_disable_btn
@@ -1535,7 +1535,7 @@ int main() {
             static_cast<uint32_t>(FirewallOpcode::BlockAllInbound), {}, nullptr);
     });
     fw_blockall_btn->setFixedSize(162, 28);
-    fw_blockall_btn->setBackgroundColor({0.55f, 0.10f, 0.10f, 1.0f});
+    fw_blockall_btn->setBackgroundColor(shellTheme().dangerFill);
 
     // ── DNS Ad-Blocker ────────────────────────────────────────────────────────
     // DNS Ad-Blocker (Enable/Disable button-pair; status = blocked-domain count,
@@ -1686,7 +1686,7 @@ int main() {
             (*a11y_font_btns)[i]->setBackgroundColor(
                 (static_cast<uint32_t>(i) == st.font_size_preset_)
                     ? Color{0.30f, 0.55f, 0.90f, 1.0f}
-                    : Color{0.20f, 0.20f, 0.24f, 1.0f});
+                    : shellTheme().surface);
         }
         float cs = std::clamp(st.cursor_scale_, 1.0f, 3.0f);
         a11y_cursor_slider->setValue(cs);
@@ -2205,7 +2205,7 @@ int main() {
                                     });
                             });
                         rm_btn->setFixedSize(26, 22);
-                        rm_btn->setBackgroundColor({0.45f, 0.18f, 0.18f, 1.0f});
+                        rm_btn->setBackgroundColor(shellTheme().dangerFill);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -2476,7 +2476,7 @@ int main() {
                                     nullptr);
                             });
                         kill_btn->setFixedSize(38, 22);
-                        kill_btn->setBackgroundColor({0.45f, 0.15f, 0.15f, 1.0f});
+                        kill_btn->setBackgroundColor(shellTheme().dangerFill);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -2631,7 +2631,7 @@ int main() {
         children.push_back(std::make_shared<Spacer>(1,6));
         children.push_back(sw);
         auto pill = std::make_shared<FlexColumn>(children);
-        pill->setBackgroundColor({0.18f, 0.2f, 0.28f, 0.96f});
+        pill->setBackgroundColor(withAlpha(shellTheme().surface, 0.96f));
         pill->setPadding(12);
         pill->setFixedSize(148, 110);   // two to a row of the panel (304 inside)
         pill->setAlignment(Alignment::Center);
@@ -2742,7 +2742,7 @@ int main() {
         for (int i = 0; i < kNumVolPresets; ++i) {
             (*vol_preset_btns)[i]->setBackgroundColor(
                 i == idx ? Color{0.22f, 0.44f, 0.88f, 0.95f}
-                         : Color{0.16f, 0.18f, 0.26f, 1.0f});
+                         : shellTheme().surface);
         }
     };
 
@@ -2754,7 +2754,7 @@ int main() {
             [apply_vol_preset, pi]() { apply_vol_preset(pi); });
         btn->setFixedSize(58, 28);
         btn->setFontSize(11.0f);
-        btn->setBackgroundColor({0.16f, 0.18f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         (*vol_preset_btns)[i] = btn;
         vol_preset_row->addChild(btn);
         if (i < kNumVolPresets - 1) vol_preset_row->addChild(std::make_shared<Spacer>(4, 1));
@@ -3881,7 +3881,7 @@ int main() {
     // Far taller than any screen: it scrolls. (As a plain column, all below the
     // screen's edge was out of reach, the accessibility switches among it.)
     auto qs_panel = std::make_shared<ScrollViewWidget>(qs_col);
-    qs_panel->setBackgroundColor({0.1f, 0.12f, 0.18f, 0.96f});
+    qs_panel->setBackgroundColor(withAlpha(shellTheme().background, 0.96f));
     qs_panel->setFixedSize(340, 920);
     qs_panel->setStackAnchor(StackAnchor::TopRight);  // anchor near the tray, not centred
     qs_panel->setMarginAll(14.0f);                    // float clear of the screen edge
@@ -3941,7 +3941,7 @@ int main() {
         lbl->setColor(shellTheme().text);
         lbl->setAlignment(Alignment::Center);
         auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{lbl});
-        card->setBackgroundColor({0.15f, 0.15f, 0.22f, 0.9f});
+        card->setBackgroundColor(withAlpha(shellTheme().surface, 0.9f));
         card->setPadding(8);
         card->setFixedSize(110, 28);
         card->setVisibility(false);
@@ -4035,7 +4035,7 @@ int main() {
             lbl->setAlignment(Alignment::Center);
             auto card = std::make_shared<FlexColumn>(
                 std::vector<std::shared_ptr<Widget>>{lbl});
-            card->setBackgroundColor({0.12f, 0.14f, 0.20f, 0.90f});
+            card->setBackgroundColor(withAlpha(shellTheme().background, 0.9f));
             card->setPadding(8);
             card->setFixedSize(90, 28);
             std::string exe = entry.exec;
@@ -4109,7 +4109,7 @@ int main() {
     // Modern floating bar: inset from the screen edges, rounded corners, and a
     // darker translucent "glass" fill instead of an edge-to-edge slab.
     taskbar->setPadding(8);
-    taskbar->setBackgroundColor({0.09f, 0.10f, 0.13f, 0.88f});
+    taskbar->setBackgroundColor(withAlpha(shellTheme().background, 0.88f));
     taskbar->setBorderRadius(20.0f);
     taskbar->setCrossAxisAlignment(CrossAxisAlignment::Center);
     // Inset 14px left/right so the rounded bar floats free of the screen edges.
@@ -4468,7 +4468,7 @@ int main() {
         std::make_shared<Spacer>(1, 8),
         search_results_scroll
     });
-    search_portal->setBackgroundColor({0.08f, 0.09f, 0.14f, 0.96f});
+    search_portal->setBackgroundColor(withAlpha(shellTheme().background, 0.96f));
     search_portal->setPadding(24);
     search_portal->setFixedSize(660, 520);
     search_portal->setVisibility(false);
@@ -4570,7 +4570,7 @@ int main() {
             std::make_shared<DividerWidget>(0.3f),
         });
         card->setPadding(12);
-        card->setBackgroundColor({0.15f, 0.16f, 0.22f, 0.97f});
+        card->setBackgroundColor(withAlpha(shellTheme().surface, 0.97f));
         return card;
     };
 
@@ -4755,7 +4755,7 @@ int main() {
                                 });
                             inst_btn->setFixedSize(70, 22);
                             inst_btn->setBackgroundColor(already
-                                ? Color{0.28f, 0.28f, 0.32f, 1.0f}
+                                ? shellTheme().surfaceRaised
                                 : Color{0.20f, 0.55f, 0.90f, 1.0f});
 
                             auto row = std::make_shared<FlexRow>(
@@ -4820,7 +4820,7 @@ int main() {
                                 });
                             inst_btn->setFixedSize(70, 22);
                             inst_btn->setBackgroundColor(already
-                                ? Color{0.28f, 0.28f, 0.32f, 1.0f}
+                                ? shellTheme().surfaceRaised
                                 : Color{0.20f, 0.55f, 0.90f, 1.0f});
 
                             auto row = std::make_shared<FlexRow>(
@@ -4932,7 +4932,7 @@ int main() {
                                     nullptr);
                             });
                         uninst_btn->setFixedSize(60, 22);
-                        uninst_btn->setBackgroundColor({0.45f, 0.15f, 0.15f, 1.0f});
+                        uninst_btn->setBackgroundColor(shellTheme().dangerFill);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -5027,7 +5027,7 @@ int main() {
                                         nullptr);
                                 });
                             rm_btn->setFixedSize(60, 22);
-                            rm_btn->setBackgroundColor({0.45f, 0.15f, 0.15f, 1.0f});
+                            rm_btn->setBackgroundColor(shellTheme().dangerFill);
                             row->addChild(std::make_shared<Spacer>(6, 1));
                             row->addChild(rm_btn);
                         }
@@ -5446,7 +5446,7 @@ int main() {
                                     nullptr);
                             });
                         kill_btn->setFixedSize(56, 24);
-                        kill_btn->setBackgroundColor({0.45f, 0.12f, 0.12f, 1.0f});
+                        kill_btn->setBackgroundColor(shellTheme().dangerFill);
 
                         auto info_col = std::make_shared<FlexColumn>(
                             std::vector<std::shared_ptr<Widget>>{app_lbl, remote_lbl});
@@ -5763,7 +5763,7 @@ int main() {
                                     nullptr);
                             });
                         kill_btn->setFixedSize(28, 28);
-                        kill_btn->setBackgroundColor({0.45f, 0.12f, 0.12f, 1.0f});
+                        kill_btn->setBackgroundColor(shellTheme().dangerFill);
 
                         auto info_col = std::make_shared<FlexColumn>(
                             std::vector<std::shared_ptr<Widget>>{name_lbl, stats_lbl});
@@ -7454,7 +7454,7 @@ int main() {
     ac_col->setPadding(20);
     // Many screens tall: all of it scrolls, the notifications with the cards below them.
     auto action_center = std::make_shared<ScrollViewWidget>(ac_col);
-    action_center->setBackgroundColor({0.07f, 0.07f, 0.12f, 0.94f});
+    action_center->setBackgroundColor(withAlpha(shellTheme().background, 0.94f));
     action_center->setFixedSize(320, 1052);  // 1080 − 2×14 inset so it floats top+bottom
     action_center->setStackAnchor(StackAnchor::TopRight);  // anchor to the right edge
     action_center->setMarginAll(14.0f);
@@ -7483,7 +7483,7 @@ int main() {
         lbl->setColor({1.0f, 1.0f, 1.0f, 1.0f});
         lbl->setAlignment(Alignment::Center);
         auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{lbl});
-        card->setBackgroundColor({0.2f, 0.2f, 0.28f, 0.95f});
+        card->setBackgroundColor(withAlpha(shellTheme().surface, 0.95f));
         card->setPadding(14);
         card->setFixedSize(130, 50);
         card->setVisibility(false);
@@ -7496,7 +7496,7 @@ int main() {
     auto switcher_row   = std::make_shared<FlexRow>(std::move(chip_widgets));
     auto switcher_panel = std::make_shared<FlexColumn>(
         std::vector<std::shared_ptr<Widget>>{switcher_row});
-    switcher_panel->setBackgroundColor({0.07f, 0.07f, 0.1f, 0.93f});
+    switcher_panel->setBackgroundColor(withAlpha(shellTheme().background, 0.93f));
     switcher_panel->setPadding(18);
     switcher_panel->setVisibility(false);
 
@@ -7537,7 +7537,7 @@ int main() {
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
-            card->setBackgroundColor({0.22f, 0.23f, 0.3f, 1.0f});
+            card->setBackgroundColor(shellTheme().surfaceRaised);
             card->setAlignment(Alignment::Center);
             card->setFixedSize(68, 50);
             row1.push_back(std::make_shared<ButtonWidget>(card,
@@ -7573,7 +7573,7 @@ int main() {
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
-            card->setBackgroundColor({0.22f, 0.23f, 0.3f, 1.0f});
+            card->setBackgroundColor(shellTheme().surfaceRaised);
             card->setAlignment(Alignment::Center);
             card->setFixedSize(70, 50);
             row2.push_back(std::make_shared<ButtonWidget>(card,
@@ -7595,7 +7595,7 @@ int main() {
         });
         caps_card->setBackgroundColor(vkb_caps
             ? Color{0.3f, 0.5f, 0.3f, 1.0f}
-            : Color{0.28f, 0.28f, 0.35f, 1.0f});
+            : shellTheme().surfaceRaised);
         caps_card->setAlignment(Alignment::Center);
         caps_card->setFixedSize(90, 50);
         auto rebuild_ref = rebuild_vkb;
@@ -7614,7 +7614,7 @@ int main() {
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
-            card->setBackgroundColor({0.22f, 0.23f, 0.3f, 1.0f});
+            card->setBackgroundColor(shellTheme().surfaceRaised);
             card->setAlignment(Alignment::Center);
             card->setFixedSize(70, 50);
             row3.push_back(std::make_shared<ButtonWidget>(card,
@@ -7625,7 +7625,7 @@ int main() {
         auto enter_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("\xe2\x86\xb5", 16.0f)  // ↵
         });
-        enter_card->setBackgroundColor({0.2f, 0.3f, 0.2f, 1.0f});
+        enter_card->setBackgroundColor(shellTheme().surface);
         enter_card->setAlignment(Alignment::Center);
         enter_card->setFixedSize(100, 50);
         row3.push_back(std::make_shared<ButtonWidget>(enter_card,
@@ -7645,7 +7645,7 @@ int main() {
         });
         lshift_card->setBackgroundColor(vkb_shift
             ? Color{0.3f, 0.3f, 0.55f, 1.0f}
-            : Color{0.28f, 0.28f, 0.35f, 1.0f});
+            : shellTheme().surfaceRaised);
         lshift_card->setAlignment(Alignment::Center);
         lshift_card->setFixedSize(100, 50);
         row4.push_back(std::make_shared<ButtonWidget>(lshift_card, [rebuild_ref]() {
@@ -7663,7 +7663,7 @@ int main() {
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
-            card->setBackgroundColor({0.22f, 0.23f, 0.3f, 1.0f});
+            card->setBackgroundColor(shellTheme().surfaceRaised);
             card->setAlignment(Alignment::Center);
             card->setFixedSize(70, 50);
             row4.push_back(std::make_shared<ButtonWidget>(card,
@@ -7679,21 +7679,21 @@ int main() {
         });
         sym_card->setBackgroundColor(vkb_sym
             ? Color{0.4f, 0.3f, 0.1f, 1.0f}
-            : Color{0.28f, 0.28f, 0.35f, 1.0f});
+            : shellTheme().surfaceRaised);
         sym_card->setAlignment(Alignment::Center);
         sym_card->setFixedSize(90, 50);
 
         auto space_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("SPACE", 13.0f)
         });
-        space_card->setBackgroundColor({0.22f, 0.23f, 0.3f, 1.0f});
+        space_card->setBackgroundColor(shellTheme().surfaceRaised);
         space_card->setAlignment(Alignment::Center);
         space_card->setFixedSize(520, 50);
 
         auto hide_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("\xe2\x8c\xa8\xe2\x96\xbe", 13.0f)  // ⌨▾
         });
-        hide_card->setBackgroundColor({0.28f, 0.28f, 0.35f, 1.0f});
+        hide_card->setBackgroundColor(shellTheme().surfaceRaised);
         hide_card->setAlignment(Alignment::Center);
         hide_card->setFixedSize(80, 50);
 
@@ -7723,7 +7723,7 @@ int main() {
     vkb_panel = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         vkb_rows_col
     });
-    vkb_panel->setBackgroundColor({0.12f, 0.13f, 0.18f, 0.97f});
+    vkb_panel->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     vkb_panel->setPadding(10);
     vkb_panel->setFixedSize(1100, 270);
     vkb_panel->setVisibility(false);
@@ -7914,7 +7914,7 @@ int main() {
     auto ch_clear_btn = std::make_shared<ButtonWidget>("Clear");
     ch_clear_btn->setFixedSize(52, 26);
     ch_clear_btn->setFontSize(12.0f);
-    ch_clear_btn->setBackgroundColor({0.35f, 0.13f, 0.13f, 1.0f});
+    ch_clear_btn->setBackgroundColor(shellTheme().dangerFill);
     ch_hdr->addChild(ch_clear_btn);
 
     ch_panel_col->addChild(ch_hdr);
@@ -7947,7 +7947,7 @@ int main() {
             });
         btn->setFixedSize(62, 26);
         btn->setFontSize(11.0f);
-        btn->setBackgroundColor({0.18f, 0.20f, 0.30f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         return btn;
     };
 
@@ -7978,7 +7978,7 @@ int main() {
         ch_xform_status
     });
     ch_xform_row->setPadding(8);
-    ch_xform_row->setBackgroundColor({0.11f, 0.12f, 0.18f, 1.0f});
+    ch_xform_row->setBackgroundColor(shellTheme().background);
     ch_panel_col->addChild(ch_xform_row);
     ch_panel_col->addChild(std::make_shared<DividerWidget>());
 
@@ -7991,7 +7991,7 @@ int main() {
     ch_panel_col->addChild(ch_scroll);
 
     auto ch_overlay = std::make_shared<ContainerWidget>(ch_panel_col);
-    ch_overlay->setBackgroundColor({0.13f, 0.14f, 0.20f, 0.97f});
+    ch_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     ch_overlay->setFixedSize(400, 520);
     ch_overlay->setVisibility(false);
 
@@ -8056,7 +8056,7 @@ int main() {
 
     auto cp_copy_rgb_btn = std::make_shared<ButtonWidget>("Copy RGB", nullptr);
     cp_copy_rgb_btn->setFixedSize(0, 28);
-    cp_copy_rgb_btn->setBackgroundColor({0.22f, 0.22f, 0.28f, 1.0f});
+    cp_copy_rgb_btn->setBackgroundColor(shellTheme().surfaceRaised);
 
     // Assemble rows
     auto mk_slider_row = [](std::shared_ptr<Widget> label,
@@ -8097,7 +8097,7 @@ int main() {
     cp_panel_col->addChild(cp_copy_row);
 
     auto cp_overlay = std::make_shared<ContainerWidget>(cp_panel_col);
-    cp_overlay->setBackgroundColor({0.12f, 0.13f, 0.19f, 0.97f});
+    cp_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     cp_overlay->setFixedSize(320, 400);
     cp_overlay->setVisibility(false);
 
@@ -8225,7 +8225,7 @@ int main() {
     fc_panel_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
 
     auto fc_overlay = std::make_shared<ContainerWidget>(fc_panel_col);
-    fc_overlay->setBackgroundColor({0.13f, 0.14f, 0.20f, 0.97f});
+    fc_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     fc_overlay->setFixedSize(600, 520);
     fc_overlay->setVisibility(false);
 
@@ -8267,7 +8267,7 @@ int main() {
     // off-screen.
     tu_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     auto tu_overlay = std::make_shared<ContainerWidget>(tu_col);
-    tu_overlay->setBackgroundColor({0.13f, 0.14f, 0.20f, 0.97f});
+    tu_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     tu_overlay->setFixedSize(420, 150);
     tu_overlay->setVisibility(false);
     *tu_overlay_ptr = tu_overlay;
@@ -8306,7 +8306,7 @@ int main() {
     pc_col->setPadding(16);
     pc_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     auto pc_overlay = std::make_shared<ContainerWidget>(pc_col);
-    pc_overlay->setBackgroundColor({0.13f, 0.14f, 0.20f, 0.97f});
+    pc_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     pc_overlay->setFixedSize(460, 150);
     pc_overlay->setVisibility(false);
     *pc_overlay_ptr = pc_overlay;
@@ -8567,7 +8567,7 @@ int main() {
     cal_panel_col->setPadding(6);
 
     auto cal_popover = std::make_shared<ContainerWidget>(cal_panel_col);
-    cal_popover->setBackgroundColor({0.10f, 0.11f, 0.18f, 0.97f});
+    cal_popover->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     cal_popover->setFixedSize(290, 420);
     cal_popover->setVisibility(false);
 
@@ -8664,7 +8664,7 @@ int main() {
     });
 
     auto shortcuts_overlay = std::make_shared<ContainerWidget>(sc_panel_col);
-    shortcuts_overlay->setBackgroundColor({0.10f, 0.11f, 0.18f, 0.97f});
+    shortcuts_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     shortcuts_overlay->setFixedSize(560, 500);
     shortcuts_overlay->setVisibility(false);
 
@@ -8727,7 +8727,7 @@ int main() {
 
     auto qn_clear_btn = std::make_shared<ButtonWidget>(
         std::make_shared<TextWidget>("New", 13.0f), [](){});
-    qn_clear_btn->setBackgroundColor({0.20f, 0.20f, 0.28f, 1.0f});
+    qn_clear_btn->setBackgroundColor(shellTheme().surface);
     qn_clear_btn->setPadding(8);
     qn_clear_btn->setFixedSize(60, 32);
 
@@ -8766,7 +8766,7 @@ int main() {
     qn_inner->setGap(0);
 
     auto notes_overlay = std::make_shared<ContainerWidget>(qn_inner);
-    notes_overlay->setBackgroundColor({0.11f, 0.11f, 0.18f, 0.97f});
+    notes_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
     notes_overlay->setFixedSize(372, 240);
     notes_overlay->setVisibility(false);
 
@@ -8873,7 +8873,7 @@ int main() {
                 taskbar_theme::prune(*tb_design);
             }
             if (switched)   // the bar's own glass
-                taskbar->setBackgroundColor(dark ? Color{0.09f, 0.10f, 0.13f, 0.88f}
+                taskbar->setBackgroundColor(dark ? withAlpha(shellTheme().background, 0.88f)
                                                  : Color{0.96f, 0.96f, 0.97f, 0.88f});
             if (switched) {
                 start_row->clearChildren();
@@ -9904,7 +9904,7 @@ int main() {
                                 std::make_shared<Spacer>(1, 1, true),
                                 copy_btn
                             });
-                        row->setBackgroundColor({0.12f, 0.14f, 0.22f, 1.0f});
+                        row->setBackgroundColor(shellTheme().surface);
                         row->setPadding(6);
                         contact_results_col->addChild(row);
                     };
@@ -10079,7 +10079,7 @@ int main() {
                 btn->setFontSize(14.0f);
                 btn->setBackgroundColor(starred
                     ? Color{0.60f, 0.50f, 0.10f, 1.0f}
-                    : Color{0.20f, 0.22f, 0.30f, 1.0f});
+                    : shellTheme().surfaceRaised);
                 btn->onClick([an, dnd_exc_col, known_apps]() {
                     if (g_dnd_exceptions.count(an))
                         g_dnd_exceptions.erase(an);
@@ -10095,7 +10095,7 @@ int main() {
                         b2->setFontSize(14.0f);
                         b2->setBackgroundColor(s2
                             ? Color{0.60f, 0.50f, 0.10f, 1.0f}
-                            : Color{0.20f, 0.22f, 0.30f, 1.0f});
+                            : shellTheme().surfaceRaised);
                         std::string a2c = a2;
                         b2->onClick([a2c, dnd_exc_col, known_apps]() {
                             if (g_dnd_exceptions.count(a2c))
@@ -10147,7 +10147,7 @@ int main() {
                     btn->setFontSize(11.0f);
                     btn->setBackgroundColor(active
                         ? Color{0.25f, 0.50f, 0.85f, 1.0f}
-                        : Color{0.20f, 0.22f, 0.30f, 1.0f});
+                        : shellTheme().surfaceRaised);
                     uint32_t oi = o.index_;
                     btn->onClick([sc, oi]() {
                         if (!g_shell_xbus) return;
@@ -10439,7 +10439,7 @@ int main() {
 
                     auto card_col = std::make_shared<FlexColumn>(
                         std::vector<std::shared_ptr<Widget>>{ thumb, path_lbl });
-                    card_col->setBackgroundColor({0.14f, 0.15f, 0.21f, 1.0f});
+                    card_col->setBackgroundColor(shellTheme().surface);
 
                     auto row = std::make_shared<ButtonWidget>(card_col, paste_and_close);
                     row->setPadding(0);

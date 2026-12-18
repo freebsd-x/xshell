@@ -86,7 +86,7 @@ void buildEnvVarsPanel(ShellContext& ctx) {
                             auto unset_btn = std::make_shared<ButtonWidget>("\xe2\x8a\x97");
                             unset_btn->setFixedSize(26, 22);
                             unset_btn->setFontSize(12.0f);
-                            unset_btn->setBackgroundColor({0.40f, 0.15f, 0.15f, 0.85f});
+                            unset_btn->setBackgroundColor(withAlpha(shellTheme().dangerFill, 0.85f));
                             unset_btn->onClick([key_str, fetch_weak]() {
                                 if (!g_shell_xbus) return;
                                 EnvUnsetRequest req{};
@@ -235,7 +235,7 @@ void buildCapturesPanel(ShellContext& ctx) {
                             // Action buttons
                             auto copy_btn = std::make_shared<ButtonWidget>("Copy");
                             copy_btn->setFixedSize(46, 22);
-                            copy_btn->setBackgroundColor({0.20f, 0.22f, 0.28f, 1.0f});
+                            copy_btn->setBackgroundColor(shellTheme().surface);
                             copy_btn->onClick([fname]() {
                                 if (!g_shell_xbus) return;
                                 Clipboard::setString(*g_shell_xbus, fname);
@@ -243,7 +243,7 @@ void buildCapturesPanel(ShellContext& ctx) {
 
                             auto del_btn = std::make_shared<ButtonWidget>("Delete");
                             del_btn->setFixedSize(56, 22);
-                            del_btn->setBackgroundColor({0.55f, 0.18f, 0.18f, 1.0f});
+                            del_btn->setBackgroundColor(shellTheme().dangerFill);
                             del_btn->onClick([fname, cf]() {
                                 if (!g_shell_xbus) return;
                                 CaptureDeleteRequest req{};
@@ -334,7 +334,7 @@ void buildTextReplacementPanel(ShellContext& ctx) {
                 uint32_t id_val = tp.entry_id_;
                 auto delete_btn = std::make_shared<ButtonWidget>("Delete");
                 delete_btn->setFixedSize(60, 22);
-                delete_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
+                delete_btn->setBackgroundColor(withAlpha(shellTheme().dangerFill, 0.9f));
                 delete_btn->onClick([id_val, trf_weak]() {
                     if (!g_shell_xbus) return;
                     TextReplacementDeleteRequest req{};
@@ -454,7 +454,7 @@ void buildAppTimeLimitsPanel(ShellContext& ctx) {
                 auto app_name_val = std::make_shared<std::string>(lp.app_name_);
                 auto remove_btn = std::make_shared<ButtonWidget>("Remove");
                 remove_btn->setFixedSize(60, 22);
-                remove_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
+                remove_btn->setBackgroundColor(withAlpha(shellTheme().dangerFill, 0.9f));
                 remove_btn->onClick([app_name_val, alf_weak]() {
                     if (!g_shell_xbus) return;
                     AppTimeLimitRemoveRequest req{};
@@ -1054,7 +1054,7 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
                 static_cast<uint32_t>(ClipboardHistoryOpcode::Clear), {}, nullptr);
         });
     ctx.clip_clear_btn->setFixedSize(72, 26);
-    ctx.clip_clear_btn->setBackgroundColor({0.40f, 0.18f, 0.18f, 1.0f});
+    ctx.clip_clear_btn->setBackgroundColor(shellTheme().dangerFill);
 
     ctx.rebuild_clip = std::make_shared<std::function<void()>>();
     *ctx.rebuild_clip = [clip_col = ctx.clip_col, clip_count_lbl = ctx.clip_count_lbl,
@@ -1233,7 +1233,7 @@ void buildScreenshotGalleryPanel(ShellContext& ctx) {
                                 if (auto p = pf_weak.lock()) p->fetch(0);
                             });
                         del_btn->setFixedSize(26, 22);
-                        del_btn->setBackgroundColor({0.45f, 0.18f, 0.18f, 1.0f});
+                        del_btn->setBackgroundColor(shellTheme().dangerFill);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -1285,7 +1285,7 @@ void buildUpcomingEventsPanel(ShellContext& ctx) {
             bool sel = (i == *uev_range_cur);
             (*uev_range_btns)[i]->setBackgroundColor(
                 sel ? Color{0.25f, 0.45f, 0.70f, 1.0f}
-                    : Color{0.18f, 0.20f, 0.28f, 1.0f});
+                    : shellTheme().surface);
         }
     };
     uev_range_hl();
@@ -1602,7 +1602,7 @@ void buildPrivacyPanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.cam_block_btn->setFixedSize(60, 26);
-    ctx.cam_block_btn->setBackgroundColor({0.42f, 0.12f, 0.12f, 1.0f});
+    ctx.cam_block_btn->setBackgroundColor(shellTheme().dangerFill);
     ctx.cam_allow_btn = std::make_shared<ButtonWidget>("Allow", []() {
         if (!g_shell_xbus) return;
         PrivacyDeviceRequest req{};
@@ -1636,7 +1636,7 @@ void buildPrivacyPanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.mic_block_btn->setFixedSize(60, 26);
-    ctx.mic_block_btn->setBackgroundColor({0.42f, 0.12f, 0.12f, 1.0f});
+    ctx.mic_block_btn->setBackgroundColor(shellTheme().dangerFill);
     ctx.mic_allow_btn = std::make_shared<ButtonWidget>("Allow", []() {
         if (!g_shell_xbus) return;
         PrivacyDeviceRequest req{};
@@ -1716,14 +1716,14 @@ void buildLocalePanel(ShellContext& ctx) {
             bool active = (*locale_cur == kLocalePresetValues[i]);
             (*locale_btns)[i]->setBackgroundColor(
                 active ? Color{0.20f, 0.55f, 0.90f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.28f, 1.0f});
+                       : shellTheme().surfaceRaised);
         }
     };
 
     for (uint32_t i = 0; i < kLocalePresetCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kLocalePresetLabels[i]);
         btn->setFixedSize(46, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.28f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surfaceRaised);
         btn->onClick([i, locale_cur = ctx.locale_cur, locale_hl,
                       locale_sub_lbl = ctx.locale_sub_lbl]() {
             *locale_cur = kLocalePresetValues[i];
@@ -1762,7 +1762,7 @@ void buildA11yQuickPanel(ShellContext& ctx) {
     ctx.a11y_magnify_btn  = std::make_shared<ButtonWidget>("Magnify");
     for (auto& b : {ctx.a11y_reader_btn, ctx.a11y_contrast_btn, ctx.a11y_magnify_btn}) {
         b->setFixedSize(58, 26);
-        b->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        b->setBackgroundColor(shellTheme().surface);
     }
 
     auto a11y_hl = [a11y_reader_on = ctx.a11y_reader_on, a11y_contrast_on = ctx.a11y_contrast_on,
@@ -1770,11 +1770,11 @@ void buildA11yQuickPanel(ShellContext& ctx) {
                     a11y_contrast_btn = ctx.a11y_contrast_btn,
                     a11y_magnify_btn = ctx.a11y_magnify_btn]() {
         a11y_reader_btn->setBackgroundColor(*a11y_reader_on
-            ? Color{0.20f, 0.45f, 0.85f, 1.0f} : Color{0.22f, 0.22f, 0.26f, 1.0f});
+            ? Color{0.20f, 0.45f, 0.85f, 1.0f} : shellTheme().surface);
         a11y_contrast_btn->setBackgroundColor(*a11y_contrast_on
-            ? Color{0.20f, 0.45f, 0.85f, 1.0f} : Color{0.22f, 0.22f, 0.26f, 1.0f});
+            ? Color{0.20f, 0.45f, 0.85f, 1.0f} : shellTheme().surface);
         a11y_magnify_btn->setBackgroundColor(*a11y_magnify_on
-            ? Color{0.20f, 0.45f, 0.85f, 1.0f} : Color{0.22f, 0.22f, 0.26f, 1.0f});
+            ? Color{0.20f, 0.45f, 0.85f, 1.0f} : shellTheme().surface);
     };
 
     // com.freebsdx.A11ySettings (persisted). These used to go to
@@ -1848,8 +1848,8 @@ void buildTimeZonePanel(ShellContext& ctx) {
     ctx.tz_next_btn = std::make_shared<ButtonWidget>("\xe2\x80\xba");
     ctx.tz_prev_btn->setFixedSize(24, 26);
     ctx.tz_next_btn->setFixedSize(24, 26);
-    ctx.tz_prev_btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
-    ctx.tz_next_btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+    ctx.tz_prev_btn->setBackgroundColor(shellTheme().surface);
+    ctx.tz_next_btn->setBackgroundColor(shellTheme().surface);
 
     auto tz_send = [tz_idx = ctx.tz_idx, tz_name_lbl = ctx.tz_name_lbl,
                     tz_disp_lbl = ctx.tz_disp_lbl]() {
@@ -2004,7 +2004,7 @@ void buildFocusModePanel(ShellContext& ctx) {
         for (int i = 0; i < 3; ++i) {
             (*focus_cat_btns)[i]->setBackgroundColor(
                 i == active ? Color{0.30f, 0.55f, 0.90f, 1.0f}
-                            : Color{0.20f, 0.20f, 0.24f, 1.0f});
+                            : shellTheme().surface);
         }
     };
     focus_highlight_cat(0); // default Work
@@ -2176,7 +2176,7 @@ void buildNotesMiniPanel(ShellContext& ctx) {
 
     // (what it does is set in main(), where the note card is)
     ctx.notes_mini_new_btn = std::make_shared<ButtonWidget>(std::make_shared<TextWidget>("New  (Super+N)", 11.0f), nullptr);
-    ctx.notes_mini_new_btn->setBackgroundColor({0.15f, 0.15f, 0.22f, 1.0f});
+    ctx.notes_mini_new_btn->setBackgroundColor(shellTheme().surface);
     ctx.notes_mini_new_btn->setPadding(4);
     ctx.notes_mini_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         []{ auto t = std::make_shared<TextWidget>("Quick Notes", 14.0f);
@@ -2315,7 +2315,7 @@ void buildLocationServicesPanel(ShellContext& ctx) {
                 auto cur_prec = std::make_shared<uint32_t>(prec);
                 auto cycle_btn = std::make_shared<ButtonWidget>("\xe2\x86\xbb");
                 cycle_btn->setFixedSize(26, 20);
-                cycle_btn->setBackgroundColor({0.25f,0.25f,0.32f,0.90f});
+                cycle_btn->setBackgroundColor(withAlpha(shellTheme().surfaceRaised, 0.9f));
                 cycle_btn->onClick([id_str, cur_prec, prec_lbl, laf_weak]() {
                     *cur_prec = (*cur_prec + 1) % 3;
                     auto laf = laf_weak.lock();
@@ -2443,7 +2443,7 @@ void buildPomodoroPanel(ShellContext& ctx) {
             pomo_start_lbl->setText("▶ Start");
         });
     pomo_reset_btn->setFixedSize(80, 30);
-    pomo_reset_btn->setBackgroundColor({0.40f, 0.16f, 0.16f, 1.0f});
+    pomo_reset_btn->setBackgroundColor(shellTheme().dangerFill);
 
     ctx.pomo_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<TextWidget>("🍅", 14.0f),
@@ -2566,7 +2566,7 @@ void buildWeatherForecastPanel(ShellContext& ctx) {
             icon_lbl, std::make_shared<Spacer>(1, 4), temp_lbl
         });
         card->setPadding(8);
-        card->setBackgroundColor({0.12f, 0.15f, 0.24f, 1.0f});
+        card->setBackgroundColor(shellTheme().surface);
         card->setAlignment(Alignment::Center);
         ctx.forecast_row->addChild(card);
         if (fi < 2) ctx.forecast_row->addChild(std::make_shared<Spacer>(6, 1));
@@ -2617,7 +2617,7 @@ void buildQuickTimerPanel(ShellContext& ctx) {
             timer_cd_lbl->setText("");
             timer_status_lbl->setText("Stopped");
         });
-    timer_stop_btn->setBackgroundColor({0.40f, 0.14f, 0.14f, 1.0f});
+    timer_stop_btn->setBackgroundColor(shellTheme().dangerFill);
     timer_stop_btn->setFixedSize(72, 30);
     ctx.timer_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         timer_start_btn, std::make_shared<Spacer>(6, 1), timer_stop_btn,
@@ -2740,7 +2740,7 @@ void buildScreenshotPanel(ShellContext& ctx) {
     ctx.rec_status_lbl     = std::make_shared<TextWidget>("", 11.0f);
     ctx.rec_status_lbl->setColor(shellTheme().danger);
     ctx.rec_toggle_btn->setFixedSize(100, 30);
-    ctx.rec_toggle_btn->setBackgroundColor({0.32f, 0.12f, 0.12f, 1.0f});
+    ctx.rec_toggle_btn->setBackgroundColor(shellTheme().dangerFill);
     ctx.rec_toggle_btn->onClick([ss_recording = ctx.ss_recording, rec_toggle_btn = ctx.rec_toggle_btn,
                                  rec_status_lbl = ctx.rec_status_lbl]() {
         if (!g_shell_xbus) return;

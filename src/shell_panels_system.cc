@@ -96,7 +96,7 @@ void buildCronJobsPanel(ShellContext& ctx) {
                                     ctrl_row,
                                 }),
                         });
-                    entry_col->setBackgroundColor({0.10f, 0.12f, 0.18f, 1.0f});
+                    entry_col->setBackgroundColor(shellTheme().background);
                     entry_col->setPadding(6);
                     cron_col->addChild(entry_col);
                 };
@@ -180,8 +180,8 @@ void buildStartupItemsPanel(ShellContext& ctx) {
                         rm_btn->setFontSize(11.0f);
                         rm_btn->setFixedSize(28, 22);
                         rm_btn->setBackgroundColor(builtin
-                            ? Color{0.25f, 0.25f, 0.28f, 1.0f}
-                            : Color{0.55f, 0.18f, 0.18f, 1.0f});
+                            ? shellTheme().surfaceRaised
+                            : shellTheme().dangerFill);
                         if (!builtin) {
                             // Deletes the .desktop file: the first click only
                             // arms the button ("Confirm?"), the second removes.
@@ -303,14 +303,14 @@ void buildLoginSessionsPanel(ShellContext& ctx) {
                         });
                     logout_btn->setFontSize(10.0f);
                     logout_btn->setFixedSize(78, 22);
-                    logout_btn->setBackgroundColor({0.45f, 0.12f, 0.12f, 1.0f});
+                    logout_btn->setBackgroundColor(shellTheme().dangerFill);
                     auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                         std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                             icon_lbl, src_lbl }),
                         std::make_shared<Spacer>(1, 1, true),
                         logout_btn
                     });
-                    row->setBackgroundColor({0.10f, 0.12f, 0.18f, 1.0f});
+                    row->setBackgroundColor(shellTheme().background);
                     row->setPadding(6);
                     lsess_col->addChild(row);
                 }
@@ -361,7 +361,7 @@ void buildLoginSessionsPanel(ShellContext& ctx) {
                                         });
                                     lb2->setFontSize(10.0f);
                                     lb2->setFixedSize(78, 22);
-                                    lb2->setBackgroundColor({0.45f,0.12f,0.12f,1.0f});
+                                    lb2->setBackgroundColor(shellTheme().dangerFill);
                                     auto row2 = std::make_shared<FlexRow>(
                                         std::vector<std::shared_ptr<Widget>>{
                                             std::make_shared<FlexColumn>(
@@ -370,7 +370,7 @@ void buildLoginSessionsPanel(ShellContext& ctx) {
                                             std::make_shared<Spacer>(1,1,true),
                                             lb2
                                         });
-                                    row2->setBackgroundColor({0.10f,0.12f,0.18f,1.0f});
+                                    row2->setBackgroundColor(shellTheme().background);
                                     row2->setPadding(6);
                                     lsess_col->addChild(row2);
                                 }
@@ -621,7 +621,7 @@ void buildActiveJailsPanel(ShellContext& ctx) {
 
                         auto stop_btn = std::make_shared<ButtonWidget>("Stop");
                         stop_btn->setFixedSize(48, 22);
-                        stop_btn->setBackgroundColor({0.45f, 0.12f, 0.12f, 1.0f});
+                        stop_btn->setBackgroundColor(shellTheme().dangerFill);
                         stop_btn->onClick([jid, jf]() {
                             if (!g_shell_xbus) return;
                             JailStopRequest req{};
@@ -688,7 +688,7 @@ void buildBootEnvPanel(ShellContext& ctx) {
 
     ctx.be_refresh_btn = std::make_shared<ButtonWidget>("\xe2\x86\xbb Refresh");
     ctx.be_refresh_btn->setFixedSize(84, 26);
-    ctx.be_refresh_btn->setBackgroundColor({0.20f, 0.22f, 0.28f, 1.0f});
+    ctx.be_refresh_btn->setBackgroundColor(shellTheme().surface);
 
     ctx.rebuild_be = std::make_shared<std::function<void()>>();
     *ctx.rebuild_be = [be_col = ctx.be_col, be_count_lbl = ctx.be_count_lbl,
@@ -764,7 +764,7 @@ void buildBootEnvPanel(ShellContext& ctx) {
                             auto act_btn = std::make_shared<ButtonWidget>("Activate");
                             act_btn->setFixedSize(70, 22);
                             if (active || next_boot) {
-                                act_btn->setBackgroundColor({0.25f, 0.25f, 0.28f, 1.0f});
+                                act_btn->setBackgroundColor(shellTheme().surfaceRaised);
                                 act_btn->setColor(shellTheme().textSecondary);
                             } else {
                                 act_btn->setBackgroundColor({0.15f, 0.35f, 0.70f, 1.0f});
@@ -785,10 +785,10 @@ void buildBootEnvPanel(ShellContext& ctx) {
                             auto del_btn = std::make_shared<ButtonWidget>("Delete");
                             del_btn->setFixedSize(56, 22);
                             if (active) {
-                                del_btn->setBackgroundColor({0.25f, 0.25f, 0.28f, 1.0f});
+                                del_btn->setBackgroundColor(shellTheme().surfaceRaised);
                                 del_btn->setColor(shellTheme().textSecondary);
                             } else {
-                                del_btn->setBackgroundColor({0.55f, 0.18f, 0.18f, 1.0f});
+                                del_btn->setBackgroundColor(shellTheme().dangerFill);
                                 // Destroying a BE is irreversible: the first click
                                 // only arms the button ("Confirm?"), the second deletes.
                                 auto armed = std::make_shared<bool>(false);
@@ -918,7 +918,7 @@ void buildContainersPanel(ShellContext& ctx) {
                             running ? "Stop" : "Start");
                         act_btn->setFixedSize(52, 22);
                         act_btn->setBackgroundColor(running
-                            ? Color{0.50f, 0.12f, 0.12f, 1.0f}
+                            ? shellTheme().dangerFill
                             : Color{0.12f, 0.36f, 0.16f, 1.0f});
                         act_btn->onClick([id, name, running,
                                           rebuild_weak = cf->rebuild_weak]() {
@@ -1090,7 +1090,7 @@ void buildKernelModulesPanel(ShellContext& ctx) {
 
     ctx.kmod_refresh_btn = std::make_shared<ButtonWidget>("\xe2\x86\xbb Refresh");
     ctx.kmod_refresh_btn->setFixedSize(84, 26);
-    ctx.kmod_refresh_btn->setBackgroundColor({0.20f, 0.22f, 0.28f, 1.0f});
+    ctx.kmod_refresh_btn->setBackgroundColor(shellTheme().surface);
 
     ctx.rebuild_kmod = std::make_shared<std::function<void()>>();
     *ctx.rebuild_kmod = [kmod_col = ctx.kmod_col, kmod_count_lbl = ctx.kmod_count_lbl,
@@ -1147,7 +1147,7 @@ void buildKernelModulesPanel(ShellContext& ctx) {
                             auto unload_btn = std::make_shared<ButtonWidget>("Unload");
                             unload_btn->setFixedSize(60, 22);
                             if (refs == 0) {
-                                unload_btn->setBackgroundColor({0.55f, 0.18f, 0.18f, 1.0f});
+                                unload_btn->setBackgroundColor(shellTheme().dangerFill);
                                 unload_btn->onClick([mod_name, kf]() {
                                     if (!g_shell_xbus) return;
                                     KmodUnloadRequest req{};
@@ -1161,7 +1161,7 @@ void buildKernelModulesPanel(ShellContext& ctx) {
                                         });
                                 });
                             } else {
-                                unload_btn->setBackgroundColor({0.25f, 0.25f, 0.28f, 1.0f});
+                                unload_btn->setBackgroundColor(shellTheme().surfaceRaised);
                                 unload_btn->setColor(shellTheme().textSecondary);
                             }
 
@@ -1738,7 +1738,7 @@ void buildSystemLogPanel(ShellContext& ctx) {
             bool sel = (*slog_level_mask == kSlogFilterMasks[i]);
             (*slog_filter_btns)[i]->setBackgroundColor(
                 sel ? Color{0.25f, 0.45f, 0.70f, 1.0f}
-                    : Color{0.18f, 0.20f, 0.28f, 1.0f});
+                    : shellTheme().surface);
         }
     };
     slog_filter_hl();
@@ -1847,14 +1847,14 @@ void buildUpdateChannelPanel(ShellContext& ctx) {
             bool active = (*upd_ch_cur == static_cast<uint32_t>(i));
             (*upd_ch_btns)[i]->setBackgroundColor(
                 active ? Color{0.20f, 0.45f, 0.85f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                       : shellTheme().surface);
         }
     };
 
     for (int i = 0; i < kUpdateChannelCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kUpdateChannelLabels[i]);
         btn->setFixedSize(52, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         btn->onClick([i, upd_ch_cur = ctx.upd_ch_cur, upd_ch_hl]() {
             *upd_ch_cur = static_cast<uint32_t>(i);
             upd_ch_hl();
@@ -1942,7 +1942,7 @@ void buildLicensePanel(ShellContext& ctx) {
     ctx.lic_support_lbl->setColor(shellTheme().textSecondary);
     ctx.lic_copy_btn     = std::make_shared<ButtonWidget>("Copy Support ID");
     ctx.lic_copy_btn->setFixedSize(130, 26);
-    ctx.lic_copy_btn->setBackgroundColor({0.20f, 0.22f, 0.28f, 1.0f});
+    ctx.lic_copy_btn->setBackgroundColor(shellTheme().surface);
 
     ctx.update_lic_ui = [lic_key_lbl = ctx.lic_key_lbl, lic_tier_lbl = ctx.lic_tier_lbl,
                           lic_expiry_lbl = ctx.lic_expiry_lbl, lic_seats_lbl = ctx.lic_seats_lbl,
@@ -2164,7 +2164,7 @@ void buildAdminUnlockPanel(ShellContext& ctx) {
                 });
         });
     unlock_btn->setFixedSize(64, 28);
-    unlock_btn->setBackgroundColor({0.40f, 0.25f, 0.15f, 1.0f});
+    unlock_btn->setBackgroundColor(shellTheme().dangerFill);
 
     ctx.unlock_inputs_row = std::make_shared<FlexRow>(
         std::vector<std::shared_ptr<Widget>>{

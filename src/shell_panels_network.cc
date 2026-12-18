@@ -170,7 +170,7 @@ void buildSshKeysPanel(ShellContext& ctx) {
                         auto rm_btn = std::make_shared<ButtonWidget>("\xf0\x9f\x97\x91");
                         rm_btn->setFixedSize(28, 22);
                         rm_btn->setFontSize(12.0f);
-                        rm_btn->setBackgroundColor({0.50f, 0.15f, 0.15f, 0.85f});
+                        rm_btn->setBackgroundColor(withAlpha(shellTheme().dangerFill, 0.85f));
                         rm_btn->onClick([kid, rsk_weak]() {
                             if (!g_shell_xbus) return;
                             SshKeyRemoveRequest req{};
@@ -228,7 +228,7 @@ void buildBookmarksPanel(ShellContext& ctx) {
             bm_count_lbl->setText("0");
         });
     ctx.bm_clear_btn->setFixedSize(90, 26);
-    ctx.bm_clear_btn->setBackgroundColor({0.40f, 0.18f, 0.18f, 1.0f});
+    ctx.bm_clear_btn->setBackgroundColor(shellTheme().dangerFill);
 
     ctx.rebuild_bm = std::make_shared<std::function<void()>>();
     *ctx.rebuild_bm = [bm_col = ctx.bm_col, bm_count_lbl = ctx.bm_count_lbl,
@@ -295,7 +295,7 @@ void buildBookmarksPanel(ShellContext& ctx) {
                                     nullptr);
                             });
                         rm_btn->setFixedSize(26, 22);
-                        rm_btn->setBackgroundColor({0.40f, 0.18f, 0.18f, 1.0f});
+                        rm_btn->setBackgroundColor(shellTheme().dangerFill);
 
                         auto entry_col = std::make_shared<FlexColumn>(
                             std::vector<std::shared_ptr<Widget>>{title_lbl, url_lbl});
@@ -399,7 +399,7 @@ void buildSavedWifiPanel(ShellContext& ctx) {
 
                 auto forget_btn = std::make_shared<ButtonWidget>("Forget");
                 forget_btn->setFixedSize(60, 22);
-                forget_btn->setBackgroundColor({0.55f, 0.20f, 0.20f, 0.90f});
+                forget_btn->setBackgroundColor(withAlpha(shellTheme().dangerFill, 0.9f));
                 forget_btn->onClick([ssid_val, swf_weak]() {
                     if (!g_shell_xbus) return;
                     SavedWifiForgetRequest req{};
@@ -480,7 +480,7 @@ void buildVpnPanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.vpn_disc_btn->setFixedSize(92, 28);
-    ctx.vpn_disc_btn->setBackgroundColor({0.35f, 0.15f, 0.15f, 1.0f});
+    ctx.vpn_disc_btn->setBackgroundColor(shellTheme().dangerFill);
     ctx.vpn_disc_btn->setVisibility(false);
 
     ctx.vpn_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -736,14 +736,14 @@ void buildProxyPanel(ShellContext& ctx) {
             bool active = (*proxy_mode_cur == static_cast<uint32_t>(i));
             (*proxy_mode_btns)[i]->setBackgroundColor(
                 active ? Color{0.20f, 0.45f, 0.85f, 1.0f}
-                       : Color{0.22f, 0.22f, 0.26f, 1.0f});
+                       : shellTheme().surface);
         }
     };
 
     for (int i = 0; i < kProxyModeCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kProxyModeLabels[i]);
         btn->setFixedSize(52, 26);
-        btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
+        btn->setBackgroundColor(shellTheme().surface);
         btn->onClick([i, proxy_mode_cur = ctx.proxy_mode_cur, proxy_hl]() {
             *proxy_mode_cur = static_cast<uint32_t>(i);
             proxy_hl();
@@ -850,7 +850,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
         };
         for (auto& c : ch) ctx.wifi_connect_col->addChild(c);
     }
-    ctx.wifi_connect_col->setBackgroundColor({0.12f, 0.15f, 0.22f, 1.0f});
+    ctx.wifi_connect_col->setBackgroundColor(shellTheme().surface);
     ctx.wifi_connect_col->setPadding(8);
     ctx.wifi_connect_col->setVisibility(false);
 
