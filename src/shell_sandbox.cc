@@ -123,9 +123,8 @@ int g_root = -1;    // "/", read-only
 
 // The shell's state files, once ~/.freebsdx-<name>.
 constexpr const char* kStateNames[] = {
-    "app-heatmap", "clip-slots", "dnd-exceptions", "dnd-sched", "hotkeys", "keymap",
-    "ns-sched", "pomo-log", "recent-files", "recent-queries", "scratch", "session",
-    "startup-apps", "theme-preset", "vol-preset", "win-rules", "wp-rotate",
+    "dnd-exceptions", "dnd-sched", "recent-emoji", "recent-files", "recent-queries", "session",
+    "startup-apps", "wp-rotate",
 };
 
 // `path` as a folder handle and a path relative to it: an absolute path goes

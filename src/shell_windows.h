@@ -17,6 +17,8 @@ struct Win {
     bool minimized = false;
     float w = 1, h = 1;
     std::string app, title;
+    uint32_t group = 0;              // snapped with others (#38): the taskbar shows them as one
+    uint8_t layout = 0, zone = 0;
     bool operator==(const Win&) const = default;
 };
 
@@ -29,7 +31,7 @@ public:
         if (r.list_ != list_ || r.index_ != got_.size()) return std::nullopt;       // (the next list will do)
         const auto text = [](const char* s, size_t most) { return std::string(s, ::strnlen(s, most)); };
         got_.push_back({r.window_, r.surface_id_, r.minimized_ != 0, static_cast<float>(std::max<uint16_t>(1, r.w_)), static_cast<float>(std::max<uint16_t>(1, r.h_)),
-                        text(r.app_, sizeof(r.app_)), text(r.title_, sizeof(r.title_))});
+                        text(r.app_, sizeof(r.app_)), text(r.title_, sizeof(r.title_)), r.snap_group_, r.snap_layout_, r.snap_zone_});
         if (got_.size() < r.count_) return std::nullopt;
         return std::move(got_);
     }

@@ -8,8 +8,13 @@
 #include "xkit/overlay.h"
 #include "xkit/render_node.h"
 #include <chrono>
+#include <tuple>
+#include <vector>
+#include "shared/icons.h"
+#include "shared/snap_layouts.h"
 
 namespace bar = fbx::xshell::bar;
+namespace snaps = fbx::shared::snaps;
 
 namespace {
 
@@ -348,11 +353,24 @@ struct Bar {
             g_shell_xbus->Call("com.freebsdx.Configuration", 0x02, {reinterpret_cast<const uint8_t*>(&kv), sizeof(kv)}, nullptr);
         }
     }
+    // A pinned setting changed (by the Welcome, #41): read them again, unless it's what's
+    // here already (as after this shell's own save).
+    unsigned reading = 0;                             // (a later reading drops an earlier one)
+    void pinsChanged(size_t i, const std::string& value) {
+        if (!loaded) return;
+        const auto pieces = bar::inPieces(pinned, sizeof(ConfigValue{}.value_) - 1);
+        if (value == (i < pieces.size() ? pieces[i] : std::string())) return;
+        ++reading;
+        pinned.clear();
+        loaded = false;
+        load();
+    }
     void load(size_t i = 0) {
         if (!g_shell_xbus) return;
         char key[32]{};
         std::strncpy(key, setting(i).c_str(), sizeof(key) - 1);
-        g_shell_xbus->Call("com.freebsdx.Configuration", 0x01, {reinterpret_cast<const uint8_t*>(key), sizeof(key)}, [this, i](const XBusMessage& r) {
+        g_shell_xbus->Call("com.freebsdx.Configuration", 0x01, {reinterpret_cast<const uint8_t*>(key), sizeof(key)}, [this, i, now = reading](const XBusMessage& r) {
+            if (now != reading) return;
             const char* v = reinterpret_cast<const char*>(r.payload_);
             const std::string piece(v, ::strnlen(v, sizeof(ConfigValue{}.value_) - 1));
             bar::addPiece(pinned, piece);
@@ -377,7 +395,7 @@ struct Bar {
         head->addChild(title);
         head->addChild(std::make_shared<Spacer>(1, 1, true));
         if (closes) {
-            auto x = std::make_shared<ButtonWidget>("✕", [id = w.id] { tell(WindowOpcode::Close, id); });
+            auto x = std::make_shared<ButtonWidget>(ICON_CLOSE, [id = w.id] { tell(WindowOpcode::Close, id); });
             x->setBackgroundColor(kNone);
             x->setColor(kDim);
             x->setFixedSize(26, 24);
@@ -398,15 +416,58 @@ struct Bar {
         t->setBorderRadius(10);
         return t;
     }
+    // Windows snapped together (#38): one picture of them as they share the screen; a
+    // click brings them all back.
+    std::shared_ptr<Widget> groupTile(uint32_t group, float wide, float high) {
+        std::vector<const bar::Win*> in;
+        for (const auto& w : windows) if (w.group == group && snaps::known(w.layout, w.zone)) in.push_back(&w);
+        if (in.size() < 2) return nullptr;
+        Widgets parts;
+        auto screen = std::make_shared<ContainerWidget>(wide, high);
+        screen->setBackgroundColor({0.05f, 0.06f, 0.09f, 1});
+        screen->setBorderRadius(4);
+        screen->setStackAnchor(StackAnchor::TopLeft);
+        parts.push_back(screen);
+        std::string names;
+        for (const bar::Win* w : in) {
+            const snaps::Rect r = snaps::zoneIn({0, 0, wide, high}, snaps::kAll[w->layout].zones[w->zone]);
+            const auto shape = bar::pictureOf(*w, r.w, r.h);
+            auto p = windowPicture(w->id, shape.w, shape.h);
+            p->setStackAnchor(StackAnchor::TopLeft);
+            p->setMargin(r.y + (r.h - shape.h) * 0.5f, 0, 0, r.x + (r.w - shape.w) * 0.5f);
+            parts.push_back(p);
+            names += (names.empty() ? "" : ", ") + (w->title.empty() ? nameOf(bar::keyOf(*w)) : w->title);
+        }
+        auto picture = std::make_shared<StackWidget>(std::move(parts));
+        picture->setFixedSize(wide, high);
+        auto title = std::make_shared<TextWidget>(cutTo("Snapped: " + names, static_cast<size_t>(wide / 8.5f)), 12.0f);
+        title->setColor(kWhite);
+        auto head = std::make_shared<FlexRow>(Widgets{title});
+        head->setFixedSize(wide, 24);
+        head->setCrossAxisAlignment(CrossAxisAlignment::Center);
+        auto b = std::make_shared<ButtonWidget>(picture, [this, id = in.front()->id] { close(); tell(WindowOpcode::RaiseGroup, id); });
+        b->setBackgroundColor(kNone);
+        b->setPadding(0);
+        b->setAccessibilityLabel("Snapped together: " + names);
+        auto t = std::make_shared<FlexColumn>(Widgets{head, std::make_shared<Spacer>(1, 6), b});
+        t->setPadding(10);
+        t->setBorderRadius(10);
+        return t;
+    }
     void show(size_t i) {
         const bar::Group& g = groups[i];
         if (g.windows.empty()) { close(); return; }
         int sw = 0, sh = 0;
         XApplication::windowSize(sw, sh);
-        const auto n = static_cast<float>(g.windows.size());
+        std::vector<uint32_t> snapped;                  // the groups its windows are in
+        for (const auto& w : g.windows)
+            if (w.group && std::ranges::find(snapped, w.group) == snapped.end() &&
+                std::ranges::count_if(windows, [&](const bar::Win& o) { return o.group == w.group; }) > 1) snapped.push_back(w.group);
+        const auto n = static_cast<float>(g.windows.size() + snapped.size());
         const float wide = std::clamp((static_cast<float>(sw) - 60.0f) / n - 24.0f, 70.0f, 220.0f), high = wide * 0.62f;
         auto line = std::make_shared<FlexRow>(Widgets{});
         line->setGap(4);
+        for (const uint32_t group : snapped) if (auto t = groupTile(group, wide, high)) line->addChild(t);
         for (const auto& w : g.windows) line->addChild(tile(w, wide, high, true, false));
         popup->clearChildren();
         popup->addChild(line);
@@ -513,9 +574,33 @@ struct Bar {
             else waiting |= !over;
         }
         tellPictures();
+        tellSpots();
         if (g_shown.size() != had_) { had_ = g_shown.size(); settle_ = 4; }
         if (waiting || settle_ > 0) { if (settle_) --settle_; XApplication::requestFrame(); }
     }
+    // Where each window's button is, for the compositor: a minimized one shrinks into it.
+    // (Sent when it's changed; known once the row is laid out, so it's looked at each frame.)
+    std::vector<std::tuple<uint32_t, int16_t, int16_t>> spots_told_;
+    void tellSpots() {
+        if (!g_shell_xbus) return;
+        std::vector<std::tuple<uint32_t, int16_t, int16_t>> spots;
+        const size_t shown = std::min(row->children().size(), groups.size());
+        for (size_t i = 0; i < shown && spots.size() < 31; ++i) {
+            if (isMore(i)) continue;
+            const overlay::Rect r = placeOf(i);
+            if (r.w <= 0) return;                         // (not laid out yet)
+            for (const auto& w : groups[i].windows)
+                if (spots.size() < 31) spots.emplace_back(w.id, static_cast<int16_t>(r.x + r.w * 0.5f), static_cast<int16_t>(r.y + r.h * 0.5f));
+        }
+        if (spots == spots_told_) return;
+        spots_told_ = spots;
+        TaskbarSpots m{};
+        m.count_ = static_cast<uint32_t>(spots.size());
+        for (size_t k = 0; k < spots.size(); ++k)
+            m.spots_[k] = {std::get<0>(spots[k]), std::get<1>(spots[k]), std::get<2>(spots[k])};
+        g_shell_xbus->Call("com.freebsdx.Shell", static_cast<uint32_t>(ShellOpcode::TaskbarSpots), {reinterpret_cast<const uint8_t*>(&m), sizeof(m)}, nullptr);
+    }
+
     int settle_ = 4;                                    // (where a picture is is known the frame after;
     size_t had_ = 0;                                    //  that they've gone, too)
 };
@@ -523,6 +608,8 @@ struct Bar {
 }  // namespace
 
 std::shared_ptr<Widget> windowPicture(uint32_t id, float w, float h) { return std::make_shared<PictureWidget>(id, w, h); }
+
+std::function<void(size_t, const std::string&)> g_pins_changed;
 
 TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(const std::vector<bar::Win>&)> changed) {
     auto* b = new Bar;                                  // (as long as the desktop runs)
@@ -542,6 +629,7 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
     b->switcher->setGap(8);
     b->switcher->setCrossAxisAlignment(CrossAxisAlignment::Center);
     b->switcher->setStackAnchor(StackAnchor::Center);
+    g_pins_changed = [b](size_t i, const std::string& value) { b->pinsChanged(i, value); };
     return {b->around, b->popup, b->switcher,
             [b] { b->frame(); },
             [b](const WindowRow& r) { b->sees(r); }, [b](uint32_t id) { b->showSwitcher(id); }, [b] { b->endSwitcher(); },

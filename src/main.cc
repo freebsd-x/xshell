@@ -4,6 +4,8 @@
 #include "xkit/widget.h"
 #include "xkit/animation.h"
 #include "xkit/application.h"
+#include "xrender/image_decoder.h"
+#include "xkit/sign_in.h"
 #include "xkit/audio_player.h"
 #include "xkit/clipboard.h"
 #include "xshell/app_discovery.h"
@@ -40,6 +42,7 @@
 #include <map>
 #include <mutex>
 #include <sys/sysctl.h>
+#include "shared/icons.h"
 
 extern "C" char** environ;  // POSIX doesn't guarantee a header declares it
 
@@ -51,6 +54,7 @@ XBusClient* g_shell_xbus = nullptr;  // non-static: shared with shell_panels.cc 
 
 // Do Not Disturb — checked before showing notification cards
 bool g_dnd = false;
+bool g_shell_dark = true;   // follows the Theme service (startup query + ThemeChanged)
 
 // Current theme state — kept in sync with ThemeService so toggles don't clobber accent
 uint32_t g_accent_idx = 0;
@@ -101,19 +105,6 @@ void rememberFile(const std::string& path) noexcept {
 // kNumClipSlots now lives in shell_panels.h (inline constexpr, shared with ShellContext)
 std::array<std::string, kNumClipSlots> g_clip_slots;
 
-static void loadClipSlots() noexcept {
-    StateIn f("clip-slots");
-    if (!f.is_open()) return;
-    std::string line;
-    for (int i = 0; i < kNumClipSlots && std::getline(f, line); ++i)
-        g_clip_slots[i] = line;
-}
-void saveClipSlots() noexcept {
-    StateOut f("clip-slots");
-    if (!f.is_open()) return;
-    for (const auto& s : g_clip_slots) f << s << '\n';
-}
-
 // Recent search queries — saved/loaded to disk, max 10 entries
 std::vector<std::string> g_recent_queries;
 
@@ -159,68 +150,10 @@ bool g_dnd_sched_on    = false;
 int  g_dnd_sched_start = 22; // hour to begin DND (default 10 PM)
 int  g_dnd_sched_end   = 7;  // hour to end DND   (default  7 AM)
 
-static void loadDndSched() noexcept {
-    StateIn f("dnd-sched");
-    if (!f.is_open()) return;
-    std::string line;
-    auto readInt = [&](int& out) {
-        if (!std::getline(f, line)) return;
-        try { out = std::stoi(line); } catch (...) {}
-    };
-    int enabled = 0;
-    readInt(enabled); g_dnd_sched_on = (enabled != 0);
-    readInt(g_dnd_sched_start);
-    readInt(g_dnd_sched_end);
-}
-void saveDndSched() noexcept {
-    StateOut f("dnd-sched");
-    if (!f.is_open()) return;
-    f << (g_dnd_sched_on ? 1 : 0) << '\n'
-      << g_dnd_sched_start << '\n'
-      << g_dnd_sched_end   << '\n';
-}
-// Returns true if the given hour falls inside the DND schedule window.
-static bool dndSchedActive(int hour) noexcept {
-    if (!g_dnd_sched_on) return false;
-    if (g_dnd_sched_start < g_dnd_sched_end)
-        return hour >= g_dnd_sched_start && hour < g_dnd_sched_end;
-    return hour >= g_dnd_sched_start || hour < g_dnd_sched_end; // wraps midnight
-}
-
 // ── Night Shift Schedule ──────────────────────────────────────────────────────
 bool g_ns_sched_on       = false;
 int  g_ns_sched_start    = 20; // hour to enable  (default 8 PM)
 int  g_ns_sched_end      =  7; // hour to disable (default 7 AM)
-static int  g_ns_sched_intensity = 50; // % warmth applied when schedule enables NS
-
-static void loadNsSched() noexcept {
-    StateIn f("ns-sched");
-    if (!f.is_open()) return;
-    std::string line;
-    auto readInt = [&](int& out) {
-        if (!std::getline(f, line)) return;
-        try { out = std::stoi(line); } catch (...) {}
-    };
-    int enabled = 0;
-    readInt(enabled); g_ns_sched_on = (enabled != 0);
-    readInt(g_ns_sched_start);
-    readInt(g_ns_sched_end);
-    readInt(g_ns_sched_intensity);
-}
-void saveNsSched() noexcept {
-    StateOut f("ns-sched");
-    if (!f.is_open()) return;
-    f << (g_ns_sched_on ? 1 : 0) << '\n'
-      << g_ns_sched_start        << '\n'
-      << g_ns_sched_end          << '\n'
-      << g_ns_sched_intensity    << '\n';
-}
-static bool nsSchedActive(int hour) noexcept {
-    if (!g_ns_sched_on) return false;
-    if (g_ns_sched_start < g_ns_sched_end)
-        return hour >= g_ns_sched_start && hour < g_ns_sched_end;
-    return hour >= g_ns_sched_start || hour < g_ns_sched_end; // wraps midnight
-}
 
 // ── App child-process crash tracking ─────────────────────────────────────────
 static std::mutex               g_child_pids_mtx;
@@ -237,141 +170,29 @@ std::function<void(const AppSandboxConsentRequest&)> g_show_consent;
 // ── Startup apps ──────────────────────────────────────────────────────────────
 static std::set<std::string> g_startup_apps; // app identifiers to auto-launch at login
 
-static void loadStartupApps() noexcept {
-    StateIn f("startup-apps");
-    if (!f.is_open()) return;
-    g_startup_apps.clear();
-    std::string line;
-    while (std::getline(f, line))
-        if (!line.empty()) g_startup_apps.insert(line);
-}
-static void saveStartupApps() noexcept {
-    StateOut f("startup-apps");
-    if (!f.is_open()) return;
-    for (const auto& id : g_startup_apps) f << id << '\n';
-}
-
 // ── Disk space alerts ─────────────────────────────────────────────────────────
 // Tracks ZFS pool names currently above 90% usage so we don't repeat the warn
 static std::set<std::string> g_warned_disks;
 
-// ── Focus mode ────────────────────────────────────────────────────────────────
-bool        g_focus_active = false;
-std::time_t g_focus_start  = 0;
-
 // ── Color theme presets ───────────────────────────────────────────────────────
 int g_theme_preset = -1; // -1 = custom; 0-4 = one of kPresets[]
 
-static void loadThemePreset() noexcept {
-    StateIn f("theme-preset");
-    if (!f.is_open()) return;
-    std::string line;
-    if (std::getline(f, line)) {
-        try { g_theme_preset = std::stoi(line); } catch (...) {}
-    }
-}
-void saveThemePreset() noexcept {
-    StateOut f("theme-preset");
-    if (!f.is_open()) return;
-    f << g_theme_preset << '\n';
-}
-
 // ── Calendar event reminders ─────────────────────────────────────────────────
-
-// ── DND priority apps (exceptions) ───────────────────────────────────────────
-std::set<std::string> g_dnd_exceptions; // app names allowed through DND
-
-static void loadDndExceptions() noexcept {
-    StateIn f("dnd-exceptions");
-    if (!f.is_open()) return;
-    g_dnd_exceptions.clear();
-    std::string line;
-    while (std::getline(f, line))
-        if (!line.empty()) g_dnd_exceptions.insert(line);
-}
-static void saveDndExceptions() noexcept {
-    StateOut f("dnd-exceptions");
-    if (!f.is_open()) return;
-    for (const auto& s : g_dnd_exceptions) f << s << '\n';
-}
 
 // ── Screen time tracking ──────────────────────────────────────────────────────
 static std::mutex g_usage_mtx;
 static std::map<pid_t, std::time_t>    g_child_launch_times; // pid → launch wall-clock
 static std::map<std::string, uint32_t> g_app_usage_secs;     // name → total seconds today
-static int g_usage_day = -1; // day of month; reset map at midnight
-
-static std::string fmtUsage(uint32_t secs) noexcept {
-    if (secs == 0) return "0s";
-    if (secs < 60) return std::format("{}s", secs);
-    uint32_t m = secs / 60, s = secs % 60;
-    if (m < 60) return std::format("{}m {}s", m, s);
-    return std::format("{}h {}m", m / 60, m % 60);
-}
 
 // ── DND missed-notification digest ───────────────────────────────────────────
 std::atomic<uint32_t>           g_dnd_suppressed_count{0};
 std::mutex                      g_dnd_digest_mtx;
 std::map<std::string, uint32_t> g_dnd_suppressed_apps; // app → suppressed count
 
-// ── Wallpaper rotation ───────────────────────────────────────────────────────
-bool                     g_wp_rotate_on       = false;
-int                      g_wp_rotate_interval = 1800; // seconds (default 30 min)
-static std::string              g_wp_rotate_folder;
-static std::vector<std::string> g_wp_files;
-static size_t                   g_wp_rotate_idx      = 0;
-int                      g_wp_rotate_countdown = 0;   // ticks until next rotation
-
-static void loadWpRotate() noexcept {
-    StateIn f("wp-rotate");
-    if (!f.is_open()) return;
-    std::string line;
-    auto readInt = [&](int& v) { if (std::getline(f, line)) try { v=std::stoi(line); } catch (...) {} };
-    int on = 0; readInt(on); g_wp_rotate_on = (on != 0);
-    readInt(g_wp_rotate_interval);
-    if (std::getline(f, line)) g_wp_rotate_folder = line;
-    int idx = 0; readInt(idx); g_wp_rotate_idx = static_cast<size_t>(idx);
-}
-void saveWpRotate() noexcept {
-    StateOut f("wp-rotate");
-    if (!f.is_open()) return;
-    f << (g_wp_rotate_on ? 1 : 0) << '\n'
-      << g_wp_rotate_interval << '\n'
-      << g_wp_rotate_folder   << '\n'
-      << static_cast<int>(g_wp_rotate_idx) << '\n';
-}
-static void scanWpFolder() noexcept {
-    g_wp_files.clear();
-    if (g_wp_rotate_folder.empty()) return;
-    std::vector<fbx::xshell::sandbox::Entry> entries;   // (read-only, through the sandbox)
-    fbx::xshell::sandbox::list(g_wp_rotate_folder, entries);
-    for (const auto& entry : entries) {
-        if (!entry.is_file) continue;
-        auto ext = std::filesystem::path(entry.name).extension().string();
-        for (auto& c : ext) c = static_cast<char>(std::tolower(c));
-        if (ext == ".png" || ext == ".jpg" || ext == ".jpeg")
-            g_wp_files.push_back(g_wp_rotate_folder + "/" + entry.name);
-    }
-    std::sort(g_wp_files.begin(), g_wp_files.end());
-    if (g_wp_rotate_idx >= g_wp_files.size()) g_wp_rotate_idx = 0;
-}
-
-// ── Quick countdown timer ─────────────────────────────────────────────────────
-
-CountdownTimer g_countdown;
-std::mutex     g_countdown_mtx;
-
 // parseTimerInput, fmtCountdown — defined in shell_helpers.h
 
 // ── Volume preset ────────────────────────────────────────────────────────────
 static int g_vol_preset = -1; // index into {25,50,75,100}; -1 = none active
-
-static void loadVolPreset() noexcept {
-    StateIn f("vol-preset");
-    if (!f) return;
-    int v = -1; f >> v;
-    if (v >= -1 && v <= 3) g_vol_preset = v;
-}
 static void saveVolPreset() noexcept {
     StateOut f("vol-preset");
     if (f) f << g_vol_preset << '\n';
@@ -385,41 +206,9 @@ uint32_t g_bat_saver_prev_lock = 300;  // lock timeout before saver engaged
 
 int  g_keymap_idx = 0;
 
-static void loadKeymap() noexcept {
-    StateIn f("keymap");
-    if (!f) return;
-    int v = 0; f >> v;
-    if (v >= 0 && v < kNumLayouts) g_keymap_idx = v;
-}
-void saveKeymap() noexcept {
-    StateOut f("keymap");
-    if (f) f << g_keymap_idx << '\n';
-}
-
-// ── DND countdown ─────────────────────────────────────────────────────────────
-// Returns a human-readable string for when DND will end, or "" if DND inactive.
-// dndCountdownStr() (pure inner formatter) lives in shell_helpers.h.
-static std::string dndCountdownText() noexcept {
-    if (!g_dnd_sched_on || !g_dnd) return "";
-    std::time_t t = std::time(nullptr);
-    struct tm lt{};
-    localtime_r(&t, &lt);
-    int cur_min = lt.tm_hour * 60 + lt.tm_min;
-    int end_min = g_dnd_sched_end * 60;
-    int diff    = end_min - cur_min;
-    if (diff <= 0) diff += 24 * 60; // wraps past midnight
-    return dndCountdownStr(diff);
-}
-
 // ── App usage heatmap ─────────────────────────────────────────────────────────
 std::array<uint32_t, 24> g_app_hourly{};
 static std::function<void()>    g_heat_update_fn; // wired to UI label after construction
-
-static void loadAppHeatmap() noexcept {
-    StateIn f("app-heatmap");
-    if (!f) return;
-    for (int i = 0; i < 24; ++i) { uint32_t v = 0; f >> v; g_app_hourly[i] = v; }
-}
 void saveAppHeatmap() noexcept {
     StateOut f("app-heatmap");
     if (!f) return;
@@ -453,196 +242,18 @@ static void recordAppLaunch(const std::string& exec) noexcept {
     saveAppHeatmap();
     if (g_heat_update_fn) g_heat_update_fn();
 }
-// fmtHeatmap — defined in shell_helpers.h
-
-// ── Workspace session restore ─────────────────────────────────────────────────
-bool                     g_session_enabled = false;
-std::vector<std::string> g_session_execs;
-static bool                     g_session_restored = false;
-bool                            g_shell_again = false;   // started anew in a session that goes on
-
-static void loadSession() noexcept {
-    StateIn f("session");
-    if (!f) return;
-    std::string line;
-    if (std::getline(f, line)) g_session_enabled = (line == "1");
-    g_session_execs.clear();
-    while (std::getline(f, line))
-        if (!line.empty()) g_session_execs.push_back(line);
-}
-void saveSession() noexcept {
-    StateOut f("session");
-    if (!f) return;
-    f << (g_session_enabled ? "1" : "0") << '\n';
-    for (const auto& e : g_session_execs) f << e << '\n';
-}
 
 // parseCalInput — defined in shell_helpers.h
-
-// ── Window rules ──────────────────────────────────────────────────────────────
-// (struct WinRule: shell_panels.h)
-std::vector<WinRule>  g_win_rules;
-std::set<uint32_t>    g_rule_applied_ids; // surface_ids already processed — no re-apply
-
-// The open windows changed: their titles, for the saved session, and the window rules,
-// for those seen for the first time.
-static void windowsChanged(std::vector<std::string>& titles, const std::vector<fbx::xshell::bar::Win>& windows) {
-    titles.clear();
-    const auto lower = [](std::string t) { std::transform(t.begin(), t.end(), t.begin(), [](unsigned char c) { return std::tolower(c); }); return t; };
-    std::set<uint32_t> open;
-    // After a crash the windows there are had their rules already, and may have been moved since.
-    static bool first = true;
-    const bool again = std::exchange(first, false) && g_shell_again;
-    for (const auto& w : windows) {
-        open.insert(w.id);
-        if (again) g_rule_applied_ids.insert(w.id);
-        if (w.title.empty()) continue;                 // (it says what it's called in a moment)
-        titles.push_back(w.title);
-        if (!g_rule_applied_ids.insert(w.id).second || !g_shell_xbus) continue;
-        const std::string title = lower(w.title);
-        for (const auto& rule : g_win_rules) {
-            if (title.find(lower(rule.title_match)) == std::string::npos) continue;
-            const auto call = [](WindowOpcode op, const auto& what) {
-                g_shell_xbus->Call("com.freebsdx.Window", static_cast<uint32_t>(op), {reinterpret_cast<const uint8_t*>(&what), sizeof(what)}, nullptr);
-            };
-            if (rule.maximize) call(WindowOpcode::Maximize, w.id);
-            if (rule.always_on_top) call(WindowOpcode::SetAlwaysOnTop, WinAlwaysOnTopRequest{w.id, 1u});
-            if (rule.workspace >= 0) call(WindowOpcode::SetWorkspace, WinWorkspaceRequest{w.id, static_cast<uint32_t>(rule.workspace)});
-            break;                                     // the first that fits
-        }
-    }
-    std::erase_if(g_rule_applied_ids, [&](uint32_t id) { return !open.contains(id); });
-}
-
-// Format per line: title_match|maximize|always_on_top|workspace
-static void loadWinRules() noexcept {
-    StateIn f("win-rules");
-    if (!f.is_open()) return;
-    g_win_rules.clear();
-    std::string line;
-    auto field = [](const std::string& s, int idx) -> std::string {
-        int cur = 0;
-        size_t start = 0;
-        for (size_t i = 0; i <= s.size(); ++i) {
-            if (i == s.size() || s[i] == '|') {
-                if (cur == idx) return s.substr(start, i - start);
-                ++cur; start = i + 1;
-            }
-        }
-        return {};
-    };
-    while (std::getline(f, line)) {
-        if (line.empty()) continue;
-        WinRule r;
-        r.title_match   = field(line, 0);
-        r.maximize       = field(line, 1) == "1";
-        r.always_on_top  = field(line, 2) == "1";
-        try { r.workspace = std::stoi(field(line, 3)); } catch (...) { r.workspace = -1; }
-        if (!r.title_match.empty()) g_win_rules.push_back(std::move(r));
-    }
-}
-static void saveWinRules() noexcept {
-    StateOut f("win-rules");
-    if (!f.is_open()) return;
-    for (const auto& r : g_win_rules)
-        f << r.title_match << '|'
-          << (r.maximize ? 1 : 0) << '|'
-          << (r.always_on_top ? 1 : 0) << '|'
-          << r.workspace << '\n';
-}
 
 // ── Notification snooze ───────────────────────────────────────────────────────
 
 // ── Quick notes scratch pad ───────────────────────────────────────────────────
 std::string g_scratch_note;
 
-static void loadScratchNote() noexcept {
-    StateIn f("scratch");
-    if (!f.is_open()) return;
-    g_scratch_note.assign(std::istreambuf_iterator<char>(f),
-                          std::istreambuf_iterator<char>());
-    while (!g_scratch_note.empty() && g_scratch_note.back() == '\n')
-        g_scratch_note.pop_back();
-}
-void saveScratchNote() noexcept {
-    StateOut f("scratch");
-    if (!f.is_open()) return;
-    f << g_scratch_note << '\n';
-}
-
-// ── System resource sparklines ────────────────────────────────────────────────
-static constexpr int kSparkLen = 10;
-static std::array<int, kSparkLen> g_cpu_history{};
-static std::array<int, kSparkLen> g_ram_history{};
-static int      g_spark_idx     = 0;    // rolling write index
-
-// CPU and memory come from the compositor's System service: the shell is
-// sandboxed, and capability mode refuses kern.cp_time and vm.stats.
-static std::string fmtSparkBar(const std::array<int, kSparkLen>& h, int tail) noexcept {
-    static const char* kBars[] = {"▁","▂","▃","▄","▅","▆","▇","█"};
-    std::string s;
-    s.reserve(kSparkLen * 3); // each bar glyph is up to 3 UTF-8 bytes
-    for (int i = 0; i < kSparkLen; ++i)
-        s += kBars[h[(tail + i) % kSparkLen] * 7 / 100];
-    return s;
-}
-
-// ── Network speed sparklines ─────────────────────────────────────────────────
-// kNetSparkLen and fmtNetSpark — defined in shell_helpers.h
-static std::array<uint64_t, kNetSparkLen> g_net_rx_hist{};
-static std::array<uint64_t, kNetSparkLen> g_net_tx_hist{};
-static int g_net_spark_idx = 0;
-
 // ── Pomodoro session log ───────────────────────────────────────────────────────
 
 std::vector<PomoLogEntry> g_pomo_log;
 std::mutex                g_pomo_log_mtx;
-
-static void loadPomoLog() noexcept {
-    StateIn f("pomo-log");
-    if (!f) return;
-    std::lock_guard<std::mutex> lk(g_pomo_log_mtx);
-    g_pomo_log.clear();
-    std::string line;
-    while (std::getline(f, line)) {
-        if (line.empty()) continue;
-        PomoLogEntry e{};
-        std::istringstream ss(line);
-        long long ts = 0; int ph = 0, dur = 0;
-        if (ss >> ts >> ph >> dur) {
-            e.ts = static_cast<std::time_t>(ts);
-            e.phase = ph; e.duration = dur;
-            g_pomo_log.push_back(e);
-        }
-    }
-}
-void savePomoLog() noexcept {
-    StateOut f("pomo-log");
-    if (!f) return;
-    std::lock_guard<std::mutex> lk(g_pomo_log_mtx);
-    for (const auto& e : g_pomo_log)
-        f << static_cast<long long>(e.ts) << ' ' << e.phase << ' ' << e.duration << '\n';
-}
-
-// ── Network data usage ────────────────────────────────────────────────────────
-static std::atomic<uint64_t> g_data_today_bytes{0};
-static int                   g_data_day = -1;
-static int                   g_data_warned_gb = 0; // bitmask: bit0=1GB, bit1=5GB
-
-// ── Pomodoro / Focus Timer ────────────────────────────────────────────────────
-static constexpr int kPomoShort =  5 * 60;
-static constexpr int kPomoLong  = 15 * 60;
-
-std::atomic<int>  g_pomo_phase{0};   // 0=work, 1=short break, 2=long break
-std::atomic<int>  g_pomo_secs{kPomoWork};
-std::atomic<bool> g_pomo_running{false};
-std::atomic<int>  g_pomo_cycles{0};  // completed work sessions
-
-static std::string pomoFmt(int secs) noexcept {
-    char buf[8];
-    std::snprintf(buf, sizeof(buf), "%02d:%02d", secs / 60, secs % 60);
-    return buf;
-}
 
 // ── Virtual Keyboard ─────────────────────────────────────────────────────────
 // Linux KEY_* codes
@@ -665,18 +276,10 @@ static bool vkb_sym   = false;
 // Signal bars from dBm: ≥ -50 = full, -50..-65 = good, -65..-80 = medium, < -80 = weak
 std::string signalBars(int32_t dbm) noexcept {
     if (dbm >= 0) return "";   // unknown
-    if (dbm > -50) return "▁▃▅▇";
-    if (dbm > -65) return "▁▃▅";
-    if (dbm > -80) return "▁▃";
-    return "▁";
-}
-
-static std::string fmtBps(uint64_t bps) noexcept {
-    if (bps >= 1024 * 1024)
-        return std::format("{:.1f}MB/s", static_cast<double>(bps) / (1024 * 1024));
-    if (bps >= 1024)
-        return std::format("{:.1f}KB/s", static_cast<double>(bps) / 1024);
-    return std::format("{}B/s", bps);
+    if (dbm > -50) return ICON_WIFI;
+    if (dbm > -65) return ICON_WIFI_3;
+    if (dbm > -80) return ICON_WIFI_2;
+    return ICON_SPARK_1;
 }
 
 // Bundle executable → manifest identifier, filled at app discovery. Passed to
@@ -749,9 +352,11 @@ void launchApp(const std::string& exec_or_id,
 // than the compositor's socket means this session already ran them, so an
 // xshell restart doesn't launch everything twice. Not tracked for crash
 // notifications — autostart helpers often exit on purpose.
-static void runAutostart() {
+static std::set<std::string> g_autostarted;         // the apps of it
+// false: it was done already, and the shell has only been started again.
+static bool runAutostart() {
     const char* home = std::getenv("HOME");
-    if (!home) return;
+    if (!home) return false;
     const char* bus = std::getenv("XBUS_SOCKET");
     std::string marker = std::string("/tmp/freebsdx-autostart.") + std::to_string(getuid()) + "." +
                          std::to_string(std::hash<std::string>{}(bus && *bus ? bus : "/tmp/freebsdx.sock") & 0xffffffu);
@@ -761,7 +366,7 @@ static void runAutostart() {
         S_ISREG(mark_st.st_mode) && mark_st.st_uid == getuid() &&
         mark_st.st_mtime >= sock_st.st_mtime) {
         LOG_INFO("Autostart: already ran this session");
-        return;
+        return false;
     }
     int fd = ::open(marker.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd >= 0) { ::futimens(fd, nullptr); ::close(fd); }
@@ -787,6 +392,7 @@ static void runAutostart() {
             if (it != g_app_ids.end()) {
                 LOG_INFO("Autostart: {} (app {})", e.name, e.app_id);
                 launchApp(it->first);
+                g_autostarted.insert(e.app_id);
                 continue;
             }
             LOG_WARN("Autostart: app {} isn't installed; trying its Exec", e.app_id);
@@ -796,6 +402,7 @@ static void runAutostart() {
         LOG_INFO("Autostart: {} ({})", e.name.empty() ? path.filename().string() : e.name, cmd);
         spawnChild({"/bin/sh", "-c", cmd});
     }
+    return true;
 }
 
 
@@ -820,37 +427,6 @@ struct SwitchTileHandles {
     std::shared_ptr<TextWidget>       status_lbl;
     std::function<void(const State&)> update;
 };
-
-template <class State, class Request>
-static SwitchTileHandles<State>
-buildSwitchTile(const char* service, uint32_t set_opcode,
-                std::function<std::string(const State&)> detail) {
-    SwitchTileHandles<State> h;
-    h.sw = std::make_shared<SwitchWidget>(false);
-    h.detail_lbl = std::make_shared<TextWidget>("", 10.0f);
-    h.detail_lbl->setColor(shellTheme().textSecondary);
-    h.status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    h.status_lbl->setColor(shellTheme().success);
-
-    auto        sw         = h.sw;
-    auto        status_lbl = h.status_lbl;
-    std::string svc        = service;
-    h.sw->setOnChanged([sw, status_lbl, svc, set_opcode](bool) {
-        if (!g_shell_xbus) return;
-        Request req{};
-        req.enabled_ = sw->value() ? 1u : 0u;
-        g_shell_xbus->Call(svc.c_str(), set_opcode,
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-            [status_lbl](const XBusMessage&) { status_lbl->setText("Saved \xe2\x9c\x93"); });
-    });
-
-    auto detail_lbl = h.detail_lbl;
-    h.update = [sw, detail_lbl, detail](const State& st) {
-        sw->setValue(st.enabled_ != 0);
-        detail_lbl->setText(detail(st));
-    };
-    return h;
-}
 
 // The other large tile family: a "state-label toggle" — a SwitchWidget plus one
 // status label that shows on/off text (and on/off colours) reflecting the live
@@ -954,7 +530,7 @@ buildSliderTile(const char* service, uint32_t set_opcode, bool initial_on,
         req.*val_field = val;
         g_shell_xbus->Call(svc.c_str(), set_opcode,
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-            [status_lbl](const XBusMessage&) { status_lbl->setText("Saved \xe2\x9c\x93"); });
+            [status_lbl](const XBusMessage&) { status_lbl->setText("Saved " ICON_CHECK); });
     };
     h.sw->setOnChanged([send, slider](bool) { send(static_cast<uint32_t>(slider->value())); });
     h.slider->setOnChanged([value_lbl, value_fmt, send](float v) {
@@ -993,146 +569,6 @@ struct ButtonRowTileHandles {
     std::shared_ptr<TextWidget>                                 detail_lbl;  // null w/o detail
     std::function<void(const State&)>                           update;
 };
-
-template <class State, class Request>
-static ButtonRowTileHandles<State>
-buildButtonRowTile(const char* service, uint32_t set_opcode, bool initial_on,
-                   uint32_t Request::* en_field, uint32_t Request::* idx_field,
-                   std::vector<const char*> labels, int btn_w, int btn_h,
-                   std::function<bool(const State&)> get_on,
-                   std::function<uint32_t(const State&)> get_idx,
-                   const char* detail_initial,
-                   std::function<void(const State&, TextWidget&)> detail_update,
-                   std::function<void(Request&)> req_extra = nullptr) {
-    ButtonRowTileHandles<State> h;
-    h.sw = std::make_shared<SwitchWidget>(initial_on);
-    h.status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    h.status_lbl->setColor(shellTheme().success);
-    if (detail_initial) {
-        h.detail_lbl = std::make_shared<TextWidget>(detail_initial, 10.0f);
-        h.detail_lbl->setColor(shellTheme().textSecondary);
-    }
-    h.btns = std::make_shared<std::vector<std::shared_ptr<ButtonWidget>>>();
-    for (const char* lbl : labels) {
-        auto b = std::make_shared<ButtonWidget>(lbl);
-        b->setFixedSize(btn_w, btn_h);
-        h.btns->push_back(b);
-    }
-
-    auto cur        = std::make_shared<uint32_t>(0u);
-    auto btns       = h.btns;
-    auto sw         = h.sw;
-    auto status_lbl = h.status_lbl;
-    auto hl = [btns, cur, sw]() {
-        Color hi  = {0.25f, 0.50f, 0.80f, 0.90f};
-        Color dim = {0.22f, 0.22f, 0.28f, 0.90f};
-        Color off = {0.16f, 0.16f, 0.18f, 0.60f};
-        bool  en  = sw->value();
-        for (size_t i = 0; i < btns->size(); ++i)
-            (*btns)[i]->setBackgroundColor(
-                !en ? off : static_cast<uint32_t>(i) == *cur ? hi : dim);
-    };
-    hl();
-
-    std::string svc = service;
-    auto send = [sw, cur, status_lbl, svc, set_opcode, en_field, idx_field, req_extra]() {
-        if (!g_shell_xbus) return;
-        Request req{};
-        req.*en_field  = sw->value() ? 1u : 0u;
-        req.*idx_field = *cur;
-        if (req_extra) req_extra(req);
-        g_shell_xbus->Call(svc.c_str(), set_opcode,
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-            [status_lbl](const XBusMessage&) { status_lbl->setText("Saved \xe2\x9c\x93"); });
-    };
-
-    h.sw->setOnChanged([hl, send](bool) { hl(); send(); });
-    for (size_t m = 0; m < h.btns->size(); ++m) {
-        (*h.btns)[m]->onClick([m, cur, hl, send]() {
-            *cur = static_cast<uint32_t>(m);
-            hl();
-            send();
-        });
-    }
-
-    auto   detail_lbl = h.detail_lbl;
-    size_t n          = h.btns->size();
-    h.update = [sw, cur, hl, detail_lbl, get_on, get_idx, detail_update, n](const State& st) {
-        sw->setValue(get_on(st));
-        uint32_t idx = get_idx(st);
-        *cur = idx < n ? idx : 0u;
-        if (detail_lbl && detail_update) detail_update(st, *detail_lbl);
-        hl();
-    };
-    return h;
-}
-
-// The "Enable/Disable button-pair" family: a status label plus an Enable button
-// (shown when off) and a Disable button (shown when on); update() flips their
-// visibility and rewrites the status line from the broadcast State. The click
-// ACTIONS are caller lambdas (invoked only when g_shell_xbus is live), so this
-// covers both the one-opcode Request{enabled_=1/0} style (Firewall, Ad-Blocker,
-// Hotspot) and the two-separate-opcode style (Remote Desktop's Enable/Disable).
-// The buttons are created unstyled at 72x28 — the caller sets bg/fg colours on
-// the returned handles (Ad-Blocker uses setColor where the others use
-// setBackgroundColor) and keeps any extra controls (config inputs, action
-// buttons). extra_update(State), if given, runs after for per-tile side effects
-// (e.g. Ad-Blocker's detail line, Hotspot pre-filling the SSID field).
-template <class State>
-struct EnableDisableTileHandles {
-    std::shared_ptr<TextWidget>       status_lbl;
-    std::shared_ptr<ButtonWidget>     enable_btn;
-    std::shared_ptr<ButtonWidget>     disable_btn;
-    std::function<void(const State&)> update;
-};
-
-template <class State>
-static EnableDisableTileHandles<State>
-buildEnableDisableTile(const char* disabled_text, Color disabled_color, Color enabled_color,
-                       std::function<void()> on_enable, std::function<void()> on_disable,
-                       std::function<bool(const State&)> get_on,
-                       std::function<std::string(const State&)> enabled_text,
-                       std::function<void(const State&)> extra_update = nullptr) {
-    EnableDisableTileHandles<State> h;
-    h.status_lbl = std::make_shared<TextWidget>(disabled_text, 11.0f);
-    h.status_lbl->setColor(disabled_color);
-    h.enable_btn = std::make_shared<ButtonWidget>("Enable",
-        [on_enable]() { if (g_shell_xbus && on_enable) on_enable(); });
-    h.enable_btn->setFixedSize(72, 28);
-    h.disable_btn = std::make_shared<ButtonWidget>("Disable",
-        [on_disable]() { if (g_shell_xbus && on_disable) on_disable(); });
-    h.disable_btn->setFixedSize(72, 28);
-    h.disable_btn->setVisibility(false);
-
-    auto        status_lbl  = h.status_lbl;
-    auto        enable_btn  = h.enable_btn;
-    auto        disable_btn = h.disable_btn;
-    std::string dtext       = disabled_text;
-    h.update = [status_lbl, enable_btn, disable_btn, dtext, disabled_color, enabled_color,
-                get_on, enabled_text, extra_update](const State& st) {
-        bool on = get_on(st);
-        if (on) {
-            status_lbl->setText(enabled_text(st));
-            status_lbl->setColor(enabled_color);
-        } else {
-            status_lbl->setText(dtext);
-            status_lbl->setColor(disabled_color);
-        }
-        enable_btn->setVisibility(!on);
-        disable_btn->setVisibility(on);
-        if (extra_update) extra_update(st);
-    };
-    return h;
-}
-
-// ── Theme-aware taskbar ──────────────────────────────────────────────────────
-// The taskbar follows the theme: dark glass with white text in the dark theme,
-// light glass with black text in the light one. Rather than recolour each of
-// its (partly rebuilt-at-runtime) items by hand, the neutral colours inside it
-// — white/grey text and fills — are mirrored for the light theme; semantic
-// colours (a red battery warning, a green toggle) are left alone. Each
-// widget's design (dark-theme) colour is remembered so switching back is exact.
-bool g_shell_dark = true;   // follows the Theme service (startup query + ThemeChanged)
 
 namespace taskbar_theme {
 
@@ -1239,6 +675,23 @@ inline std::shared_ptr<ImageWidget> logo(uint8_t /*v*/) {
 
 }  // namespace taskbar_theme
 
+// Opening, a panel comes up a little from below into its place (not with Reduce Motion).
+static void slideUp(const std::shared_ptr<Widget>& w) {
+    static std::unordered_map<const Widget*, float> rest;   // the margin below it, still
+    const float to = rest.try_emplace(w.get(), w->marginBottom()).first->second;
+    if (fbx::xkit::reduceMotion()) return;
+    w->setMargin(w->marginTop(), w->marginRight(), to - 14.0f, w->marginLeft());
+    XApplication::addScroller([w, to] {
+        const float next = w->marginBottom() + (to - w->marginBottom()) * 0.3f;
+        const bool done = std::abs(to - next) < 0.4f || !w->isVisible();
+        w->setMargin(w->marginTop(), w->marginRight(), done ? to : next, w->marginLeft());
+        XApplication::requestFrame();
+        return !done;
+    });
+}
+
+// Started anew after a crash, in a session that goes on (the desktop sets FBX_SHELL_AGAIN).
+static bool g_shell_again = false;
 // A test's (FBX_UI_DUMP=1): SIGUSR2 freezes the UI thread, as a bug might, to see the desktop
 // find out (ShellOpcode::Alive) and start another shell.
 static std::atomic<bool> g_freeze_for_test{false};
@@ -1246,12 +699,12 @@ static std::atomic<bool> g_freeze_for_test{false};
 int main() {
     if (std::getenv("FBX_UI_DUMP"))
         (void)std::signal(SIGUSR2, [](int) { g_freeze_for_test.store(true); });
+    g_shell_again = std::getenv("FBX_SHELL_AGAIN") != nullptr;
+    ::unsetenv("FBX_SHELL_AGAIN");   // (not for the apps)
     // Children are reaped by waitpid() on the main loop's tick (crash
     // notifications, screen time, running-app checks). SIG_IGN would make the
     // kernel auto-reap them, so waitpid() never saw an exit.
     signal(SIGCHLD, SIG_DFL);
-    g_shell_again = std::getenv("FBX_SHELL_AGAIN") != nullptr;
-    ::unsetenv("FBX_SHELL_AGAIN");   // (not for the apps)
     // The launcher first, while this process has one thread: it starts apps
     // for the shell once the shell is sandboxed (shell_sandbox.h).
     if (!fbx::xshell::sandbox::startLauncher())
@@ -1273,49 +726,8 @@ int main() {
     for (const auto& a : apps)
         if (!a.identifier.empty()) g_app_ids[a.executable_path] = a.identifier;
 
-    // Launchpad — WrapRowWidget gives a true icon grid.
-    std::vector<std::shared_ptr<Widget>> app_icons;
-    app_icons.reserve(apps.size());
-    // Assigned once start_menu exists (below); lets an app-icon click dismiss the
-    // launcher so the newly launched window isn't left behind the open menu.
-    auto close_launcher = std::make_shared<std::function<void()>>();
-    for (const auto& app : apps) {
-        auto icon = std::make_shared<ImageWidget>(app.icon_path);
-        icon->setFixedSize(64, 64);
-        auto lbl = std::make_shared<TextWidget>(app.name, 12.0f);
-        lbl->setColor({1.0f, 1.0f, 1.0f, 0.9f});
-        lbl->setAlignment(Alignment::Center);
-        auto col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            icon, std::make_shared<Spacer>(1, 6), lbl
-        });
-        col->setAlignment(Alignment::Center);
-        std::string exec = app.executable_path;
-        auto btn = std::make_shared<ButtonWidget>(col, [exec, close_launcher](){
-            launchApp(exec);
-            if (*close_launcher) (*close_launcher)();
-        });
-        btn->setFixedSize(110, 110);
-        btn->setPadding(12);
-        app_icons.push_back(btn);
-    }
-
-    auto icon_grid = std::make_shared<WrapRowWidget>(std::move(app_icons));
-    auto start_menu_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("Applications", 20.0f),
-        std::make_shared<Spacer>(1, 16),
-        icon_grid
-    });
-    start_menu_col->setPadding(28);
-    // Stretch children to the column's (fixed) width so the icon grid receives a
-    // real bound to wrap and center within, rather than the 100000px cross-axis
-    // sentinel a non-stretch column hands down.
-    start_menu_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
-    auto start_menu = std::make_shared<ScrollViewWidget>(start_menu_col);
-    start_menu->setBackgroundColor(withAlpha(shellTheme().background, 0.96f));
-    start_menu->setBorderRadius(20.0f);
-    start_menu->setFixedSize(520, 880);  // tall enough to show all apps (4-col grid)
-    start_menu->setVisibility(false);
-    *close_launcher = [start_menu]() { start_menu->setVisibility(false); };
+    // Made below, once there is all it needs.
+    std::shared_ptr<Widget> start_menu;
 
     // Taskbar
     // The logo as a badge (taskbar_theme::logo); the "FREEBSD-X" wordmark was removed
@@ -1327,13 +739,13 @@ int main() {
     });
     start_row->setCrossAxisAlignment(CrossAxisAlignment::Center);
     auto start_btn = std::make_shared<ButtonWidget>(start_row,
-        [&start_menu](){ start_menu->setVisibility(!start_menu->isVisible()); });
+        [&start_menu]() { if (start_menu) start_menu->setVisibility(!start_menu->isVisible()); });
     // Transparent over the bar (whose glass follows the theme); without an
     // explicit background the button paints theme.surface over the logo.
     start_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
     // Square-ish box just wide enough for the 28px badge plus padding.
     start_btn->setFixedSize(48, 40);
-    start_btn->setAccessibilityLabel("Apps");
+    start_btn->setAccessibilityLabel("Start");
 
     auto clock_w = std::make_shared<TextWidget>("--:--", 16.0f);
     clock_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
@@ -1341,10 +753,6 @@ int main() {
     auto clock_btn = std::make_shared<ButtonWidget>(clock_w, [](){});
     clock_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
     clock_btn->setPadding(6);
-    auto cpu_w   = std::make_shared<TextWidget>("CPU: --%", 13.0f);
-    cpu_w->setColor(shellTheme().text);
-    auto mem_w   = std::make_shared<TextWidget>("MEM: --MB", 13.0f);
-    mem_w->setColor(shellTheme().text);
 
     // ── Network + Wi-Fi ── (carved into buildNetworkWifiPanel; status widgets +
     // sparklines + scan list + connect col + scan loader + disconnect btn escape —
@@ -1354,9 +762,6 @@ int main() {
     auto& qp_conn_w        = ctx.qp_conn_w;
     auto& qp_ip_w          = ctx.qp_ip_w;
     auto& qp_signal_w      = ctx.qp_signal_w;
-    auto& qp_bw_w          = ctx.qp_bw_w;
-    auto& net_rx_spark_lbl = ctx.net_rx_spark_lbl;
-    auto& net_tx_spark_lbl = ctx.net_tx_spark_lbl;
     auto& qp_net_list      = ctx.qp_net_list;
     auto& wifi_connect_col = ctx.wifi_connect_col;
     auto& do_scan_page     = ctx.do_scan_page;
@@ -1372,224 +777,7 @@ int main() {
     auto& rebuild_bt_devices = ctx.rebuild_bt_devices;
     auto& bt_scan_btn        = ctx.bt_scan_btn;
     auto& bt_state_lbl       = ctx.bt_state_lbl;
-    auto& bt_enable_btn      = ctx.bt_enable_btn;
-    auto& bt_disable_btn     = ctx.bt_disable_btn;
-    auto& bt_toggle_row      = ctx.bt_toggle_row;
     auto& update_bt_ui       = ctx.update_bt_ui;
-
-    // ── VPN quick-connect ── (carved into buildVpnPanel; status/info + iface input
-    // + connect/disc buttons + btn-row + update_vpn_ui escape. Aliases keep card/
-    // broadcast/reply/timer refs unchanged.)
-    buildVpnPanel(ctx);
-    auto& vpn_status_lbl  = ctx.vpn_status_lbl;
-    auto& vpn_info_lbl    = ctx.vpn_info_lbl;
-    auto& vpn_iface_input = ctx.vpn_iface_input;
-    auto& vpn_conn_btn    = ctx.vpn_conn_btn;
-    auto& vpn_disc_btn    = ctx.vpn_disc_btn;
-    auto& vpn_btn_row     = ctx.vpn_btn_row;
-    auto& update_vpn_ui   = ctx.update_vpn_ui;
-
-    // ── Game Mode ── (carved into buildGameModePanel; aliases keep downstream
-    // card assembly + broadcast/timer capture lists unchanged)
-    buildGameModePanel(ctx);
-    auto& gm_status_lbl  = ctx.gm_status_lbl;
-    auto& gm_app_lbl     = ctx.gm_app_lbl;
-    auto& gm_enable_btn  = ctx.gm_enable_btn;
-    auto& gm_disable_btn = ctx.gm_disable_btn;
-    auto& gm_btn_row     = ctx.gm_btn_row;
-    auto& update_gm_ui   = ctx.update_gm_ui;
-
-    // ── Wi-Fi Hotspot ─────────────────────────────────────────────────────────
-    // Wi-Fi Hotspot (Enable/Disable button-pair; status = SSID + client count;
-    // extra_update pre-fills the SSID field from the running AP)
-    auto& hs_ssid_input = ctx.hs_ssid_input;  // ctx field; populated by buildHotspotConfigPanel below, captured by extra_update
-    auto hs = buildEnableDisableTile<HotspotStatus>(
-        "Off", {0.5f, 0.5f, 0.55f, 1.0f}, {0.3f, 0.9f, 0.5f, 1.0f},
-        []() { HotspotEnableRequest req{}; req.enabled_ = 1;
-               g_shell_xbus->Call("com.freebsdx.Hotspot",
-                   static_cast<uint32_t>(HotspotOpcode::SetEnabled),
-                   {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr); },
-        []() { HotspotEnableRequest req{}; req.enabled_ = 0;
-               g_shell_xbus->Call("com.freebsdx.Hotspot",
-                   static_cast<uint32_t>(HotspotOpcode::SetEnabled),
-                   {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr); },
-        [](const HotspotStatus& st) { return st.enabled_ != 0; },
-        [](const HotspotStatus& st) {
-            return std::format("● {}  ·  {} client{}", st.ssid_[0] ? st.ssid_ : "AP",
-                st.client_count_, st.client_count_ == 1u ? "" : "s");
-        },
-        [&hs_ssid_input](const HotspotStatus& st) {
-            if (st.enabled_ && st.ssid_[0] && hs_ssid_input->getText().empty())
-                hs_ssid_input->setText(std::string(st.ssid_));
-        });
-    auto& hs_status_lbl  = hs.status_lbl;
-    auto& hs_enable_btn  = hs.enable_btn;
-    auto& hs_disable_btn = hs.disable_btn;
-    auto& update_hs_ui   = hs.update;
-    hs_enable_btn->setBackgroundColor({0.18f, 0.38f, 0.22f, 1.0f});
-    hs_disable_btn->setBackgroundColor(shellTheme().dangerFill);
-
-    auto hs_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        hs_enable_btn, std::make_shared<Spacer>(6, 1), hs_disable_btn
-    });
-
-    // ── Wi-Fi Hotspot config form ── (carved into buildHotspotConfigPanel;
-    // hs_ssid_input (already aliased above) + hs_cfg_row1/row2 escape — hs_pass_input
-    // + Apply button stay builder-local. Aliases keep the card refs unchanged.)
-    buildHotspotConfigPanel(ctx);
-    auto& hs_cfg_row1 = ctx.hs_cfg_row1;
-    auto& hs_cfg_row2 = ctx.hs_cfg_row2;
-
-    // ── Screen Cast ── (carved into buildScreenCastPanel; status/elapsed + receiver
-    // col + scan/stop btns + ctrl-row + rebuild + update_cast_ui escape — the
-    // CastFetcher stays builder-local. Aliases keep card/broadcast/reply/timer refs
-    // unchanged.)
-    buildScreenCastPanel(ctx);
-    auto& cast_status_lbl         = ctx.cast_status_lbl;
-    auto& cast_elapsed_lbl        = ctx.cast_elapsed_lbl;
-    auto& cast_receiver_col       = ctx.cast_receiver_col;
-    auto& cast_scan_btn           = ctx.cast_scan_btn;
-    auto& cast_stop_btn           = ctx.cast_stop_btn;
-    auto& cast_ctrl_row           = ctx.cast_ctrl_row;
-    auto& rebuild_cast_receivers  = ctx.rebuild_cast_receivers;
-    auto& update_cast_ui          = ctx.update_cast_ui;
-
-    // ── Remote Desktop ────────────────────────────────────────────────────────
-    // Remote Desktop (Enable/Disable button-pair; separate Enable/Disable opcodes,
-    // keyed off st.running_; status = VNC port + client count + lock glyph)
-    auto rd = buildEnableDisableTile<RemoteDesktopStatus>(
-        "Off", {0.5f, 0.5f, 0.55f, 1.0f}, {0.3f, 0.9f, 0.5f, 1.0f},
-        []() { g_shell_xbus->Call("com.freebsdx.RemoteDesktop",
-                   static_cast<uint32_t>(RemoteDesktopOpcode::Enable), {}, nullptr); },
-        []() { g_shell_xbus->Call("com.freebsdx.RemoteDesktop",
-                   static_cast<uint32_t>(RemoteDesktopOpcode::Disable), {}, nullptr); },
-        [](const RemoteDesktopStatus& st) { return st.running_ != 0; },
-        [](const RemoteDesktopStatus& st) {
-            std::string s = std::format("● Port {}  ·  {} client{}",
-                st.port_, st.client_count_, st.client_count_ == 1 ? "" : "s");
-            if (st.password_set_) s += "  🔒";
-            return s;
-        });
-    auto& rd_status_lbl  = rd.status_lbl;
-    auto& rd_enable_btn  = rd.enable_btn;
-    auto& rd_disable_btn = rd.disable_btn;
-    auto& update_rd_ui   = rd.update;
-    rd_enable_btn->setBackgroundColor({0.18f, 0.38f, 0.22f, 1.0f});
-    rd_disable_btn->setBackgroundColor(shellTheme().dangerFill);
-
-    auto rd_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        rd_enable_btn, std::make_shared<Spacer>(6, 1), rd_disable_btn
-    });
-    // ── Remote Desktop password form ── (carved into buildRemoteDesktopPassForm;
-    // only rd_pass_row escapes — pass input + Set button stay builder-local.)
-    buildRemoteDesktopPassForm(ctx);
-    auto& rd_pass_row = ctx.rd_pass_row;
-
-    // ── Firewall quick-tile ───────────────────────────────────────────────────
-    // Firewall (Enable/Disable button-pair; status = rule count)
-    auto fw = buildEnableDisableTile<FirewallStatus>(
-        "Disabled", {0.5f, 0.5f, 0.55f, 1.0f}, {0.3f, 0.9f, 0.5f, 1.0f},
-        []() { FirewallEnableRequest req{}; req.enabled_ = 1;
-               g_shell_xbus->Call("com.freebsdx.Firewall",
-                   static_cast<uint32_t>(FirewallOpcode::SetEnabled),
-                   {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr); },
-        []() { FirewallEnableRequest req{}; req.enabled_ = 0;
-               g_shell_xbus->Call("com.freebsdx.Firewall",
-                   static_cast<uint32_t>(FirewallOpcode::SetEnabled),
-                   {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr); },
-        [](const FirewallStatus& st) { return st.enabled_ != 0; },
-        [](const FirewallStatus& st) {
-            std::string s = std::format("● {} rule{}", st.rule_count_,
-                st.rule_count_ == 1u ? "" : "s");
-            if (st.block_all_) s += "  🚨";
-            return s;
-        });
-    auto& fw_status_lbl  = fw.status_lbl;
-    auto& fw_enable_btn  = fw.enable_btn;
-    auto& fw_disable_btn = fw.disable_btn;
-    auto& update_fw_ui   = fw.update;
-    fw_enable_btn->setBackgroundColor({0.18f, 0.38f, 0.22f, 1.0f});
-    fw_disable_btn->setBackgroundColor(shellTheme().dangerFill);
-
-    auto fw_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        fw_enable_btn, std::make_shared<Spacer>(6, 1), fw_disable_btn
-    });
-
-    auto fw_blockall_btn = std::make_shared<ButtonWidget>("🚨 Block All Inbound", []() {
-        if (!g_shell_xbus) return;
-        g_shell_xbus->Call("com.freebsdx.Firewall",
-            static_cast<uint32_t>(FirewallOpcode::BlockAllInbound), {}, nullptr);
-    });
-    fw_blockall_btn->setFixedSize(162, 28);
-    fw_blockall_btn->setBackgroundColor(shellTheme().dangerFill);
-
-    // ── DNS Ad-Blocker ────────────────────────────────────────────────────────
-    // DNS Ad-Blocker (Enable/Disable button-pair; status = blocked-domain count,
-    // plus a "list updated" detail line via the extra_update hook)
-    auto ab_detail_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ab_detail_lbl->setColor(shellTheme().textSecondary);
-    ab_detail_lbl->setVisibility(false);
-
-    auto ab = buildEnableDisableTile<AdBlockStatus>(
-        "Off", {0.5f, 0.5f, 0.55f, 1.0f}, {0.30f, 0.75f, 0.95f, 1.0f},
-        []() { AdBlockEnableRequest req{}; req.enabled_ = 1u;
-               g_shell_xbus->Call("com.freebsdx.AdBlock",
-                   static_cast<uint32_t>(AdBlockOpcode::SetEnabled),
-                   {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr); },
-        []() { AdBlockEnableRequest req{}; req.enabled_ = 0u;
-               g_shell_xbus->Call("com.freebsdx.AdBlock",
-                   static_cast<uint32_t>(AdBlockOpcode::SetEnabled),
-                   {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr); },
-        [](const AdBlockStatus& st) { return st.enabled_ != 0; },
-        [](const AdBlockStatus& st) {
-            std::string count_str;
-            uint32_t d = st.domain_count_;
-            if (d >= 1000000)     count_str = std::format("{:.1f} M", d / 1000000.0f);
-            else if (d >= 1000)   count_str = std::format("{:.0f} K", d / 1000.0f);
-            else                  count_str = std::to_string(d);
-            return st.updating_ ? std::string("● Updating…")
-                                : "● Blocking " + count_str + " domains";
-        },
-        [ab_detail_lbl](const AdBlockStatus& st) {
-            if (st.enabled_) {
-                if (st.list_updated_[0]) {
-                    ab_detail_lbl->setText("List updated " + std::string(st.list_updated_));
-                    ab_detail_lbl->setVisibility(true);
-                }
-            } else {
-                ab_detail_lbl->setVisibility(false);
-            }
-        });
-    auto& ab_status_lbl  = ab.status_lbl;
-    auto& ab_enable_btn  = ab.enable_btn;
-    auto& ab_disable_btn = ab.disable_btn;
-    auto& update_ab_ui   = ab.update;
-    ab_enable_btn->setColor({0.20f, 0.55f, 0.85f, 1.0f});
-    ab_disable_btn->setColor({0.45f, 0.20f, 0.20f, 1.0f});
-
-    auto ab_update_btn = std::make_shared<ButtonWidget>("↺ Update List", []() {
-        if (!g_shell_xbus) return;
-        g_shell_xbus->Call("com.freebsdx.AdBlock",
-            static_cast<uint32_t>(AdBlockOpcode::UpdateList), {}, nullptr);
-    });
-    ab_update_btn->setFixedSize(110, 26);
-
-    auto ab_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        ab_enable_btn, std::make_shared<Spacer>(6, 1), ab_disable_btn,
-        std::make_shared<Spacer>(1, 1, true), ab_update_btn
-    });
-
-    // ── Camera & Microphone privacy ───────────────────────────────────────────
-    buildPrivacyPanel(ctx);
-    auto& cam_status_lbl    = ctx.cam_status_lbl;
-    auto& cam_block_btn     = ctx.cam_block_btn;
-    auto& cam_allow_btn     = ctx.cam_allow_btn;
-    auto& cam_row           = ctx.cam_row;
-    auto& mic_status_lbl    = ctx.mic_status_lbl;
-    auto& mic_block_btn     = ctx.mic_block_btn;
-    auto& mic_allow_btn     = ctx.mic_allow_btn;
-    auto& mic_row           = ctx.mic_row;
-    auto& update_privacy_ui = ctx.update_privacy_ui;
 
     // ── Accessibility quick panel ─────────────────────────────────────────────
     // Font size: 4 preset buttons (S / M / L / XL)
@@ -1608,78 +796,6 @@ int main() {
             });
         (*a11y_font_btns)[i]->setFixedSize(46, 28);
     }
-    auto a11y_font_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        (*a11y_font_btns)[0], std::make_shared<Spacer>(4, 1),
-        (*a11y_font_btns)[1], std::make_shared<Spacer>(4, 1),
-        (*a11y_font_btns)[2], std::make_shared<Spacer>(4, 1),
-        (*a11y_font_btns)[3],
-    });
-
-    // Cursor scale slider 1×–3×
-    auto a11y_cursor_val = std::make_shared<TextWidget>("1.0×", 11.0f);
-    a11y_cursor_val->setColor(shellTheme().textSecondary);
-    auto a11y_cursor_slider = std::make_shared<SliderWidget>(1.0f, 1.0f, 3.0f);
-    a11y_cursor_slider->setOnChanged([a11y_cursor_val](float v) {
-        a11y_cursor_val->setText(std::format("{:.1f}×", v));
-        if (!g_shell_xbus) return;
-        AccessibilityCursorRequest req{};
-        req.scale_ = v;
-        g_shell_xbus->Call("com.freebsdx.A11ySettings",
-            static_cast<uint32_t>(AccessibilitySettingsOpcode::SetCursorScale),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-    auto a11y_cursor_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("🖱", 14.0f),
-        std::make_shared<Spacer>(8, 1),
-        a11y_cursor_slider,
-        std::make_shared<Spacer>(8, 1),
-        a11y_cursor_val,
-    });
-
-    // High Contrast + Magnifier toggles
-    auto a11y_hc_switch  = std::make_shared<SwitchWidget>(false);
-    auto a11y_mag_switch = std::make_shared<SwitchWidget>(false);
-    a11y_hc_switch->setOnChanged([](bool on) {
-        if (!g_shell_xbus) return;
-        AccessibilityToggleRequest req{};
-        req.enabled_ = on ? 1u : 0u;
-        g_shell_xbus->Call("com.freebsdx.A11ySettings",
-            static_cast<uint32_t>(AccessibilitySettingsOpcode::SetHighContrast),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-    a11y_mag_switch->setOnChanged([](bool on) {
-        if (!g_shell_xbus) return;
-        AccessibilityToggleRequest req{};
-        req.enabled_ = on ? 1u : 0u;
-        g_shell_xbus->Call("com.freebsdx.A11ySettings",
-            static_cast<uint32_t>(AccessibilitySettingsOpcode::SetMagnifier),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-    auto a11y_toggle_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("High Contrast", 11.0f),
-        std::make_shared<Spacer>(6, 1),
-        a11y_hc_switch,
-        std::make_shared<Spacer>(16, 1),
-        std::make_shared<TextWidget>("Magnifier", 11.0f),
-        std::make_shared<Spacer>(6, 1),
-        a11y_mag_switch,
-    });
-
-    auto update_a11y_ui = [a11y_font_btns, a11y_cursor_slider, a11y_cursor_val,
-                           a11y_hc_switch, a11y_mag_switch]
-                          (const AccessibilityQuickSettings& st) {
-        for (int i = 0; i < 4; ++i) {
-            (*a11y_font_btns)[i]->setBackgroundColor(
-                (static_cast<uint32_t>(i) == st.font_size_preset_)
-                    ? Color{0.30f, 0.55f, 0.90f, 1.0f}
-                    : shellTheme().surface);
-        }
-        float cs = std::clamp(st.cursor_scale_, 1.0f, 3.0f);
-        a11y_cursor_slider->setValue(cs);
-        a11y_cursor_val->setText(std::format("{:.1f}×", cs));
-        a11y_hc_switch->setValue(st.high_contrast_ != 0);
-        a11y_mag_switch->setValue(st.magnifier_ != 0);
-    };
 
     // ── Color Filter ── (carved into buildColorFilterPanel; switch + type-btns +
     // type-row + mono-switch + intensity slider/val + intensity-row + update_cf_ui
@@ -1687,12 +803,6 @@ int main() {
     // timer refs unchanged.)
     buildColorFilterPanel(ctx);
     auto& cf_switch           = ctx.cf_switch;
-    auto& cf_type_btns        = ctx.cf_type_btns;
-    auto& cf_type_row         = ctx.cf_type_row;
-    auto& cf_mono_switch      = ctx.cf_mono_switch;
-    auto& cf_intensity_val    = ctx.cf_intensity_val;
-    auto& cf_intensity_slider = ctx.cf_intensity_slider;
-    auto& cf_intensity_row    = ctx.cf_intensity_row;
     auto& update_cf_ui        = ctx.update_cf_ui;
 
     // ── Media playback controls ── (carved into buildMediaPlaybackPanel; title/
@@ -1703,15 +813,10 @@ int main() {
     auto& mp_title_lbl    = ctx.mp_title_lbl;
     auto& mp_artist_lbl   = ctx.mp_artist_lbl;
     auto& mp_progress_lbl = ctx.mp_progress_lbl;
-    auto& mp_playing      = ctx.mp_playing;
-    auto& mp_play_btn     = ctx.mp_play_btn;
     auto& mp_btn_row      = ctx.mp_btn_row;
-    auto& update_mp_ui    = ctx.update_mp_ui;
 
     // ── Quick Settings Panel ─────────────────────────────────────────────────
     auto qs_wifi_switch = std::make_shared<SwitchWidget>(false);
-    auto qs_wifi_sub    = std::make_shared<TextWidget>("Not connected", 11.0f);
-    qs_wifi_sub->setColor(shellTheme().textSecondary);
     qs_wifi_switch->setOnChanged([](bool on) {
         if (!g_shell_xbus || on) return;  // on=true means reconnect (handled by Network service)
         g_shell_xbus->Call("com.freebsdx.Network",
@@ -1735,15 +840,6 @@ int main() {
     auto& ap_switch    = ctx.ap_switch;
     auto& update_ap_ui = ctx.update_ap_ui;
 
-    // ── Location Services (QS toggle) ── (carved into buildLocationServicesTogglePanel;
-    // switch/count/last + update_loc_ui escape. Aliases keep card/broadcast/reply/
-    // timer refs unchanged.)
-    buildLocationServicesTogglePanel(ctx);
-    auto& loc_switch    = ctx.loc_switch;
-    auto& loc_count_lbl = ctx.loc_count_lbl;
-    auto& loc_last_lbl  = ctx.loc_last_lbl;
-    auto& update_loc_ui = ctx.update_loc_ui;
-
     // ── Audio Output sink selector ── (carved into buildAudioOutputPanel; name-lbl/
     // pills-row + rebuild_aout escape — the per-sink pills are built in the rebuild.
     // Aliases keep card/broadcast/timer refs unchanged.)
@@ -1752,183 +848,16 @@ int main() {
     auto& aout_pills_row = ctx.aout_pills_row;
     auto& rebuild_aout   = ctx.rebuild_aout;
 
-    // Screen Timeout quick-selector ── (carved into buildScreenTimeoutPanel;
-    // aliases keep the card/broadcast/reply/timer refs unchanged. stout_hl +
-    // kStoutPresets table stay builder-local.)
-    buildScreenTimeoutPanel(ctx);
-    auto& stout_btns      = ctx.stout_btns;
-    auto& stout_cur       = ctx.stout_cur;
-    auto& stout_row       = ctx.stout_row;
-    auto& update_stout_ui = ctx.update_stout_ui;
-
     // Microphone Mute ── (carved into buildMicMutePanel; aliases keep the
     // card/broadcast/reply/timer refs unchanged.)
     buildMicMutePanel(ctx);
     auto& mic_mute_switch    = ctx.mic_mute_switch;
-    auto& mic_mute_status    = ctx.mic_mute_status;
     auto& update_mic_mute_ui = ctx.update_mic_mute_ui;
-
-    // Scroll Direction toggle
-
-    // ── Time Zone ─────────────────────────────────────────────────────────────
-    buildTimeZonePanel(ctx);
-    auto& tz_idx       = ctx.tz_idx;
-    auto& tz_name_lbl  = ctx.tz_name_lbl;
-    auto& tz_disp_lbl  = ctx.tz_disp_lbl;
-    auto& tz_time_lbl  = ctx.tz_time_lbl;
-    auto& tz_prev_btn  = ctx.tz_prev_btn;
-    auto& tz_next_btn  = ctx.tz_next_btn;
-    auto& update_tz_ui = ctx.update_tz_ui;
-
-    // ── NTP / Time Sync toggle ── (carved into buildNtpTogglePanel; switch/status/
-    // server + update_ntp_ui escape. Aliases keep card/broadcast/reply/timer refs
-    // unchanged.)
-    buildNtpTogglePanel(ctx);
-    auto& ntp_switch     = ctx.ntp_switch;
-    auto& ntp_status_lbl = ctx.ntp_status_lbl;
-    auto& ntp_server_lbl = ctx.ntp_server_lbl;
-    auto& update_ntp_ui  = ctx.update_ntp_ui;
 
     // ── Wake Lock ─────────────────────────────────────────────────────────────
     buildWakeLockPanel(ctx);
-    auto& wl_active     = ctx.wl_active;
-    auto& wl_dur_cur    = ctx.wl_dur_cur;
-    auto& wl_dur_btns   = ctx.wl_dur_btns;
     auto& wl_switch     = ctx.wl_switch;
-    auto& wl_status_lbl = ctx.wl_status_lbl;
     auto& update_wl_ui  = ctx.update_wl_ui;
-
-    // ── Remote Login (SSH daemon) ─────────────────────────────────────────────
-    buildRemoteLoginPanel(ctx);
-    auto& rl_switch    = ctx.rl_switch;
-    auto& rl_info_lbl  = ctx.rl_info_lbl;
-    auto& update_rl_ui = ctx.update_rl_ui;
-
-    // ── Language / Locale ─────────────────────────────────────────────────────
-    buildLocalePanel(ctx);
-    auto& locale_cur        = ctx.locale_cur;
-    auto& locale_btns       = ctx.locale_btns;
-    auto& locale_sub_lbl    = ctx.locale_sub_lbl;
-    auto& update_locale_ui  = ctx.update_locale_ui;
-
-    // ── Accessibility ─────────────────────────────────────────────────────────
-    buildA11yQuickPanel(ctx);
-    auto& a11y_reader_on    = ctx.a11y_reader_on;
-    auto& a11y_contrast_on  = ctx.a11y_contrast_on;
-    auto& a11y_magnify_on   = ctx.a11y_magnify_on;
-    auto& a11y_reader_btn   = ctx.a11y_reader_btn;
-    auto& a11y_contrast_btn = ctx.a11y_contrast_btn;
-    auto& a11y_magnify_btn  = ctx.a11y_magnify_btn;
-    auto& update_a11y_ui_b  = ctx.update_a11y_ui_b;
-
-    // ── Proxy Settings ────────────────────────────────────────────────────────
-    buildProxyPanel(ctx);
-    auto& proxy_mode_cur  = ctx.proxy_mode_cur;
-    auto& proxy_mode_btns = ctx.proxy_mode_btns;
-    auto& proxy_info_lbl  = ctx.proxy_info_lbl;
-    auto& update_proxy_ui = ctx.update_proxy_ui;
-
-    // ── DNS Configuration ─────────────────────────────────────────────────────
-    buildDnsConfigPanel(ctx);
-    auto& dns_resolver_lbl = ctx.dns_resolver_lbl;
-    auto& update_dns_ui    = ctx.update_dns_ui;
-
-    // Update Channel presets
-    buildUpdateChannelPanel(ctx);
-    auto& upd_ch_cur        = ctx.upd_ch_cur;
-    auto& upd_ch_btns       = ctx.upd_ch_btns;
-    auto& upd_ch_badge_lbl  = ctx.upd_ch_badge_lbl;
-    auto& upd_ch_row        = ctx.upd_ch_row;
-    auto& update_upd_ch_ui  = ctx.update_upd_ch_ui;
-
-    // ── Package Signing ───────────────────────────────────────────────────────
-    buildPackageSigningPanel(ctx);
-    auto& pkgsign_req_switch = ctx.pkgsign_req_switch;
-    auto& pkgsign_unk_switch = ctx.pkgsign_unk_switch;
-    auto& pkgsign_cur        = ctx.pkgsign_cur;
-    auto& update_pkgsign_ui  = ctx.update_pkgsign_ui;
-
-    // ── Camera Devices ── (carved into buildCameraDevicesPanel; aliases keep the
-    // card/broadcast/timer refs unchanged. CamFetcher machinery stays local.)
-    buildCameraDevicesPanel(ctx);
-    auto& cam_dev_count_lbl = ctx.cam_dev_count_lbl;
-    auto& cam_dev_col       = ctx.cam_dev_col;
-    auto& rebuild_cam_dev   = ctx.rebuild_cam_dev;
-
-    // Text Size presets ── (carved into buildTextSizePanel; aliases keep the
-    // card/broadcast/reply/timer refs unchanged. text_size_hl stays local; the
-    // text_size_row is assembled later in main() and references text_size_btns.)
-    buildTextSizePanel(ctx);
-    auto& text_size_cur       = ctx.text_size_cur;
-    auto& text_size_btns      = ctx.text_size_btns;
-    auto& update_text_size_ui = ctx.update_text_size_ui;
-
-    // Display Scaling presets ── (carved into buildDisplayScalePanel; aliases
-    // keep the card/broadcast/reply/timer refs unchanged. disp_scale_hl stays
-    // local.)
-    buildDisplayScalePanel(ctx);
-    auto& disp_scale_cur       = ctx.disp_scale_cur;
-    auto& disp_scale_btns      = ctx.disp_scale_btns;
-    auto& update_disp_scale_ui = ctx.update_disp_scale_ui;
-    auto& disp_scale_row       = ctx.disp_scale_row;
-
-    // ── System Sounds ─────────────────────────────────────────────────────────
-    // System Sounds (switch + volume slider, "{}%" value, no info)
-    auto sndfx = buildSliderTile<SystemSoundsState, SystemSoundsRequest>(
-        "com.freebsdx.SystemSounds", static_cast<uint32_t>(SystemSoundsOpcode::SetState), true,
-        &SystemSoundsRequest::enabled_, &SystemSoundsRequest::volume_pct_,
-        0.0f, 100.0f, 70.0f,
-        [](uint32_t v) { return std::format("{}%", v); },
-        [](const SystemSoundsState& st) { return st.enabled_ != 0; },
-        [](const SystemSoundsState& st) { return st.volume_pct_; },
-        nullptr);
-    auto& sndfx_enabled_sw = sndfx.sw;
-    auto& sndfx_vol_slider = sndfx.slider;
-    auto& sndfx_vol_val_lbl = sndfx.value_lbl;
-    auto& sndfx_status_lbl = sndfx.status_lbl;
-    auto& update_sndfx_ui = sndfx.update;
-    sndfx_vol_val_lbl->setColor(shellTheme().textSecondary);  // this tile's lighter grey
-
-    // ── Do Not Disturb ───────────────────────────────────────────────────────
-    // Do Not Disturb (switch + duration button row, no detail line)
-    auto dnd = buildButtonRowTile<DoNotDisturbState, DoNotDisturbRequest>(
-        "com.freebsdx.DoNotDisturb", static_cast<uint32_t>(DoNotDisturbOpcode::SetState), false,
-        &DoNotDisturbRequest::enabled_, &DoNotDisturbRequest::duration_,
-        {"Until off", "1 hour", "8 hours", "Tomorrow"}, 70, 24,
-        [](const DoNotDisturbState& st) { return st.enabled_ != 0; },
-        [](const DoNotDisturbState& st) { return st.duration_; },
-        nullptr, nullptr);
-    auto& silence_enabled_sw = dnd.sw;
-    auto& silence_dur_btns   = dnd.btns;
-    auto& silence_status_lbl = dnd.status_lbl;
-    auto& update_silence_ui  = dnd.update;
-
-    // ── Battery Health ── (carved into buildBatteryHealthPanel; aliases keep
-    // the card/broadcast/timer references unchanged)
-    buildBatteryHealthPanel(ctx);
-    auto& bhealth_info_lbl   = ctx.bhealth_info_lbl;
-    auto& update_bhealth_ui  = ctx.update_bhealth_ui;
-
-    // ── Optimized Storage ───────────────────────────────────────────────────────
-    // Optimized Storage (switch + target% slider, with a reclaimable-space info line)
-    auto ostore = buildSliderTile<OptStorageState, OptStorageRequest>(
-        "com.freebsdx.OptStorage", static_cast<uint32_t>(OptStorageOpcode::SetState), false,
-        &OptStorageRequest::enabled_, &OptStorageRequest::target_pct_,
-        5.0f, 50.0f, 10.0f,
-        [](uint32_t v) { return std::format("{}%", v); },
-        [](const OptStorageState& st) { return st.enabled_ != 0; },
-        [](const OptStorageState& st) { return st.target_pct_; },
-        [](const OptStorageState& st) {
-            return st.reclaimable_mb_ >= 1024
-                ? std::format("{:.1f} GB reclaimable", st.reclaimable_mb_ / 1024.0f)
-                : std::format("{} MB reclaimable", st.reclaimable_mb_);
-        });
-    auto& ostore_sw            = ostore.sw;
-    auto& ostore_target_slider = ostore.slider;
-    auto& ostore_target_lbl    = ostore.value_lbl;
-    auto& ostore_status_lbl    = ostore.status_lbl;
-    auto& ostore_info_lbl      = ostore.info_lbl;
-    auto& update_ostore_ui     = ostore.update;
 
     // ── Mono Audio ───────────────────────────────────────────────────────────────
     // Mono Audio (switch + balance slider; value shown as "L12"/"C"/"R8", no info)
@@ -1945,572 +874,7 @@ int main() {
         [](const MonoAudioState& st) { return st.balance_; },
         nullptr);
     auto& monoaud_sw            = monoaud.sw;
-    auto& monoaud_balance_slider = monoaud.slider;
-    auto& monoaud_balance_lbl   = monoaud.value_lbl;
-    auto& monoaud_status_lbl    = monoaud.status_lbl;
     auto& update_monoaud_ui     = monoaud.update;
-
-    // ── Mouse & Pointer ── (carved into buildMousePointerPanel; speed slider/label
-    // + natural/accel/tap switches + status + update_ptr_ui escape — ptr_speed_cur
-    // + send_ptr helper stay builder-local. Aliases keep card/broadcast/reply/timer
-    // refs unchanged.)
-    buildMousePointerPanel(ctx);
-    auto& ptr_speed_lbl    = ctx.ptr_speed_lbl;
-    auto& ptr_speed_slider = ctx.ptr_speed_slider;
-    auto& ptr_natural_sw   = ctx.ptr_natural_sw;
-    auto& ptr_accel_sw     = ctx.ptr_accel_sw;
-    auto& ptr_tap_sw       = ctx.ptr_tap_sw;
-    auto& ptr_status_lbl   = ctx.ptr_status_lbl;
-    auto& update_ptr_ui    = ctx.update_ptr_ui;
-
-    // ── Audio EQ ── (carved into buildAudioEqPanel; status-lbl + 5 sliders/value-
-    // labels + preset buttons + update_eq_ui escape — eq_gains/eq_preset_cur +
-    // eq_hl_preset/send_eq helpers + kEqPresets/kEqPresetGains stay builder-local.
-    // kEqBandNames stays a main()-local static (referenced by the card assembly).
-    // Aliases keep card/broadcast/reply/timer refs unchanged.)
-    static const char* kEqBandNames[] = {"Bass", "Lo-Mid", "Mid", "Hi-Mid", "Treble"};
-    buildAudioEqPanel(ctx);
-    auto& eq_status_lbl  = ctx.eq_status_lbl;
-    auto& eq_sliders     = ctx.eq_sliders;
-    auto& eq_val_lbls    = ctx.eq_val_lbls;
-    auto& eq_preset_btns = ctx.eq_preset_btns;
-    auto& update_eq_ui   = ctx.update_eq_ui;
-
-    // ── Location Services ── (carved into buildLocationServicesPanel; a latent
-    // panel — only the updater + rebuild pointer escape via aliases; the widgets
-    // and LocAppFetcher machinery stay builder-local.)
-    buildLocationServicesPanel(ctx);
-    auto& update_loc_policy = ctx.update_loc_policy;
-    auto& rebuild_loc       = ctx.rebuild_loc;
-
-    // ── Screen Lock ── (carved into buildScreenLockPanel; aliases keep the
-    // card/broadcast/timer references unchanged)
-    buildScreenLockPanel(ctx);
-    auto& slk_enabled_sw  = ctx.slk_enabled_sw;
-    auto& slk_require_sw  = ctx.slk_require_sw;
-    auto& slk_sleep_sw    = ctx.slk_sleep_sw;
-    auto& slk_timeout_cur = ctx.slk_timeout_cur;
-    auto& slk_status_lbl  = ctx.slk_status_lbl;
-    auto& slk_timeout_btns = ctx.slk_timeout_btns;
-    auto& slk_lock_btn    = ctx.slk_lock_btn;
-    auto& slk_hl          = ctx.slk_hl;
-    auto& update_slk_ui   = ctx.update_slk_ui;
-
-    // ── Notif Schedule ── (carved into buildNotifSchedulePanel; aliases keep
-    // the card/broadcast/timer references unchanged)
-    buildNotifSchedulePanel(ctx);
-    auto& nsch_enabled_sw    = ctx.nsch_enabled_sw;
-    auto& nsch_start_h_input = ctx.nsch_start_h_input;
-    auto& nsch_start_m_input = ctx.nsch_start_m_input;
-    auto& nsch_end_h_input   = ctx.nsch_end_h_input;
-    auto& nsch_end_m_input   = ctx.nsch_end_m_input;
-    auto& nsch_calls_sw      = ctx.nsch_calls_sw;
-    auto& nsch_alarms_sw     = ctx.nsch_alarms_sw;
-    auto& nsch_weekend_sw    = ctx.nsch_weekend_sw;
-    auto& nsch_status_lbl    = ctx.nsch_status_lbl;
-    auto& nsch_apply_btn     = ctx.nsch_apply_btn;
-    auto& update_nsch_ui     = ctx.update_nsch_ui;
-
-    // ── Thermal Zones ── (carved into buildThermalZonesPanel; aliases keep the
-    // card/broadcast/timer refs unchanged. TzFetcher machinery stays local.)
-    buildThermalZonesPanel(ctx);
-    auto& tz_count_lbl  = ctx.tz_count_lbl;
-    auto& tz_col        = ctx.tz_col;
-    auto& tz_status_lbl = ctx.tz_status_lbl;
-    auto& rebuild_tz    = ctx.rebuild_tz;
-
-    // ── DNS Config ────────────────────────────────────────────────────────────
-    auto dns_primary_input   = std::make_shared<TextInputWidget>();
-    auto dns_secondary_input = std::make_shared<TextInputWidget>();
-    auto dns_status_lbl      = std::make_shared<TextWidget>("", 10.0f);
-    dns_primary_input->setPlaceholder("Primary DNS");
-    dns_secondary_input->setPlaceholder("Secondary DNS");
-
-    auto send_dns_cfg = [dns_primary_input, dns_secondary_input,
-                         dns_status_lbl]() {
-        DnsResolverConfig cfg{};
-        auto pri = dns_primary_input->getText();
-        auto sec = dns_secondary_input->getText();
-        std::strncpy(cfg.primary_,   pri.c_str(), sizeof(cfg.primary_)   - 1);
-        std::strncpy(cfg.secondary_, sec.c_str(), sizeof(cfg.secondary_) - 1);
-        std::vector<uint8_t> payload(sizeof(cfg));
-        std::memcpy(payload.data(), &cfg, sizeof(cfg));
-        if (!g_shell_xbus) return;
-        g_shell_xbus->Call("com.freebsdx.DnsConfig",
-            static_cast<uint32_t>(DnsConfigOpcode::SetConfig), payload,
-            [dns_status_lbl](const XBusMessage&) {
-                dns_status_lbl->setText("Applied \xe2\x9c\x93");
-                dns_status_lbl->setColor(shellTheme().success);
-            });
-    };
-
-    auto update_dns_cfg_ui = [dns_primary_input, dns_secondary_input](const DnsResolverConfig& cfg) {
-        dns_primary_input->setText(std::string(cfg.primary_));
-        dns_secondary_input->setText(std::string(cfg.secondary_));
-    };
-
-    auto dns_apply_btn = std::make_shared<ButtonWidget>("Apply",
-        [send_dns_cfg, dns_status_lbl]() {
-            dns_status_lbl->setText("");
-            send_dns_cfg();
-        });
-    dns_apply_btn->setBackgroundColor({0.20f, 0.50f, 0.95f, 1.0f});
-    dns_apply_btn->setFixedSize(60, 26);
-
-    auto dns_flush_btn = std::make_shared<ButtonWidget>("Flush Cache",
-        [dns_status_lbl]() {
-            if (!g_shell_xbus) return;
-            g_shell_xbus->Call("com.freebsdx.DnsConfig",
-                static_cast<uint32_t>(DnsConfigOpcode::Flush), {},
-                [dns_status_lbl](const XBusMessage&) {
-                    dns_status_lbl->setText("Cache flushed \xe2\x9c\x93");
-                    dns_status_lbl->setColor(shellTheme().success);
-                });
-        });
-    dns_flush_btn->setBackgroundColor({0.35f, 0.35f, 0.38f, 1.0f});
-    dns_flush_btn->setFixedSize(90, 26);
-
-    // ── Wake-on-LAN ───────────────────────────────────────────────────────────
-    auto wol_col        = std::make_shared<FlexColumn>();
-    wol_col->setGap(4);
-    auto wol_count_lbl  = std::make_shared<TextWidget>("No targets", 10.0f);
-    wol_count_lbl->setColor(shellTheme().textSecondary);
-
-    // Add-target form
-    auto wol_name_input = std::make_shared<TextInputWidget>();
-    auto wol_mac_input  = std::make_shared<TextInputWidget>();
-    wol_name_input->setPlaceholder("Name\xe2\x80\xa6");
-    wol_name_input->setFlexGrow(1.0f);
-    wol_mac_input->setPlaceholder("MAC address");
-    wol_mac_input->setFlexGrow(1.0f);
-
-    auto rebuild_wol = std::make_shared<std::function<void()>>();
-
-    auto wol_add_btn = std::make_shared<ButtonWidget>("Add",
-        [wol_name_input, wol_mac_input, rebuild_wol]() {
-            if (!g_shell_xbus) return;
-            WakeOnLanTarget tgt{};
-            std::strncpy(tgt.name_, wol_name_input->getText().c_str(),
-                         sizeof(tgt.name_) - 1);
-            std::strncpy(tgt.mac_, wol_mac_input->getText().c_str(),
-                         sizeof(tgt.mac_) - 1);
-            std::vector<uint8_t> buf(sizeof(tgt));
-            std::memcpy(buf.data(), &tgt, sizeof(tgt));
-            g_shell_xbus->Call("com.freebsdx.WakeOnLan",
-                static_cast<uint32_t>(WakeOnLanOpcode::AddTarget), buf,
-                [rebuild_wol](const XBusMessage&) {
-                    if (rebuild_wol && *rebuild_wol) (*rebuild_wol)();
-                });
-            wol_name_input->setText("");
-            wol_mac_input->setText("");
-        });
-    wol_add_btn->setFixedSize(50, 26);
-    wol_add_btn->setBackgroundColor({0.20f, 0.38f, 0.22f, 1.0f});
-
-    auto wol_add_row = std::make_shared<FlexRow>(
-        std::vector<std::shared_ptr<Widget>>{
-            wol_name_input, std::make_shared<Spacer>(6, 1),
-            wol_mac_input,  std::make_shared<Spacer>(6, 1),
-            wol_add_btn});
-    wol_add_row->setAlignment(Alignment::Center);
-
-    *rebuild_wol = [wol_col, wol_count_lbl,
-                    rwol_weak = std::weak_ptr<std::function<void()>>(rebuild_wol)]() {
-        if (!g_shell_xbus) return;
-        wol_col->clearChildren();
-        struct WolFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::shared_ptr<TextWidget>   count;
-            std::function<void(uint32_t)> fetch;
-            uint32_t total{0};
-        };
-        auto pf = std::make_shared<WolFetcher>();
-        pf->col   = wol_col;
-        pf->count = wol_count_lbl;
-        pf->fetch = [pf_weak = std::weak_ptr<WolFetcher>(pf),
-                     rwol_weak](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg = page;
-            g_shell_xbus->Call("com.freebsdx.WakeOnLan",
-                static_cast<uint32_t>(WakeOnLanOpcode::ListTargets),
-                {reinterpret_cast<const uint8_t*>(&pg),
-                 reinterpret_cast<const uint8_t*>(&pg) + sizeof(pg)},
-                [pf_weak, rwol_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    WakeOnLanPage wp{};
-                    std::memcpy(&wp, resp.payload_, sizeof(wp));
-                    if (page == 0) {
-                        pf->total = wp.total_;
-                        pf->count->setText(wp.total_ == 0
-                            ? "No targets"
-                            : std::format("{} target{}", wp.total_,
-                                          wp.total_ == 1 ? "" : "s"));
-                    }
-                    if (wp.valid_) {
-                        auto name_lbl = std::make_shared<TextWidget>(
-                            std::string(wp.name_), 11.0f);
-                        name_lbl->setColor(shellTheme().text);
-                        name_lbl->setFlexGrow(1.0f);
-
-                        auto mac_lbl = std::make_shared<TextWidget>(
-                            std::string(wp.mac_), 10.0f);
-                        mac_lbl->setColor(shellTheme().textSecondary);
-
-                        std::string captured_mac(wp.mac_);
-                        auto wake_btn = std::make_shared<ButtonWidget>("Wake",
-                            [captured_mac]() {
-                                if (!g_shell_xbus) return;
-                                WakeOnLanRequest req{};
-                                std::strncpy(req.mac_, captured_mac.c_str(),
-                                             sizeof(req.mac_) - 1);
-                                std::vector<uint8_t> buf(sizeof(req));
-                                std::memcpy(buf.data(), &req, sizeof(req));
-                                g_shell_xbus->Call("com.freebsdx.WakeOnLan",
-                                    static_cast<uint32_t>(WakeOnLanOpcode::Send),
-                                    buf, nullptr);
-                            });
-                        wake_btn->setFixedSize(50, 22);
-                        wake_btn->setBackgroundColor({0.20f, 0.38f, 0.55f, 1.0f});
-
-                        std::string captured_name(wp.name_);
-                        auto rm_btn = std::make_shared<ButtonWidget>("\xe2\x9c\x95",
-                            [captured_name, rwol_weak]() {
-                                if (!g_shell_xbus) return;
-                                WakeOnLanRemoveRequest req{};
-                                std::strncpy(req.name_, captured_name.c_str(),
-                                             sizeof(req.name_) - 1);
-                                std::vector<uint8_t> buf(sizeof(req));
-                                std::memcpy(buf.data(), &req, sizeof(req));
-                                g_shell_xbus->Call("com.freebsdx.WakeOnLan",
-                                    static_cast<uint32_t>(WakeOnLanOpcode::RemoveTarget),
-                                    buf,
-                                    [rwol_weak](const XBusMessage&) {
-                                        if (auto r = rwol_weak.lock())
-                                            if (*r) (*r)();
-                                    });
-                            });
-                        rm_btn->setFixedSize(26, 22);
-                        rm_btn->setBackgroundColor(shellTheme().dangerFill);
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                name_lbl, std::make_shared<Spacer>(6, 1),
-                                mac_lbl,  std::make_shared<Spacer>(6, 1),
-                                wake_btn, std::make_shared<Spacer>(4, 1),
-                                rm_btn});
-                        row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
-                    }
-                    if (!wp.valid_ && page == 0) {
-                        auto empty = std::make_shared<TextWidget>("No saved targets", 10.0f);
-                        empty->setColor(shellTheme().textSecondary);
-                        pf->col->addChild(empty);
-                    } else if (wp.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
-    // ── Accessibility ─────────────────────────────────────────────────────────
-    auto a11y_cfg           = std::make_shared<AccessibilitySettings>();
-    auto a11y_contrast_sw   = std::make_shared<SwitchWidget>(false);
-    auto a11y_largetext_sw  = std::make_shared<SwitchWidget>(false);
-    auto a11y_magnifier_sw  = std::make_shared<SwitchWidget>(false);
-    auto a11y_mag_slider    = std::make_shared<SliderWidget>(200.0f, 100.0f, 500.0f);
-    auto a11y_mag_val_lbl   = std::make_shared<TextWidget>("200%", 10.0f);
-    a11y_mag_val_lbl->setColor(shellTheme().textSecondary);
-    auto a11y_mag_row       = std::make_shared<FlexRow>(
-        std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Scale", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            a11y_mag_slider,
-            std::make_shared<Spacer>(6, 1),
-            a11y_mag_val_lbl});
-    a11y_mag_row->setAlignment(Alignment::Center);
-    a11y_mag_row->setVisibility(false);
-    auto a11y_reader_sw     = std::make_shared<SwitchWidget>(false);
-    auto a11y_motion_sw     = std::make_shared<SwitchWidget>(false);
-    auto a11y_sticky_sw     = std::make_shared<SwitchWidget>(false);
-
-    auto send_a11y_cfg = [a11y_cfg, a11y_contrast_sw, a11y_largetext_sw,
-                          a11y_magnifier_sw, a11y_mag_slider,
-                          a11y_reader_sw, a11y_motion_sw, a11y_sticky_sw]() {
-        if (!g_shell_xbus) return;
-        AccessibilitySettings cfg{};
-        cfg.high_contrast_      = a11y_contrast_sw->value()  ? 1u : 0u;
-        cfg.large_text_         = a11y_largetext_sw->value() ? 1u : 0u;
-        cfg.magnifier_          = a11y_magnifier_sw->value() ? 1u : 0u;
-        cfg.magnifier_scale_    = static_cast<uint32_t>(a11y_mag_slider->value());
-        cfg.screen_reader_      = a11y_reader_sw->value()    ? 1u : 0u;
-        cfg.reduce_motion_      = a11y_motion_sw->value()    ? 1u : 0u;
-        cfg.sticky_keys_        = a11y_sticky_sw->value()    ? 1u : 0u;
-        cfg.slow_keys_          = a11y_cfg->slow_keys_;
-        cfg.slow_keys_delay_ms_ = a11y_cfg->slow_keys_delay_ms_;
-        cfg.bounce_keys_        = a11y_cfg->bounce_keys_;
-        cfg.cursor_size_        = a11y_cfg->cursor_size_;
-        *a11y_cfg = cfg;
-        std::vector<uint8_t> buf(sizeof(cfg));
-        std::memcpy(buf.data(), &cfg, sizeof(cfg));
-        g_shell_xbus->Call("com.freebsdx.A11yPanel",
-            static_cast<uint32_t>(AccessibilityPanelOpcode::SetSettings), buf, nullptr);
-    };
-
-    a11y_contrast_sw->setOnChanged([send_a11y_cfg](bool) { send_a11y_cfg(); });
-    a11y_largetext_sw->setOnChanged([send_a11y_cfg](bool) { send_a11y_cfg(); });
-    a11y_magnifier_sw->setOnChanged([send_a11y_cfg, a11y_mag_row](bool on) {
-        a11y_mag_row->setVisibility(on);
-        send_a11y_cfg();
-    });
-    a11y_mag_slider->setOnChanged([send_a11y_cfg, a11y_mag_val_lbl](float v) {
-        a11y_mag_val_lbl->setText(std::format("{}%", static_cast<uint32_t>(v)));
-        send_a11y_cfg();
-    });
-    a11y_reader_sw->setOnChanged([send_a11y_cfg](bool) { send_a11y_cfg(); });
-    a11y_motion_sw->setOnChanged([send_a11y_cfg](bool) { send_a11y_cfg(); });
-    a11y_sticky_sw->setOnChanged([send_a11y_cfg](bool) { send_a11y_cfg(); });
-
-    auto update_a11y_ui_c = [a11y_cfg, a11y_contrast_sw, a11y_largetext_sw,
-                           a11y_magnifier_sw, a11y_mag_row, a11y_mag_slider,
-                           a11y_mag_val_lbl, a11y_reader_sw, a11y_motion_sw,
-                           a11y_sticky_sw](const AccessibilitySettings& cfg) {
-        *a11y_cfg = cfg;
-        a11y_contrast_sw->setValue(cfg.high_contrast_ != 0);
-        a11y_largetext_sw->setValue(cfg.large_text_ != 0);
-        a11y_magnifier_sw->setValue(cfg.magnifier_ != 0);
-        float scale = std::clamp(static_cast<float>(cfg.magnifier_scale_), 100.0f, 500.0f);
-        a11y_mag_slider->setValue(scale);
-        a11y_mag_val_lbl->setText(std::format("{}%", cfg.magnifier_scale_));
-        a11y_mag_row->setVisibility(cfg.magnifier_ != 0);
-        a11y_reader_sw->setValue(cfg.screen_reader_ != 0);
-        a11y_motion_sw->setValue(cfg.reduce_motion_ != 0);
-        a11y_sticky_sw->setValue(cfg.sticky_keys_ != 0);
-    };
-
-    // ── Gesture Config ── (carved into buildGestureConfigPanel; aliases keep the
-    // card/broadcast/reply/timer refs unchanged. send_gest_cfg stays local.)
-    buildGestureConfigPanel(ctx);
-    auto& gest_cfg        = ctx.gest_cfg;
-    auto& gest_switch     = ctx.gest_switch;
-    auto& gest_swipe3_sl  = ctx.gest_swipe3_sl;
-    auto& gest_pinch_sl   = ctx.gest_pinch_sl;
-    auto& update_gest_ui  = ctx.update_gest_ui;
-
-    // ── Display Arrange ───────────────────────────────────────────────────────
-    auto disp_arr_col     = std::make_shared<FlexColumn>();
-    disp_arr_col->setGap(5);
-    auto disp_arr_count_lbl = std::make_shared<TextWidget>("", 10.0f);
-    disp_arr_count_lbl->setColor(shellTheme().textSecondary);
-
-    auto rebuild_disp_arr = std::make_shared<std::function<void()>>();
-    *rebuild_disp_arr = [disp_arr_col, disp_arr_count_lbl,
-                         rda_weak = std::weak_ptr<std::function<void()>>(rebuild_disp_arr)]() {
-        if (!g_shell_xbus) return;
-        disp_arr_col->clearChildren();
-        struct DaFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::shared_ptr<TextWidget>   count;
-            std::function<void(uint32_t)> fetch;
-            uint32_t total{0};
-        };
-        auto pf = std::make_shared<DaFetcher>();
-        pf->col       = disp_arr_col;
-        pf->count     = disp_arr_count_lbl;
-        pf->fetch = [pf_weak = std::weak_ptr<DaFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg = page;
-            g_shell_xbus->Call("com.freebsdx.DisplayArrange",
-                static_cast<uint32_t>(DisplayArrangeOpcode::GetLayout),
-                {reinterpret_cast<const uint8_t*>(&pg),
-                 reinterpret_cast<const uint8_t*>(&pg) + sizeof(pg)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    DisplayOutputPage op{};
-                    std::memcpy(&op, resp.payload_, sizeof(op));
-                    if (page == 0) pf->total = op.total_;
-                    if (op.valid_) {
-                        // Name + resolution label
-                        auto name_lbl = std::make_shared<TextWidget>(
-                            std::string(op.name_), 11.0f);
-                        name_lbl->setColor(shellTheme().text);
-                        name_lbl->setFlexGrow(1.0f);
-
-                        auto res_lbl = std::make_shared<TextWidget>(
-                            std::format("{}×{}", op.width_, op.height_), 10.0f);
-                        res_lbl->setColor(shellTheme().textSecondary);
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                name_lbl, std::make_shared<Spacer>(6, 1),
-                                res_lbl});
-                        row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
-                    }
-                    if (!op.has_more_) {
-                        pf->count->setText(std::format("{} display{}",
-                            pf->total, pf->total == 1 ? "" : "s"));
-                    } else {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
-    // ── GPU Monitor ── (carved into buildGpuMonitorPanel; aliases keep the
-    // card/broadcast/reply/timer refs unchanged.)
-    buildGpuMonitorPanel(ctx);
-    auto& gpu_name_lbl = ctx.gpu_name_lbl;
-    auto& gpu_util_lbl = ctx.gpu_util_lbl;
-    auto& gpu_vram_lbl = ctx.gpu_vram_lbl;
-    auto& gpu_temp_lbl = ctx.gpu_temp_lbl;
-    auto& gpu_fan_lbl  = ctx.gpu_fan_lbl;
-    auto& update_gpu_ui = ctx.update_gpu_ui;
-
-    // ── Admin Unlock ── (carved into buildAdminUnlockPanel; aliases keep the
-    // card/broadcast/reply refs unchanged. inputs/button stay builder-local.)
-    buildAdminUnlockPanel(ctx);
-    auto& unlock_locked     = ctx.unlock_locked;
-    auto& unlock_inputs_row = ctx.unlock_inputs_row;
-    auto& unlock_status_lbl = ctx.unlock_status_lbl;
-
-    // ── Dock Layout ── (Dock Layout + Dev Overlay presets carved into
-    // buildDevOverlayPanel; aliases keep the card/broadcast/timer refs unchanged)
-    buildDevOverlayPanel(ctx);
-    auto& dev_overlay_cur = ctx.dev_overlay_cur;
-    auto& dev_overlay_btns = ctx.dev_overlay_btns;
-    auto& dev_overlay_row = ctx.dev_overlay_row;
-    auto& update_dev_overlay_ui = ctx.update_dev_overlay_ui;
-
-    // ── XWayland ── (carved into buildXWaylandPanel; aliases keep the
-    // card/broadcast/timer references unchanged)
-    buildXWaylandPanel(ctx);
-    auto& xwl_running  = ctx.xwl_running;
-    auto& xwl_switch   = ctx.xwl_switch;
-    auto& xwl_info_lbl = ctx.xwl_info_lbl;
-    auto& update_xwl_ui = ctx.update_xwl_ui;
-
-    // ── Terminal Sessions ─────────────────────────────────────────────────────
-    auto term_sess_count_lbl = std::make_shared<TextWidget>("No sessions", 10.0f);
-    term_sess_count_lbl->setColor(shellTheme().textSecondary);
-    auto term_sess_col = std::make_shared<FlexColumn>();
-    term_sess_col->setGap(4);
-
-    auto rebuild_term_sess = std::make_shared<std::function<void()>>();
-    *rebuild_term_sess = [term_sess_col, term_sess_count_lbl,
-                          rts_weak = std::weak_ptr<std::function<void()>>(rebuild_term_sess)]() {
-        if (!g_shell_xbus) return;
-        term_sess_col->clearChildren();
-
-        struct TsFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::shared_ptr<TextWidget>   count;
-            std::function<void(uint32_t)> fetch;
-            uint32_t total{0};
-        };
-        auto pf = std::make_shared<TsFetcher>();
-        pf->col   = term_sess_col;
-        pf->count = term_sess_count_lbl;
-        pf->fetch = [pf_weak = std::weak_ptr<TsFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            TerminalSessionIdRequest req{};
-            req.session_id_ = page;
-            g_shell_xbus->Call("com.freebsdx.Terminal",
-                static_cast<uint32_t>(TerminalOpcode::ListSessions),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    TerminalListPage pg{};
-                    std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0) pf->total = pg.total_;
-                    if (page == 0 && pg.total_ == 0) {
-                        pf->count->setText("No sessions");
-                        pf->count->setColor(shellTheme().textSecondary);
-                        return;
-                    }
-                    if (page == 0) {
-                        pf->count->setText(std::format("{} session(s)", pf->total));
-                        pf->count->setColor(shellTheme().success);
-                    }
-                    for (uint32_t i = 0; i < pg.count_; ++i) {
-                        const auto& e = pg.entries_[i];
-
-                        auto dot = std::make_shared<TextWidget>(
-                            e.attached_ ? "\xe2\x97\x8f" : "\xe2\x97\x8b", 11.0f);
-                        dot->setColor(e.attached_
-                            ? shellTheme().success
-                            : shellTheme().textSecondary);
-
-                        auto name_lbl = std::make_shared<TextWidget>(
-                            std::string(e.name_), 11.0f);
-                        name_lbl->setColor(shellTheme().text);
-                        name_lbl->setFlexGrow(1.0f);
-
-                        uint32_t sid = e.id_;
-                        auto kill_btn = std::make_shared<ButtonWidget>("Kill",
-                            [sid]() {
-                                if (!g_shell_xbus) return;
-                                TerminalSessionIdRequest req2{};
-                                req2.session_id_ = sid;
-                                g_shell_xbus->Call("com.freebsdx.Terminal",
-                                    static_cast<uint32_t>(TerminalOpcode::DestroySession),
-                                    {reinterpret_cast<const uint8_t*>(&req2), sizeof(req2)},
-                                    nullptr);
-                            });
-                        kill_btn->setFixedSize(38, 22);
-                        kill_btn->setBackgroundColor(shellTheme().dangerFill);
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                dot, std::make_shared<Spacer>(4, 1),
-                                name_lbl, kill_btn});
-                        row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
-                    }
-                    if (pg.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
-    // ── Multi-Seat ── (carved into buildMultiSeatPanel; aliases keep the
-    // card/broadcast/timer refs unchanged. SeatFetcher machinery stays local.)
-    buildMultiSeatPanel(ctx);
-    auto& seat_count_lbl = ctx.seat_count_lbl;
-    auto& seat_col       = ctx.seat_col;
-    auto& rebuild_seats  = ctx.rebuild_seats;
-
-    // Color Profile presets ── (carved into buildColorProfilePanel; aliases keep
-    // the card/broadcast/reply/timer refs unchanged. color_prof_hl stays local.)
-    buildColorProfilePanel(ctx);
-    auto& color_prof_cur       = ctx.color_prof_cur;
-    auto& color_prof_btns      = ctx.color_prof_btns;
-    auto& update_color_prof_ui = ctx.update_color_prof_ui;
-    auto& color_prof_row       = ctx.color_prof_row;
-
-    auto text_size_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("A Text", 12.0f),
-        std::make_shared<Spacer>(1, 1, true),
-        (*text_size_btns)[0],
-        std::make_shared<Spacer>(4, 1),
-        (*text_size_btns)[1],
-        std::make_shared<Spacer>(4, 1),
-        (*text_size_btns)[2],
-    });
-
-    // Cursor Size presets ── (carved into buildCursorSizePanel; aliases keep the
-    // card/broadcast/reply/timer refs unchanged. cursor_size_hl stays local.)
-    buildCursorSizePanel(ctx);
-    auto& cursor_size_cur       = ctx.cursor_size_cur;
-    auto& cursor_size_btns      = ctx.cursor_size_btns;
-    auto& update_cursor_size_ui = ctx.update_cursor_size_ui;
-    auto& cursor_size_row       = ctx.cursor_size_row;
 
     // Reduce Motion toggle
     // Reduce Motion (state-label toggle: amber "Reduced" / dim "Standard")
@@ -2522,33 +886,7 @@ int main() {
         "Reduced",  Color{0.95f, 0.72f, 0.20f, 1.0f},
         "Standard", Color{0.50f, 0.50f, 0.55f, 1.0f});
     auto& reduce_motion_switch     = rmotion.sw;
-    auto& reduce_motion_status_lbl = rmotion.status_lbl;
     auto& update_reduce_motion_ui  = rmotion.update;
-
-    // Touchpad toggle
-    // Touchpad (state-label toggle: green "Enabled" / red "Disabled")
-    auto tp = buildToggleTile<TouchpadState, TouchpadRequest>(
-        "com.freebsdx.Touchpad",
-        static_cast<uint32_t>(TouchpadOpcode::SetEnabled), true,
-        &TouchpadRequest::enabled_,
-        [](const TouchpadState& st) { return st.enabled_ != 0; },
-        "Enabled",  Color{0.35f, 0.80f, 0.45f, 1.0f},
-        "Disabled", Color{0.85f, 0.35f, 0.35f, 1.0f});
-    auto& touchpad_switch     = tp.sw;
-    auto& touchpad_status_lbl = tp.status_lbl;
-    auto& update_touchpad_ui  = tp.update;
-
-    // Scroll direction (state-label toggle: text-only, colour unchanged)
-    auto scrolldir = buildToggleTile<ScrollDirState, ScrollDirRequest>(
-        "com.freebsdx.ScrollDir",
-        static_cast<uint32_t>(ScrollDirOpcode::SetNatural), false,
-        &ScrollDirRequest::natural_,
-        [](const ScrollDirState& st) { return st.natural_ != 0; },
-        "Natural",     Color{0.55f, 0.55f, 0.60f, 1.0f},
-        "Traditional", Color{0.55f, 0.55f, 0.60f, 1.0f});
-    auto& scroll_dir_switch    = scrolldir.sw;
-    auto& scroll_dir_mode_lbl  = scrolldir.status_lbl;
-    auto& update_scroll_dir_ui = scrolldir.update;
 
     auto qs_dnd_switch = std::make_shared<SwitchWidget>(false);
     qs_dnd_switch->setOnChanged([](bool on) { g_dnd = on; });
@@ -2593,117 +931,11 @@ int main() {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
 
-    // ── Night Shift slider ── (carved into buildNightShiftPanel; aliases keep
-    // the card/broadcast/timer references unchanged)
-    buildNightShiftPanel(ctx);
-    auto& qs_ns_switch     = ctx.qs_ns_switch;
-    auto& qs_ns_val        = ctx.qs_ns_val;
-    auto& qs_ns_slider     = ctx.qs_ns_slider;
-    auto& qs_ns_hdr_row    = ctx.qs_ns_hdr_row;
-    auto& qs_ns_slider_row = ctx.qs_ns_slider_row;
-    auto& send_ns_config   = ctx.send_ns_config;
-
-    // Toggle pill factory
-    auto make_qs_toggle = [](const std::string& icon, const std::string& label,
-                              std::shared_ptr<SwitchWidget> sw,
-                              std::shared_ptr<TextWidget> sub = nullptr)
-        -> std::shared_ptr<FlexColumn>
-    {
-        auto icon_w = std::make_shared<TextWidget>(icon, 22.0f);
-        auto lbl_w  = std::make_shared<TextWidget>(label, 12.0f);
-        lbl_w->setColor(shellTheme().text);
-        std::vector<std::shared_ptr<Widget>> children = {icon_w, std::make_shared<Spacer>(1,4), lbl_w};
-        if (sub) children.push_back(sub);
-        children.push_back(std::make_shared<Spacer>(1,6));
-        children.push_back(sw);
-        auto pill = std::make_shared<FlexColumn>(children);
-        pill->setBackgroundColor(withAlpha(shellTheme().surface, 0.96f));
-        pill->setPadding(12);
-        pill->setFixedSize(148, 110);   // two to a row of the panel (304 inside)
-        pill->setAlignment(Alignment::Center);
-        return pill;
-    };
-
-    auto qs_wifi_pill = make_qs_toggle("📶", "Wi-Fi",     qs_wifi_switch, qs_wifi_sub);
-    auto qs_bt_pill   = make_qs_toggle("🔵", "Bluetooth", qs_bt_switch);
-    auto qs_dnd_pill  = make_qs_toggle("🔕", "DND",       qs_dnd_switch);
-    auto qs_dark_pill = make_qs_toggle("🌙", "Dark Mode", qs_dark_switch);
-
-    auto qs_toggles_row = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            qs_wifi_pill, std::make_shared<Spacer>(8, 1), qs_bt_pill}),
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            qs_dnd_pill, std::make_shared<Spacer>(8, 1), qs_dark_pill}),
-    });
-
-    // ── Focus mode toggle ── (carved into buildFocusToggleButton; qs_dnd_switch
-    // passed by-ref (cross-coupled). focus_btn escapes; focus_lbl stays
-    // builder-local. Alias keeps the card ref unchanged.)
-    buildFocusToggleButton(ctx, qs_dnd_switch);
-    auto& focus_btn = ctx.focus_btn;
-
-    // ── Color theme presets ── (carved into buildColorThemePanel; qs_dark_switch
-    // passed by-ref (cross-coupled). labels + idx + apply_tp + preset-row escape;
-    // kPresets stays builder-local. Aliases keep card/broadcast/OnConnect refs
-    // unchanged.)
-    buildColorThemePanel(ctx, qs_dark_switch);
-    auto& tp_labels         = ctx.tp_labels;
-    auto& tp_idx            = ctx.tp_idx;
-    auto& apply_tp          = ctx.apply_tp;
-    auto& theme_presets_row = ctx.theme_presets_row;
-
-    // Slider rows
-    auto qs_bright_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("🔆", 15.0f),
-        std::make_shared<Spacer>(8, 1),
-        qs_bright_slider,
-        std::make_shared<Spacer>(8, 1),
-        qs_bright_val
-    });
-
-    // HDR / VRR quick row — populated in OnConnect after display query
-    auto qs_hdr_switch = std::make_shared<SwitchWidget>(false);
-    auto qs_vrr_switch = std::make_shared<SwitchWidget>(false);
-    auto qs_hdr_lbl    = std::make_shared<TextWidget>("HDR", 11.0f);
-    auto qs_vrr_lbl    = std::make_shared<TextWidget>("VRR", 11.0f);
-    qs_hdr_lbl->setColor(shellTheme().textSecondary);
-    qs_vrr_lbl->setColor(shellTheme().textSecondary);
-    auto qs_disp_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("🖥", 14.0f),
-        std::make_shared<Spacer>(8, 1),
-        qs_hdr_lbl, std::make_shared<Spacer>(4, 1), qs_hdr_switch,
-        std::make_shared<Spacer>(12, 1),
-        qs_vrr_lbl, std::make_shared<Spacer>(4, 1), qs_vrr_switch,
-    });
-    qs_disp_row->setVisibility(false); // shown only when at least one feature is capable
-
-    // Display Refresh Rate preset buttons ── (carved into buildRefreshRatePanel;
-    // aliases keep the card/broadcast/reply/timer refs unchanged. rrate_hl stays
-    // local.)
-    buildRefreshRatePanel(ctx);
-    auto& rrate_cur       = ctx.rrate_cur;
-    auto& rrate_mask      = ctx.rrate_mask;
-    auto& rrate_btns      = ctx.rrate_btns;
-    auto& update_rrate_ui = ctx.update_rrate_ui;
-    auto& rrate_row       = ctx.rrate_row;
-
     // ── Keyboard Backlight ── (carved into buildKeyboardBacklightPanel; aliases
     // keep the card/broadcast/timer references unchanged)
     buildKeyboardBacklightPanel(ctx);
     auto& kb_bl_switch    = ctx.kb_bl_switch;
-    auto& kb_bl_val       = ctx.kb_bl_val;
-    auto& kb_bl_slider    = ctx.kb_bl_slider;
-    auto& kb_bl_row       = ctx.kb_bl_row;
     auto& update_kb_bl_ui = ctx.update_kb_bl_ui;
-
-    auto qs_vol_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("🔊", 15.0f),
-        std::make_shared<Spacer>(8, 1),
-        qs_vol_slider,
-        std::make_shared<Spacer>(8, 1),
-        qs_vol_val
-    });
 
     // Volume preset buttons
     static constexpr int kVolPresets[] = {25, 50, 75, 100};
@@ -2746,1135 +978,47 @@ int main() {
         if (i < kNumVolPresets - 1) vol_preset_row->addChild(std::make_shared<Spacer>(4, 1));
     }
 
-    // Full Quick Settings panel (replaces old narrow quick_panel)
-    // ── Power menu (Sleep / Restart / Shut Down) ── (carved into buildPowerMenuPanel;
-    // confirm-row + sleep/restart/shutdown/lock buttons escape — the confirm label,
-    // pending opcode, Yes/Cancel buttons, and hide_confirm/make_power_btn helpers
-    // stay builder-local. Aliases keep the card refs unchanged.)
-    buildPowerMenuPanel(ctx);
-    auto& power_confirm_row  = ctx.power_confirm_row;
-    auto& power_sleep_btn    = ctx.power_sleep_btn;
-    auto& power_restart_btn  = ctx.power_restart_btn;
-    auto& power_shutdown_btn = ctx.power_shutdown_btn;
-    auto& power_lock_btn     = ctx.power_lock_btn;
-
-    // ── Auto-lock toggle ── (carved into buildAutoLockPanel; aliases keep the
-    // card/broadcast/timer references unchanged)
-    buildAutoLockPanel(ctx);
-    auto& qs_autolock_switch = ctx.qs_autolock_switch;
-    auto& qs_autolock_row    = ctx.qs_autolock_row;
-
     // ── Battery Saver toggle ── (carved into buildBatterySaverPanel; aliases
     // keep the card/broadcast references unchanged)
     buildBatterySaverPanel(ctx);
     auto& bat_saver_switch = ctx.bat_saver_switch;
-    auto& bat_saver_lbl    = ctx.bat_saver_lbl;
-    auto& bat_saver_row    = ctx.bat_saver_row;
-
-    // ── Power profile switcher ── (Presentation Mode + Power Profile carved into
-    // buildPowerProfilePanel; aliases keep the card/broadcast/timer refs unchanged)
-    buildPowerProfilePanel(ctx);
-    auto& pres_switch     = ctx.pres_switch;
-    auto& pres_status_lbl = ctx.pres_status_lbl;
-    auto& update_pres_ui  = ctx.update_pres_ui;
-    auto& pp_status_lbl   = ctx.pp_status_lbl;
-    auto& pp_row1         = ctx.pp_row1;
-    auto& pp_row2         = ctx.pp_row2;
-    auto& update_pp_ui    = ctx.update_pp_ui;
-
-    // ── DND Schedule UI ── (carved into buildDndSchedulePanel; switch + from/to
-    // labels + hdr/times rows + countdown label escape — the hour dec/inc buttons +
-    // make_hour_* helpers stay builder-local. Aliases keep card/broadcast/reply/
-    // timer refs unchanged.)
-    buildDndSchedulePanel(ctx);
-    auto& dnd_sched_switch  = ctx.dnd_sched_switch;
-    auto& dnd_from_lbl      = ctx.dnd_from_lbl;
-    auto& dnd_to_lbl        = ctx.dnd_to_lbl;
-    auto& dnd_sched_hdr     = ctx.dnd_sched_hdr;
-    auto& dnd_sched_times   = ctx.dnd_sched_times;
-    auto& dnd_countdown_lbl = ctx.dnd_countdown_lbl;
-
-    // ── Night Shift Schedule UI ── (carved into buildNightShiftSchedulePanel;
-    // switch + from/to labels + hdr/times rows escape — the hour dec/inc buttons +
-    // make_ns_hour_* helpers stay builder-local. Aliases keep card/broadcast/reply
-    // refs unchanged.)
-    buildNightShiftSchedulePanel(ctx);
-    auto& ns_sched_switch = ctx.ns_sched_switch;
-    auto& ns_from_lbl     = ctx.ns_from_lbl;
-    auto& ns_to_lbl       = ctx.ns_to_lbl;
-    auto& ns_sched_hdr    = ctx.ns_sched_hdr;
-    auto& ns_sched_times  = ctx.ns_sched_times;
 
     // ── Night Light (compositor colour-temperature control) ── (carved into
     // buildNightLightPanel; aliases keep the card/broadcast/reply/timer refs
     // unchanged. send_nl_temp / send_nl_schedule stay local to the builder.)
     buildNightLightPanel(ctx);
     auto& nl_switch       = ctx.nl_switch;
-    auto& nl_temp_val     = ctx.nl_temp_val;
-    auto& nl_slider       = ctx.nl_slider;
-    auto& nl_sched_switch = ctx.nl_sched_switch;
-    auto& nl_from_input   = ctx.nl_from_input;
-    auto& nl_to_input     = ctx.nl_to_input;
-    auto& nl_hdr_row      = ctx.nl_hdr_row;
-    auto& nl_slider_row   = ctx.nl_slider_row;
-    auto& nl_sched_hdr    = ctx.nl_sched_hdr;
-    auto& nl_sched_times  = ctx.nl_sched_times;
     auto& update_nl_ui    = ctx.update_nl_ui;
 
-    // ── Focus Mode ── (carved into buildFocusModePanel; aliases keep the
-    // card/broadcast/timer references unchanged)
-    buildFocusModePanel(ctx);
-    auto& focus_status_lbl = ctx.focus_status_lbl;
-    auto& focus_end_btn    = ctx.focus_end_btn;
-    auto& focus_dur_row    = ctx.focus_dur_row;
-    auto& focus_cat_row    = ctx.focus_cat_row;
-    auto& update_focus_ui  = ctx.update_focus_ui;
-
-    // ── Display Settings overlay ── (carved into buildDisplaySettingsPanel;
-    // aliases keep the card/broadcast/root-composition references unchanged)
-    buildDisplaySettingsPanel(ctx);
-    auto& disp_col     = ctx.disp_col;
-    auto& disp_overlay = ctx.disp_overlay;
-    auto& disp_btn     = ctx.disp_btn;
-
-    // ── Session restore ── (carved into buildSessionRestorePanel; aliases keep
-    // the card/broadcast/timer references unchanged. Takes `apps` by reference.)
-    buildSessionRestorePanel(ctx, apps);
-    auto& live_titles    = ctx.live_titles;
-    auto& sess_hdr_lbl   = ctx.sess_hdr_lbl;
-    auto& sess_switch    = ctx.sess_switch;
-    auto& sess_sw_row    = ctx.sess_sw_row;
-    auto& sess_count_lbl = ctx.sess_count_lbl;
-    auto& sess_save_row  = ctx.sess_save_row;
-
-    auto power_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        power_lock_btn,
-        std::make_shared<Spacer>(6, 1),
-        power_sleep_btn,
-        std::make_shared<Spacer>(6, 1),
-        power_restart_btn,
-        std::make_shared<Spacer>(6, 1),
-        power_shutdown_btn,
+    auto quick_media = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{mp_title_lbl, mp_artist_lbl, mp_btn_row, mp_progress_lbl});
+    quick_media->setGap(6);
+    const auto quick_level = [](const char* icon, const std::shared_ptr<SliderWidget>& slider, const std::shared_ptr<TextWidget>& says, const char* name) {
+        slider->setFlexGrow(1.0f);
+        slider->setAccessibilityLabel(name);
+        auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{std::make_shared<TextWidget>(icon, 16.0f), slider, says});
+        row->setGap(10);
+        row->setCrossAxisAlignment(CrossAxisAlignment::Center);
+        return row;
+    };
+    auto quick_says = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn});
+    quick_says->setGap(6);
+    auto quick_bt_says = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{bt_state_lbl, bt_status_lbl});
+    quick_bt_says->setGap(4);
+    ctx.quick = buildQuick({
+        .wifi = qs_wifi_switch, .bluetooth = qs_bt_switch, .airplane = ap_switch, .quiet = qs_dnd_switch, .night = nl_switch, .dark = qs_dark_switch,
+        .saver = bat_saver_switch, .microphone_off = mic_mute_switch, .awake = wl_switch, .filter = cf_switch, .mono = monoaud_sw,
+        .motion = reduce_motion_switch, .key_light = kb_bl_switch,
+        .brightness = quick_level(ICON_BRIGHTNESS, qs_bright_slider, qs_bright_val, "Brightness"),
+        .volume = quick_level(ICON_VOLUME, qs_vol_slider, qs_vol_val, "Volume"),
+        .output_name = aout_name_lbl, .outputs = aout_pills_row, .media = quick_media, .media_title = mp_title_lbl,
+        .network_says = quick_says, .wifi_password = wifi_connect_col, .networks = qp_net_list,
+        .bluetooth_says = quick_bt_says, .bluetooth_scan = bt_scan_btn, .devices = bt_devices_col,
+        .scan = [do_scan_page] { if (do_scan_page && *do_scan_page) (*do_scan_page)(0); },
     });
-
-    // ── Pomodoro Focus Timer ── (Pomodoro + Wallpaper rotation carved into
-    // buildPomodoroPanel; aliases keep the card/broadcast/timer refs unchanged)
-    buildPomodoroPanel(ctx);
-    auto& pomo_phase_lbl = ctx.pomo_phase_lbl;
-    auto& pomo_cd_lbl    = ctx.pomo_cd_lbl;
-    auto& pomo_tbar_w    = ctx.pomo_tbar_w;
-    auto& pomo_start_lbl = ctx.pomo_start_lbl;
-    auto& pomo_hdr_row   = ctx.pomo_hdr_row;
-    auto& pomo_btn_row   = ctx.pomo_btn_row;
-    auto& wp_rotate_switch = ctx.wp_rotate_switch;
-    auto& wp_folder_lbl    = ctx.wp_folder_lbl;
-    auto& wp_interval_lbl  = ctx.wp_interval_lbl;
-    auto& wp_interval_dec  = ctx.wp_interval_dec;
-    auto& wp_interval_inc  = ctx.wp_interval_inc;
-    auto& update_wp_interval_lbl = ctx.update_wp_interval_lbl;
-
-    // ── Per-workspace wallpaper strip ── (carved into buildWorkspaceWallpaperPanel;
-    // open-fn (body wired in OnConnect) + btns + update-hl + hdr/row escape. Aliases
-    // keep the card/broadcast/timer refs unchanged.)
-    buildWorkspaceWallpaperPanel(ctx);
-    auto& ws_wp_open_fn   = ctx.ws_wp_open_fn;
-    auto& ws_wp_btns      = ctx.ws_wp_btns;
-    auto& ws_wp_update_hl = ctx.ws_wp_update_hl;
-    auto& ws_wp_hdr_lbl   = ctx.ws_wp_hdr_lbl;
-    auto& ws_wp_row       = ctx.ws_wp_row;
-
-    // ── Keyboard layout switcher ── (carved into buildKeyboardLayoutPanel;
-    // aliases keep the card/broadcast/timer references unchanged)
-    buildKeyboardLayoutPanel(ctx);
-    auto& kb_active_lbl = ctx.kb_active_lbl;
-    auto& kb_layout_row = ctx.kb_layout_row;
-
-    auto wp_rotate_hdr = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("🖼 Wallpaper Rotation", 13.0f),
-        std::make_shared<Spacer>(1, 1, true),
-        wp_rotate_switch
-    });
-    auto wp_interval_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("Interval:", 12.0f),
-        std::make_shared<Spacer>(6, 1),
-        wp_interval_dec,
-        std::make_shared<Spacer>(6, 1),
-        wp_interval_lbl,
-        std::make_shared<Spacer>(6, 1),
-        wp_interval_inc
-    });
-
-    // Network data usage label
-    auto qp_data_w = std::make_shared<TextWidget>("", 12.0f);
-    qp_data_w->setColor({0.55f, 0.75f, 0.55f, 1.0f});
-
-    auto qs_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        // Header
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Quick Settings", 17.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            disp_btn,
-        }),
-        std::make_shared<Spacer>(1, 14),
-        // Airplane Mode
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("✈ Airplane Mode", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            ap_switch,
-        }),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 10),
-        // NTP / Time Sync
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x95\x90 Time Sync", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            ntp_status_lbl,
-            std::make_shared<Spacer>(8, 1),
-            ntp_switch,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        ntp_server_lbl,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 10),
-        // Time Zone
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x95\x90 Time Zone", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            tz_prev_btn,
-            std::make_shared<Spacer>(6, 1),
-            tz_name_lbl,
-            std::make_shared<Spacer>(6, 1),
-            tz_next_btn,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            tz_disp_lbl,
-            std::make_shared<Spacer>(10, 1),
-            tz_time_lbl,
-        }),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 10),
-        // DNS Configuration
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x9b\xa1 DNS", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            dns_resolver_lbl,
-        }),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 10),
-        // Proxy Settings
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x8c\x90 Proxy", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            (*proxy_mode_btns)[0],
-            std::make_shared<Spacer>(4, 1),
-            (*proxy_mode_btns)[1],
-            std::make_shared<Spacer>(4, 1),
-            (*proxy_mode_btns)[2],
-        }),
-        std::make_shared<Spacer>(1, 4),
-        proxy_info_lbl,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 10),
-        // Remote Login
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x94\x90 Remote Login", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            rl_switch,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        rl_info_lbl,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 10),
-        // Language / Locale
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x8c\x8d Language", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            (*locale_btns)[0],
-            std::make_shared<Spacer>(4, 1),
-            (*locale_btns)[1],
-            std::make_shared<Spacer>(4, 1),
-            (*locale_btns)[2],
-            std::make_shared<Spacer>(4, 1),
-            (*locale_btns)[3],
-        }),
-        std::make_shared<Spacer>(1, 4),
-        locale_sub_lbl,
-        std::make_shared<Spacer>(1, 10),
-        // Toggles
-        qs_toggles_row,
-        std::make_shared<Spacer>(1, 10),
-        // Media controls
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 8),
-        mp_title_lbl,
-        mp_artist_lbl,
-        std::make_shared<Spacer>(1, 4),
-        mp_btn_row,
-        std::make_shared<Spacer>(1, 4),
-        mp_progress_lbl,
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<DividerWidget>(0.4f),
-        std::make_shared<Spacer>(1, 8),
-        // Theme presets
-        theme_presets_row,
-        std::make_shared<Spacer>(1, 8),
-        // Focus mode
-        focus_btn,
-        std::make_shared<Spacer>(1, 10),
-        // Wake Lock
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xe2\x98\x80 Keep Awake", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            (*wl_dur_btns)[0],
-            std::make_shared<Spacer>(4, 1),
-            (*wl_dur_btns)[1],
-            std::make_shared<Spacer>(4, 1),
-            (*wl_dur_btns)[2],
-            std::make_shared<Spacer>(8, 1),
-            wl_switch,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        wl_status_lbl,
-        std::make_shared<Spacer>(1, 10),
-        // DND Schedule
-        dnd_sched_hdr,
-        std::make_shared<Spacer>(1, 6),
-        dnd_sched_times,
-        std::make_shared<Spacer>(1, 4),
-        dnd_countdown_lbl,
-        std::make_shared<Spacer>(1, 10),
-        // Brightness
-        qs_bright_row,
-        std::make_shared<Spacer>(1, 8),
-        qs_disp_row,
-        std::make_shared<Spacer>(1, 8),
-        rrate_row,
-        std::make_shared<Spacer>(1, 10),
-        // Keyboard Backlight
-        kb_bl_row,
-        std::make_shared<Spacer>(1, 6),
-        // Night Shift
-        qs_ns_hdr_row,
-        std::make_shared<Spacer>(1, 6),
-        qs_ns_slider_row,
-        std::make_shared<Spacer>(1, 8),
-        ns_sched_hdr,
-        std::make_shared<Spacer>(1, 6),
-        ns_sched_times,
-        std::make_shared<Spacer>(1, 10),
-        // Night Light (compositor gamma / colour-temperature)
-        nl_hdr_row,
-        std::make_shared<Spacer>(1, 6),
-        nl_slider_row,
-        std::make_shared<Spacer>(1, 6),
-        nl_sched_hdr,
-        std::make_shared<Spacer>(1, 4),
-        nl_sched_times,
-        std::make_shared<Spacer>(1, 10),
-        // Focus Mode
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🎯 Focus", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            focus_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        focus_dur_row,
-        std::make_shared<Spacer>(1, 6),
-        focus_cat_row,
-        std::make_shared<Spacer>(1, 10),
-        // Volume
-        qs_vol_row,
-        std::make_shared<Spacer>(1, 6),
-        vol_preset_row,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Audio Output ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🔊 Output", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            aout_name_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        aout_pills_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // Network section
-        std::make_shared<TextWidget>("Network", 13.0f),
-        std::make_shared<Spacer>(1, 8),
-        qp_conn_w, qp_ip_w, qp_signal_w, qp_bw_w,
-        net_rx_spark_lbl, net_tx_spark_lbl,
-        qp_data_w,
-        std::make_shared<Spacer>(1, 8),
-        qp_disc_btn,
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<ButtonWidget>("Scan", [do_scan_page]() {
-            if (do_scan_page && *do_scan_page) (*do_scan_page)(0);
-        }),
-        std::make_shared<Spacer>(1, 6),
-        wifi_connect_col,
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<ScrollViewWidget>(qp_net_list),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Bluetooth ─────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🔵 Bluetooth", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            bt_state_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        bt_toggle_row,
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Paired Devices", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            bt_scan_btn,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        bt_status_lbl,
-        bt_devices_col,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── VPN ──────────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🔒 VPN", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            vpn_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        vpn_info_lbl,
-        std::make_shared<Spacer>(1, 6),
-        vpn_iface_input,
-        std::make_shared<Spacer>(1, 6),
-        vpn_btn_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Game Mode ─────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🎮 Game Mode", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            gm_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        gm_app_lbl,
-        std::make_shared<Spacer>(1, 6),
-        gm_btn_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Wi-Fi Hotspot ─────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("📡 Hotspot", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            hs_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        hs_btn_row,
-        std::make_shared<Spacer>(1, 6),
-        hs_cfg_row1,
-        std::make_shared<Spacer>(1, 4),
-        hs_cfg_row2,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Screen Cast ───────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("📺 Cast", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            cast_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        cast_elapsed_lbl,
-        std::make_shared<Spacer>(1, 6),
-        cast_ctrl_row,
-        std::make_shared<Spacer>(1, 6),
-        cast_receiver_col,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Remote Desktop ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🖥 Remote Desktop", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            rd_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        rd_btn_row,
-        std::make_shared<Spacer>(1, 6),
-        rd_pass_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Firewall ──────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🛡 Firewall", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            fw_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        fw_btn_row,
-        std::make_shared<Spacer>(1, 6),
-        fw_blockall_btn,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── DNS Ad-Blocker ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🚫 Ad Blocker", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            ab_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        ab_detail_lbl,
-        std::make_shared<Spacer>(1, 6),
-        ab_btn_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Privacy ───────────────────────────────────────────────────────────
-        std::make_shared<TextWidget>("🔏 Privacy", 13.0f),
-        std::make_shared<Spacer>(1, 6),
-        cam_row,
-        std::make_shared<Spacer>(1, 6),
-        mic_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Accessibility ─────────────────────────────────────────────────────
-        std::make_shared<TextWidget>("♿ Accessibility", 13.0f),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Font", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            a11y_font_row,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        a11y_cursor_row,
-        std::make_shared<Spacer>(1, 6),
-        a11y_toggle_row,
-        std::make_shared<Spacer>(1, 10),
-        // ── Color Filter ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🎨 Color Filter", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            cf_switch,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        cf_type_row,
-        std::make_shared<Spacer>(1, 6),
-        cf_intensity_row,
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Monochrome", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            cf_mono_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Location Services ─────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("📍 Location", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            loc_count_lbl,
-            std::make_shared<Spacer>(6, 1),
-            loc_switch,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        loc_last_lbl,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Screen Timeout ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("⏱ Timeout", 12.0f),
-        }),
-        std::make_shared<Spacer>(1, 6),
-        stout_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Microphone Mute ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("🎤 Mic", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            mic_mute_status,
-            std::make_shared<Spacer>(8, 1),
-            mic_mute_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Camera Devices ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x93\xb7 Camera", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            cam_dev_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        cam_dev_col,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // (Update Channel: not shown till there are two channels.)
-        // ── Package Signing ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x94\x8f Require Signed", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            pkgsign_req_switch,
-        }),
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Allow Unknown", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            pkgsign_unk_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Display Scaling ───────────────────────────────────────────────────
-        disp_scale_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Color Profile ─────────────────────────────────────────────────────
-        color_prof_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Text Size ─────────────────────────────────────────────────────────
-        text_size_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Cursor Size ───────────────────────────────────────────────────────
-        cursor_size_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Reduce Motion ─────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x8e\x9e Motion", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            reduce_motion_status_lbl,
-            std::make_shared<Spacer>(8, 1),
-            reduce_motion_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Touchpad ──────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x96\xb1 Touchpad", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            touchpad_status_lbl,
-            std::make_shared<Spacer>(8, 1),
-            touchpad_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Scroll Direction ──────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x96\xb1 Scroll", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            scroll_dir_mode_lbl,
-            std::make_shared<Spacer>(8, 1),
-            scroll_dir_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Dev Overlay ───────────────────────────────────────────────────────
-        dev_overlay_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── XWayland ──────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\xaa\x9f XWayland", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            xwl_switch,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        xwl_info_lbl,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Terminal Sessions ─────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xe2\x8c\xa8 Terminal", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            term_sess_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        term_sess_col,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Multi-Seat ────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\xaa\x91 Seats", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            seat_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        seat_col,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Power Profile ─────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("⚡ Power Profile", 13.0f),
-            std::make_shared<Spacer>(8, 1),
-            pp_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 8),
-        pp_row1,
-        std::make_shared<Spacer>(1, 6),
-        pp_row2,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Presentation Mode ─────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x96\xa5 Presentation", 13.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            pres_status_lbl,
-            std::make_shared<Spacer>(8, 1),
-            pres_switch,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        qs_autolock_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── GPU Monitor ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x96\xa5 GPU", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            gpu_util_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            gpu_name_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            gpu_vram_lbl,
-            std::make_shared<Spacer>(8, 1),
-            gpu_temp_lbl,
-            std::make_shared<Spacer>(8, 1),
-            gpu_fan_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Display Arrange ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x96\xb5 Displays", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            disp_arr_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        disp_arr_col,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Gesture Config ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x91\x86 Gestures", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            gest_switch,
-        }),
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Swipe", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            gest_swipe3_sl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Pinch", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            gest_pinch_sl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── System Sounds ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x94\x8a System Sounds", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            sndfx_enabled_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Volume", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            sndfx_vol_slider,
-            std::make_shared<Spacer>(6, 1),
-            sndfx_vol_val_lbl,
-        }),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            sndfx_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Do Not Disturb ──────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x8c\x99 Do Not Disturb", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            silence_enabled_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            (*silence_dur_btns)[0], std::make_shared<Spacer>(4, 1),
-            (*silence_dur_btns)[1], std::make_shared<Spacer>(4, 1),
-            (*silence_dur_btns)[2], std::make_shared<Spacer>(4, 1),
-            (*silence_dur_btns)[3],
-        }),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            silence_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Battery Health ──────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x94\x8b Battery Health", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-        }),
-        std::make_shared<Spacer>(1, 4),
-        bhealth_info_lbl,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Optimized Storage ───────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x92\xbe Optimized Storage", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            ostore_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Free target", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            ostore_target_slider,
-            std::make_shared<Spacer>(6, 1),
-            ostore_target_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        ostore_info_lbl,
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            ostore_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Mono Audio ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x94\x8a Mono Audio", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            monoaud_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Balance", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            monoaud_balance_slider,
-            std::make_shared<Spacer>(6, 1),
-            monoaud_balance_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            monoaud_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Mouse & Pointer ───────────────────────────────────────────────────
-        std::make_shared<TextWidget>("\xf0\x9f\x96\xb1 Mouse & Pointer", 12.0f),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Speed", 11.0f),
-            std::make_shared<Spacer>(8, 1),
-            ptr_speed_slider,
-            std::make_shared<Spacer>(6, 1),
-            ptr_speed_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Natural scroll", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            ptr_natural_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Acceleration", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            ptr_accel_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Tap to click", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            ptr_tap_sw,
-        }),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            ptr_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Audio EQ ──────────────────────────────────────────────────────────
-        std::make_shared<TextWidget>("\xf0\x9f\x8e\x9a Audio EQ", 12.0f),
-        std::make_shared<Spacer>(1, 6),
-        // Preset pills row
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            (*eq_preset_btns)[0], std::make_shared<Spacer>(4, 1),
-            (*eq_preset_btns)[1], std::make_shared<Spacer>(4, 1),
-            (*eq_preset_btns)[2], std::make_shared<Spacer>(4, 1),
-            (*eq_preset_btns)[3], std::make_shared<Spacer>(4, 1),
-            (*eq_preset_btns)[4],
-        }),
-        std::make_shared<Spacer>(1, 8),
-        // Per-band rows
-        [&]() -> std::shared_ptr<FlexColumn> {
-            auto col = std::make_shared<FlexColumn>();
-            col->setGap(4);
-            for (int b = 0; b < 5; ++b) {
-                col->addChild(std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                    [&]() -> std::shared_ptr<TextWidget> {
-                        auto lbl = std::make_shared<TextWidget>(kEqBandNames[b], 10.0f);
-                        lbl->setColor(shellTheme().textSecondary);
-                        lbl->setFixedSize(46, 1);
-                        return lbl;
-                    }(),
-                    std::make_shared<Spacer>(4, 1),
-                    eq_sliders[b],
-                    std::make_shared<Spacer>(6, 1),
-                    eq_val_lbls[b],
-                }));
-            }
-            return col;
-        }(),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            eq_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Screen Lock ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x94\x92 Screen Lock", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            slk_enabled_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Auto-lock after", 11.0f),
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            (*slk_timeout_btns)[0], std::make_shared<Spacer>(4, 1),
-            (*slk_timeout_btns)[1], std::make_shared<Spacer>(4, 1),
-            (*slk_timeout_btns)[2], std::make_shared<Spacer>(4, 1),
-            (*slk_timeout_btns)[3],
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            (*slk_timeout_btns)[4], std::make_shared<Spacer>(4, 1),
-            (*slk_timeout_btns)[5],
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Require password", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            slk_require_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Lock on sleep", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            slk_sleep_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            slk_lock_btn,
-            std::make_shared<Spacer>(1, 1, true),
-            slk_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Notif Schedule ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x94\x94 Notif Schedule", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            nsch_enabled_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("From", 11.0f),
-            std::make_shared<Spacer>(6, 1),
-            nsch_start_h_input,
-            std::make_shared<TextWidget>(":", 11.0f),
-            nsch_start_m_input,
-            std::make_shared<Spacer>(12, 1),
-            std::make_shared<TextWidget>("To", 11.0f),
-            std::make_shared<Spacer>(6, 1),
-            nsch_end_h_input,
-            std::make_shared<TextWidget>(":", 11.0f),
-            nsch_end_m_input,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Allow calls", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            nsch_calls_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Allow alarms", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            nsch_alarms_sw,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("Weekends only", 11.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            nsch_weekend_sw,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            nsch_apply_btn,
-            std::make_shared<Spacer>(1, 1, true),
-            nsch_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Thermal Zones ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x8c\xa1 Thermal Zones", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            tz_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        tz_col,
-        tz_status_lbl,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── DNS Config ────────────────────────────────────────────────────────
-        std::make_shared<TextWidget>("\xf0\x9f\x94\x92 DNS Config", 12.0f),
-        std::make_shared<Spacer>(1, 6),
-        dns_primary_input,
-        std::make_shared<Spacer>(1, 4),
-        dns_secondary_input,
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            dns_apply_btn,
-            std::make_shared<Spacer>(8, 1),
-            dns_flush_btn,
-            std::make_shared<Spacer>(1, 1, true),
-            dns_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Wake-on-LAN ───────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xf0\x9f\x93\xa1 Wake-on-LAN", 12.0f),
-            std::make_shared<Spacer>(1, 1, true),
-            wol_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        wol_col,
-        std::make_shared<Spacer>(1, 6),
-        wol_add_row,
-        std::make_shared<Spacer>(1, 16),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // ── Admin Unlock (visible only when screen is locked) ─────────────────
-        unlock_inputs_row,
-        unlock_status_lbl,
-        std::make_shared<Spacer>(1, 8),
-        bat_saver_row,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        // Focus Timer
-        pomo_hdr_row,
-        std::make_shared<Spacer>(1, 8),
-        pomo_cd_lbl,
-        std::make_shared<Spacer>(1, 8),
-        pomo_btn_row,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        ws_wp_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        ws_wp_row,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 10),
-        kb_layout_row,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        wp_rotate_hdr,
-        std::make_shared<Spacer>(1, 6),
-        wp_folder_lbl,
-        std::make_shared<Spacer>(1, 6),
-        wp_interval_row,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        sess_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        sess_sw_row,
-        std::make_shared<Spacer>(1, 6),
-        sess_save_row,
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<DividerWidget>(0.5f),
-        std::make_shared<Spacer>(1, 12),
-        power_row,
-        std::make_shared<Spacer>(1, 8),
-        power_confirm_row,
-    });
-    qs_col->setPadding(18);
-    // Far taller than any screen: it scrolls. (As a plain column, all below the
-    // screen's edge was out of reach, the accessibility switches among it.)
-    auto qs_panel = std::make_shared<ScrollViewWidget>(qs_col);
-    qs_panel->setBackgroundColor(withAlpha(shellTheme().background, 0.96f));
-    qs_panel->setFixedSize(340, 920);
-    qs_panel->setStackAnchor(StackAnchor::TopRight);  // anchor near the tray, not centred
-    qs_panel->setMarginAll(14.0f);                    // float clear of the screen edge
-    qs_panel->setVisibility(false);
+    const auto qs_panel = ctx.quick.window;
 
     // Network indicator button — shows signal bars + SSID; click toggles qs_panel
-    auto net_btn = std::make_shared<ButtonWidget>("✕", [qs_panel]() {
+    auto net_btn = std::make_shared<ButtonWidget>(ICON_CLOSE, [qs_panel]() {
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
     net_btn->setPadding(6);
@@ -3888,7 +1032,7 @@ int main() {
     bt_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
 
     // Volume button — toggles qs_panel
-    auto vol_btn = std::make_shared<ButtonWidget>("🔊", [qs_panel]() {
+    auto vol_btn = std::make_shared<ButtonWidget>(ICON_VOLUME, [qs_panel]() {
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
     vol_btn->setPadding(6);
@@ -3917,7 +1061,8 @@ int main() {
     // The open windows and the pinned apps (shell_taskbar.cc).
     std::vector<SearchApp> bar_apps;
     for (const auto& app : apps) bar_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
-    const TaskbarWidgets bar = buildTaskbar(std::move(bar_apps), [live_titles](const std::vector<fbx::xshell::bar::Win>& windows) { windowsChanged(*live_titles, windows); });
+    const TaskbarWidgets bar = buildTaskbar(std::move(bar_apps), shellSettingsWindows);
+    const SnapWidgets snap = buildSnap(bar.windows);
     ctx.capture = buildCapture(bar.windows);
     const CaptureWidgets& capture = ctx.capture;
 
@@ -3937,7 +1082,7 @@ int main() {
         g_shell_xbus->Call("com.freebsdx.Backlight",
             static_cast<uint32_t>(BacklightOpcode::SetBrightness),
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        (*show_osd)("🔆", static_cast<int>(v));
+        (*show_osd)(ICON_BRIGHTNESS, static_cast<int>(v));
     });
     qs_vol_slider->setOnChanged([qs_vol_val, show_osd](float v) {
         qs_vol_val->setText(std::format("{}%", static_cast<int>(v)));
@@ -3948,7 +1093,7 @@ int main() {
         g_shell_xbus->Call("com.freebsdx.Audio",
             static_cast<uint32_t>(AudioOpcode::SetVolume),
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        (*show_osd)("🔊", static_cast<int>(v));
+        (*show_osd)(ICON_VOLUME, static_cast<int>(v));
     });
 
     // ── Updates button ── (carved into buildUpdatesButtonPanel; aliases keep
@@ -3988,7 +1133,7 @@ int main() {
     // start_menu above) so the toggle works once they're assigned below.
     std::shared_ptr<FlexColumn> vkb_anchor;
     std::shared_ptr<FlexColumn> vkb_panel;
-    auto vkb_btn = std::make_shared<ButtonWidget>("\xe2\x8c\xa8", [&vkb_anchor, &vkb_panel]() {
+    auto vkb_btn = std::make_shared<ButtonWidget>(ICON_KEYBOARD, [&vkb_anchor, &vkb_panel]() {
         if (!vkb_anchor) return;
         bool show = !vkb_anchor->isVisible();
         vkb_anchor->setVisibility(show);
@@ -3996,13 +1141,15 @@ int main() {
     });
     vkb_btn->setPadding(6);
     vkb_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-    auto weather_btn = std::make_shared<ButtonWidget>("--°");
-    weather_btn->setFontSize(12.0f);
-    weather_btn->setPadding(6);
-    weather_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-    weather_btn->setColor(0.75f, 0.80f, 0.95f, 1.0f);
 
+    // ── The widgets board (#40): its button, the weather now, at the left end ── (shell_widgets.cc)
+    {
+        std::vector<SearchApp> board_apps;
+        for (const auto& app : apps) board_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
+        ctx.widgets = buildBoard(std::move(board_apps));
+    }
     auto taskbar = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
+        ctx.widgets.button, std::make_shared<Spacer>(10, 1),
         start_btn, std::make_shared<Spacer>(20, 1),
         bar.icons, std::make_shared<Spacer>(1, 1, true),
         capture.mark,
@@ -4011,7 +1158,6 @@ int main() {
         bt_btn,  std::make_shared<Spacer>(8, 1),
         vkb_btn, std::make_shared<Spacer>(8, 1),
         net_btn, std::make_shared<Spacer>(20, 1),
-        pomo_tbar_w, std::make_shared<Spacer>(10, 1),
         updates_btn, std::make_shared<Spacer>(6, 1),
         bat_btn, std::make_shared<Spacer>(4, 1),
         notif_tbar_btn, std::make_shared<Spacer>(8, 1),
@@ -4038,2828 +1184,30 @@ int main() {
     // ── Notifications ── (shell_notices.cc)
     const NoticeWidgets notices = buildNotices();
 
-    // ── App Notifications section ─────────────────────────────────────────────
-    // known_apps: app names seen in this session (populated from notification broadcasts)
-    // muted_apps: apps muted server-side (populated from GetMutedApps on connect)
-    auto known_apps = std::make_shared<std::vector<std::string>>();
-    auto muted_apps = std::make_shared<std::set<std::string>>();
-
-    auto app_notif_col = std::make_shared<FlexColumn>();
-    app_notif_col->setGap(2);
-
-    // rebuild_app_list: re-renders the per-app toggle rows
-    auto rebuild_app_list = std::make_shared<std::function<void()>>();
-    *rebuild_app_list = [known_apps, muted_apps, app_notif_col, rebuild_app_list]() {
-        app_notif_col->clearChildren();
-        if (known_apps->empty()) {
-            auto lbl = std::make_shared<TextWidget>("No apps yet", 12.0f);
-            lbl->setColor(shellTheme().textSecondary);
-            lbl->setPadding(8);
-            app_notif_col->addChild(lbl);
-            return;
-        }
-        for (const auto& app : *known_apps) {
-            bool is_muted = muted_apps->count(app) > 0;
-            auto name_lbl = std::make_shared<TextWidget>(app, 13.0f);
-            name_lbl->setColor(shellTheme().text);
-
-            auto sw = std::make_shared<SwitchWidget>(!is_muted);
-            std::string app_copy = app;
-            sw->setOnChanged([app_copy, muted_apps, rebuild_app_list](bool on) {
-                if (!g_shell_xbus) return;
-                NotifAppMuteRequest req{};
-                std::strncpy(req.app_name_, app_copy.c_str(),
-                             sizeof(req.app_name_) - 1);
-                auto op = on ? NotificationOpcode::UnmuteApp
-                             : NotificationOpcode::MuteApp;
-                g_shell_xbus->Call("com.freebsdx.Notification",
-                    static_cast<uint32_t>(op),
-                    {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                    nullptr);
-                // Optimistically update local set
-                if (on) muted_apps->erase(app_copy);
-                else     muted_apps->insert(app_copy);
-                if (*rebuild_app_list) (*rebuild_app_list)();
-            });
-
-            auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                name_lbl,
-                std::make_shared<Spacer>(1, 1, true),
-                sw
-            });
-            row->setPadding(8);
-            app_notif_col->addChild(row);
-        }
-    };
-
-    auto app_notif_hdr = std::make_shared<TextWidget>("App Notifications", 14.0f);
-    app_notif_hdr->setColor(shellTheme().textSecondary);
-
-    // ── Quick Notes mini-grid + Clipboard history mini-panel (action center) ──
-    // (carved into buildNotesMiniPanel / buildClipboardMiniPanel; *rebuild_clip_ac
-    // is wired later in OnConnect. Aliases keep the card/broadcast/timer refs
-    // unchanged.)
-    buildNotesMiniPanel(ctx);
-    buildClipboardMiniPanel(ctx);
-    auto& notes_mini_col     = ctx.notes_mini_col;
-    auto& notes_mini_hdr_row = ctx.notes_mini_hdr_row;
-    auto& rebuild_notes_mini = ctx.rebuild_notes_mini;
-    auto& clip_ac_hdr_row    = ctx.clip_ac_hdr_row;
-    auto& clip_ac_col        = ctx.clip_ac_col;
-    auto& rebuild_clip_ac    = ctx.rebuild_clip_ac;
-
-    // ── Idle auto-lock cycle selector + Contact quick-search (action center) ──
-    // (carved into buildIdleLockPanel / buildContactSearchPanel; do_contact_search
-    // is wired later in OnConnect. Aliases keep the card/broadcast refs unchanged.)
-    buildIdleLockPanel(ctx);
-    buildContactSearchPanel(ctx);
-    auto& idle_lock_btn        = ctx.idle_lock_btn;
-    auto& contact_hdr_lbl      = ctx.contact_hdr_lbl;
-    auto& contact_search_input = ctx.contact_search_input;
-    auto& contact_results_col  = ctx.contact_results_col;
-    auto& do_contact_search    = ctx.do_contact_search;
-
-    // ── App Store ─────────────────────────────────────────────────────────────
-    auto store_hdr_lbl    = std::make_shared<TextWidget>("\xf0\x9f\x9b\x8d App Store", 14.0f);
-    store_hdr_lbl->setColor(shellTheme().text);
-    auto store_status_lbl = std::make_shared<TextWidget>("", 11.0f);
-    store_status_lbl->setColor(shellTheme().textSecondary);
-    auto store_col        = std::make_shared<FlexColumn>();
-    store_col->setGap(5);
-
-    auto store_search_input = std::make_shared<TextInputWidget>();
-    store_search_input->setPlaceholder("Search apps\xe2\x80\xa6");
-    store_search_input->setFlexGrow(1.0f);
-
-    auto rebuild_store = std::make_shared<std::function<void(std::string)>>();
-    *rebuild_store = [store_col, store_status_lbl,
-                      rs_weak = std::weak_ptr<std::function<void(std::string)>>(rebuild_store)](
-                         std::string query) {
-        if (!g_shell_xbus) return;
-        store_col->clearChildren();
-        store_status_lbl->setText("Searching\xe2\x80\xa6");
-        store_status_lbl->setColor(shellTheme().textSecondary);
-
-        struct StoreFetcher {
-            std::shared_ptr<FlexColumn>         col;
-            std::shared_ptr<TextWidget>         status;
-            std::function<void(uint32_t)>       fetch;
-            uint32_t total{0};
-        };
-        auto pf = std::make_shared<StoreFetcher>();
-        pf->col    = store_col;
-        pf->status = store_status_lbl;
-
-        bool is_search = !query.empty();
-        pf->fetch = [pf_weak = std::weak_ptr<StoreFetcher>(pf),
-                     is_search, query](uint32_t page) {
-            if (!g_shell_xbus) return;
-            if (is_search) {
-                AppManagerSearchRequest req{};
-                std::strncpy(req.query_, query.c_str(), sizeof(req.query_) - 1);
-                req.page_ = page;
-                g_shell_xbus->Call("com.freebsdx.AppManager",
-                    static_cast<uint32_t>(AppManagerCatalogOpcode::SearchRemote),
-                    {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                    [pf_weak, page](const XBusMessage& resp) {
-                        auto pf = pf_weak.lock();
-                        if (!pf) return;
-                        AppManagerRemotePage pg{};
-                        std::memcpy(&pg, resp.payload_, sizeof(pg));
-                        if (page == 0) pf->total = pg.total_;
-                        if (page == 0 && (pg.total_ == 0 || !pg.valid_)) {
-                            pf->status->setText("No results");
-                            return;
-                        }
-                        if (page == 0)
-                            pf->status->setText(std::format("{} result(s)", pf->total));
-                        if (pg.valid_) {
-                            auto name_lbl = std::make_shared<TextWidget>(
-                                std::string(pg.name_), 12.0f);
-                            name_lbl->setColor(shellTheme().text);
-                            name_lbl->setFlexGrow(1.0f);
-
-                            auto cat_lbl = std::make_shared<TextWidget>(
-                                std::string(pg.category_), 10.0f);
-                            cat_lbl->setColor({0.40f, 0.65f, 0.80f, 1.0f});
-
-                            auto ver_lbl = std::make_shared<TextWidget>(
-                                std::string(pg.version_), 10.0f);
-                            ver_lbl->setColor(shellTheme().textSecondary);
-
-                            std::string app_id = std::string(pg.identifier_);
-                            bool already = (pg.installed_ != 0);
-                            auto inst_btn = std::make_shared<ButtonWidget>(
-                                already ? "Installed" : "Install",
-                                [app_id, already]() {
-                                    if (already || !g_shell_xbus) return;
-                                    AppManagerRemoteInstallRequest req{};
-                                    std::strncpy(req.identifier_, app_id.c_str(),
-                                                 sizeof(req.identifier_) - 1);
-                                    g_shell_xbus->Call("com.freebsdx.AppManager",
-                                        static_cast<uint32_t>(
-                                            AppManagerCatalogOpcode::InstallRemote),
-                                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                        nullptr);
-                                });
-                            inst_btn->setFixedSize(70, 22);
-                            inst_btn->setBackgroundColor(already
-                                ? shellTheme().surfaceRaised
-                                : Color{0.20f, 0.55f, 0.90f, 1.0f});
-
-                            auto row = std::make_shared<FlexRow>(
-                                std::vector<std::shared_ptr<Widget>>{
-                                    name_lbl, cat_lbl,
-                                    std::make_shared<Spacer>(4, 1),
-                                    ver_lbl,
-                                    std::make_shared<Spacer>(6, 1), inst_btn});
-                            row->setAlignment(Alignment::Center);
-                            pf->col->addChild(row);
-                        }
-                        if (pg.has_more_) {
-                            if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                        }
-                    });
-            } else {
-                AppManagerPageRequest req{};
-                req.page_ = page;
-                g_shell_xbus->Call("com.freebsdx.AppManager",
-                    static_cast<uint32_t>(AppManagerCatalogOpcode::ListRemote),
-                    {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                    [pf_weak, page](const XBusMessage& resp) {
-                        auto pf = pf_weak.lock();
-                        if (!pf) return;
-                        AppManagerRemotePage pg{};
-                        std::memcpy(&pg, resp.payload_, sizeof(pg));
-                        if (page == 0) pf->total = pg.total_;
-                        if (page == 0 && (pg.total_ == 0 || !pg.valid_)) {
-                            pf->status->setText("Catalog empty");
-                            return;
-                        }
-                        if (page == 0)
-                            pf->status->setText(std::format("{} app(s) available", pf->total));
-                        if (pg.valid_) {
-                            auto name_lbl = std::make_shared<TextWidget>(
-                                std::string(pg.name_), 12.0f);
-                            name_lbl->setColor(shellTheme().text);
-                            name_lbl->setFlexGrow(1.0f);
-
-                            auto cat_lbl = std::make_shared<TextWidget>(
-                                std::string(pg.category_), 10.0f);
-                            cat_lbl->setColor({0.40f, 0.65f, 0.80f, 1.0f});
-
-                            auto ver_lbl = std::make_shared<TextWidget>(
-                                std::string(pg.version_), 10.0f);
-                            ver_lbl->setColor(shellTheme().textSecondary);
-
-                            std::string app_id = std::string(pg.identifier_);
-                            bool already = (pg.installed_ != 0);
-                            auto inst_btn = std::make_shared<ButtonWidget>(
-                                already ? "Installed" : "Install",
-                                [app_id, already]() {
-                                    if (already || !g_shell_xbus) return;
-                                    AppManagerRemoteInstallRequest req{};
-                                    std::strncpy(req.identifier_, app_id.c_str(),
-                                                 sizeof(req.identifier_) - 1);
-                                    g_shell_xbus->Call("com.freebsdx.AppManager",
-                                        static_cast<uint32_t>(
-                                            AppManagerCatalogOpcode::InstallRemote),
-                                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                        nullptr);
-                                });
-                            inst_btn->setFixedSize(70, 22);
-                            inst_btn->setBackgroundColor(already
-                                ? shellTheme().surfaceRaised
-                                : Color{0.20f, 0.55f, 0.90f, 1.0f});
-
-                            auto row = std::make_shared<FlexRow>(
-                                std::vector<std::shared_ptr<Widget>>{
-                                    name_lbl, cat_lbl,
-                                    std::make_shared<Spacer>(4, 1),
-                                    ver_lbl,
-                                    std::make_shared<Spacer>(6, 1), inst_btn});
-                            row->setAlignment(Alignment::Center);
-                            pf->col->addChild(row);
-                        }
-                        if (pg.has_more_) {
-                            if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                        }
-                    });
-            }
-        };
-        pf->fetch(0);
-    };
-
-    auto store_search_btn = std::make_shared<ButtonWidget>("Search",
-        [store_search_input, rebuild_store]() {
-            if (rebuild_store && *rebuild_store)
-                (*rebuild_store)(store_search_input->getText());
-        });
-    store_search_btn->setFixedSize(64, 28);
-
-    auto store_update_btn = std::make_shared<ButtonWidget>("\xe2\x86\xbb Update",
-        [store_status_lbl]() {
-            if (!g_shell_xbus) return;
-            store_status_lbl->setText("Updating catalog\xe2\x80\xa6");
-            store_status_lbl->setColor(shellTheme().textSecondary);
-            g_shell_xbus->Call("com.freebsdx.AppManager",
-                static_cast<uint32_t>(AppManagerCatalogOpcode::UpdateCatalog),
-                {}, nullptr);
-        });
-    store_update_btn->setFixedSize(76, 26);
-
-    auto store_search_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        store_search_input, std::make_shared<Spacer>(6, 1), store_search_btn});
-    store_search_row->setAlignment(Alignment::Center);
-
-    // ── Installed Apps ────────────────────────────────────────────────────────
-    auto iapps_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\xb1 Installed Apps", 14.0f);
-    iapps_hdr_lbl->setColor(shellTheme().text);
-    auto iapps_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    iapps_count_lbl->setColor(shellTheme().textSecondary);
-    auto iapps_prog_lbl  = std::make_shared<TextWidget>("", 11.0f);
-    iapps_prog_lbl->setColor({0.35f, 0.70f, 0.95f, 1.0f});
-    iapps_prog_lbl->setVisibility(false);
-    auto iapps_col = std::make_shared<FlexColumn>();
-    iapps_col->setGap(5);
-
-    auto rebuild_iapps = std::make_shared<std::function<void()>>();
-    *rebuild_iapps = [iapps_col, iapps_count_lbl, iapps_prog_lbl,
-                      ri_weak = std::weak_ptr<std::function<void()>>(rebuild_iapps)]() {
-        if (!g_shell_xbus) return;
-        iapps_col->clearChildren();
-        iapps_prog_lbl->setVisibility(false);
-
-        struct IAppsFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::shared_ptr<TextWidget>   count;
-            std::function<void(uint32_t)> fetch;
-            uint32_t total{0};
-        };
-        auto pf = std::make_shared<IAppsFetcher>();
-        pf->col   = iapps_col;
-        pf->count = iapps_count_lbl;
-        pf->fetch = [pf_weak = std::weak_ptr<IAppsFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg_num = page;
-            g_shell_xbus->Call("com.freebsdx.AppManager",
-                static_cast<uint32_t>(AppManagerOpcode::ListApps),
-                {reinterpret_cast<const uint8_t*>(&pg_num),
-                 reinterpret_cast<const uint8_t*>(&pg_num) + sizeof(pg_num)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    AppList pg{};
-                    std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0) pf->total = pg.total_;
-                    if (page == 0 && pg.total_ == 0) {
-                        pf->count->setText("No apps installed");
-                        return;
-                    }
-                    if (page == 0)
-                        pf->count->setText(std::format("{} app(s)", pf->total));
-                    if (pg.count_ > 0) {
-                        auto name_lbl = std::make_shared<TextWidget>(
-                            std::string(pg.app_.name_), 12.0f);
-                        name_lbl->setColor(shellTheme().text);
-                        name_lbl->setFlexGrow(1.0f);
-
-                        auto ver_lbl = std::make_shared<TextWidget>(
-                            std::string(pg.app_.version_), 10.0f);
-                        ver_lbl->setColor(shellTheme().textSecondary);
-
-                        std::string app_id = std::string(pg.app_.identifier_);
-                        auto uninst_btn = std::make_shared<ButtonWidget>("Remove",
-                            [app_id]() {
-                                if (!g_shell_xbus) return;
-                                AppIdentifierRequest req{};
-                                std::strncpy(req.identifier_, app_id.c_str(),
-                                             sizeof(req.identifier_) - 1);
-                                g_shell_xbus->Call("com.freebsdx.AppManager",
-                                    static_cast<uint32_t>(AppManagerOpcode::Uninstall),
-                                    {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                    nullptr);
-                            });
-                        uninst_btn->setFixedSize(60, 22);
-                        uninst_btn->setBackgroundColor(shellTheme().dangerFill);
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                name_lbl, ver_lbl,
-                                std::make_shared<Spacer>(6, 1), uninst_btn});
-                        row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
-                    }
-                    if (pg.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
-    // ── Font Manager ──────────────────────────────────────────────────────────
-    auto fonts_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\xa4 Fonts", 14.0f);
-    fonts_hdr_lbl->setColor(shellTheme().text);
-    auto fonts_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    fonts_count_lbl->setColor(shellTheme().textSecondary);
-    auto fonts_col = std::make_shared<FlexColumn>();
-    fonts_col->setGap(4);
-
-    auto rebuild_fonts = std::make_shared<std::function<void()>>();
-    *rebuild_fonts = [fonts_col, fonts_count_lbl,
-                      rf_weak = std::weak_ptr<std::function<void()>>(rebuild_fonts)]() {
-        if (!g_shell_xbus) return;
-        fonts_col->clearChildren();
-
-        struct FontsFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::shared_ptr<TextWidget>   count;
-            std::function<void(uint32_t)> fetch;
-            uint32_t total{0};
-        };
-        auto pf = std::make_shared<FontsFetcher>();
-        pf->col   = fonts_col;
-        pf->count = fonts_count_lbl;
-        pf->fetch = [pf_weak = std::weak_ptr<FontsFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            FontPageRequest req{};
-            req.page_ = page;
-            g_shell_xbus->Call("com.freebsdx.FontManager",
-                static_cast<uint32_t>(FontManagerOpcode::ListFonts),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    FontListPage pg{};
-                    std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0) pf->total = pg.total_;
-                    if (page == 0 && pg.total_ == 0) {
-                        pf->count->setText("No fonts installed");
-                        return;
-                    }
-                    if (page == 0)
-                        pf->count->setText(std::format("{} font(s)", pf->total));
-                    if (pg.count_ > 0) {
-                        const auto& f = pg.font_;
-
-                        auto family_lbl = std::make_shared<TextWidget>(
-                            std::string(f.family_), 11.0f);
-                        family_lbl->setColor(shellTheme().text);
-                        family_lbl->setFlexGrow(1.0f);
-
-                        auto style_lbl = std::make_shared<TextWidget>(
-                            std::string(f.style_), 10.0f);
-                        style_lbl->setColor(shellTheme().textSecondary);
-
-                        auto fmt_lbl = std::make_shared<TextWidget>(
-                            std::string(f.format_), 10.0f);
-                        fmt_lbl->setColor(shellTheme().success);
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                family_lbl, style_lbl,
-                                std::make_shared<Spacer>(6, 1), fmt_lbl});
-                        row->setAlignment(Alignment::Center);
-
-                        if (f.is_user_installed_) {
-                            std::string font_path = std::string(f.path_);
-                            auto rm_btn = std::make_shared<ButtonWidget>("Remove",
-                                [font_path]() {
-                                    if (!g_shell_xbus) return;
-                                    FontRemoveRequest req{};
-                                    std::strncpy(req.path_, font_path.c_str(),
-                                                 sizeof(req.path_) - 1);
-                                    g_shell_xbus->Call("com.freebsdx.FontManager",
-                                        static_cast<uint32_t>(FontManagerOpcode::RemoveFont),
-                                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                        nullptr);
-                                });
-                            rm_btn->setFixedSize(60, 22);
-                            rm_btn->setBackgroundColor(shellTheme().dangerFill);
-                            row->addChild(std::make_shared<Spacer>(6, 1));
-                            row->addChild(rm_btn);
-                        }
-
-                        pf->col->addChild(row);
-                    }
-                    if (pg.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
-    auto fonts_refresh_btn = std::make_shared<ButtonWidget>("\xe2\x86\xba Refresh",
-        [rebuild_fonts]() {
-            if (rebuild_fonts && *rebuild_fonts) (*rebuild_fonts)();
-        });
-    fonts_refresh_btn->setFixedSize(84, 26);
-
-    // ── Startup apps section in action center ── (carved into
-    // buildStartupAppsPanel; *rebuild_startup_apps is wired later in OnConnect.
-    // Aliases keep the card/broadcast refs unchanged.)
-    buildStartupAppsPanel(ctx);
-    auto& startup_apps_hdr_lbl = ctx.startup_apps_hdr_lbl;
-    auto& startup_apps_col     = ctx.startup_apps_col;
-    auto& rebuild_startup_apps = ctx.rebuild_startup_apps;
-
-    // ── Window rules section ──────────────────────────────────────────────────
-    auto win_rules_hdr_lbl = std::make_shared<TextWidget>("📐 Window Rules", 14.0f);
-    win_rules_hdr_lbl->setColor(shellTheme().text);
-    auto win_rules_col = std::make_shared<FlexColumn>();
-    win_rules_col->setGap(4);
-    auto rebuild_win_rules = std::make_shared<std::function<void()>>();
-
-    // New-rule input field + Add button
-    auto win_rule_input = std::make_shared<TextInputWidget>();
-    win_rule_input->setPlaceholder("Window title keyword…");
-    auto win_rule_add_btn = std::make_shared<ButtonWidget>("+ Add",
-        [win_rule_input, rebuild_win_rules]() {
-            std::string kw = win_rule_input->getText();
-            if (kw.empty()) return;
-            WinRule r; r.title_match = kw;
-            g_win_rules.push_back(r);
-            saveWinRules();
-            win_rule_input->setText("");
-            if (*rebuild_win_rules) (*rebuild_win_rules)();
-        });
-    win_rule_add_btn->setFontSize(12.0f);
-    win_rule_add_btn->setFixedSize(60, 28);
-
-    auto win_rules_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        win_rules_hdr_lbl,
-        std::make_shared<Spacer>(1, 1, true),
-    });
-
-    *rebuild_win_rules = [win_rules_col]() {
-        win_rules_col->clearChildren();
-        for (int ri = 0; ri < static_cast<int>(g_win_rules.size()); ++ri) {
-            int idx = ri;
-            auto& rule = g_win_rules[idx];
-
-            // Title keyword label
-            auto kw_lbl = std::make_shared<TextWidget>(rule.title_match, 11.0f);
-            kw_lbl->setColor(shellTheme().text);
-
-            // Max toggle
-            auto max_sw = std::make_shared<SwitchWidget>(rule.maximize);
-            max_sw->setOnChanged([idx](bool v) {
-                if (idx < static_cast<int>(g_win_rules.size()))
-                    g_win_rules[idx].maximize = v;
-                saveWinRules();
-            });
-            auto max_lbl = std::make_shared<TextWidget>("Max", 10.0f);
-            max_lbl->setColor({0.55f, 0.65f, 0.75f, 1.0f});
-
-            // Always-on-top toggle
-            auto top_sw = std::make_shared<SwitchWidget>(rule.always_on_top);
-            top_sw->setOnChanged([idx](bool v) {
-                if (idx < static_cast<int>(g_win_rules.size()))
-                    g_win_rules[idx].always_on_top = v;
-                saveWinRules();
-            });
-            auto top_lbl = std::make_shared<TextWidget>("Top", 10.0f);
-            top_lbl->setColor({0.55f, 0.65f, 0.75f, 1.0f});
-
-            // Delete button
-            auto del_btn = std::make_shared<ButtonWidget>("✕",
-                [idx, win_rules_col]() {
-                    if (idx < static_cast<int>(g_win_rules.size()))
-                        g_win_rules.erase(g_win_rules.begin() + idx);
-                    saveWinRules();
-                    // Full rebuild triggered externally via the shared_ptr
-                    // Schedule via flag — we're inside the lambda, so just clear children and re-fill
-                    win_rules_col->clearChildren();
-                    for (int ri2 = 0; ri2 < static_cast<int>(g_win_rules.size()); ++ri2) {
-                        auto lbl2 = std::make_shared<TextWidget>(g_win_rules[ri2].title_match, 11.0f);
-                        lbl2->setColor(shellTheme().text);
-                        win_rules_col->addChild(lbl2);
-                    }
-                });
-            del_btn->setFontSize(10.0f);
-            del_btn->setPadding(3);
-
-            auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                kw_lbl,
-                std::make_shared<Spacer>(1, 1, true),
-                max_lbl, std::make_shared<Spacer>(3, 1), max_sw,
-                std::make_shared<Spacer>(6, 1),
-                top_lbl, std::make_shared<Spacer>(3, 1), top_sw,
-                std::make_shared<Spacer>(6, 1),
-                del_btn
-            });
-            row->setPadding(4);
-            win_rules_col->addChild(row);
-        }
-        if (g_win_rules.empty()) {
-            auto lbl = std::make_shared<TextWidget>("No rules — add one below", 11.0f);
-            lbl->setColor(shellTheme().textSecondary);
-            lbl->setPadding(4);
-            win_rules_col->addChild(lbl);
-        }
-    };
-    auto win_rule_add_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        win_rule_input, std::make_shared<Spacer>(6, 1), win_rule_add_btn
-    });
-
-    // ── Scratch pad section ── (carved into buildScratchPadPanel; aliases keep
-    // the card/broadcast/OnConnect refs unchanged. hdr_lbl + clear_btn stay
-    // local to the builder.)
-    buildScratchPadPanel(ctx);
-    auto& scratch_input   = ctx.scratch_input;
-    auto& scratch_hdr_row = ctx.scratch_hdr_row;
-
-    // ── System resource sparklines section ── (carved into buildSparklinesPanel;
-    // aliases keep the card/broadcast/timer refs unchanged.)
-    buildSparklinesPanel(ctx);
-    auto& spark_hdr_lbl = ctx.spark_hdr_lbl;
-    auto& spark_cpu_lbl = ctx.spark_cpu_lbl;
-    auto& spark_ram_lbl = ctx.spark_ram_lbl;
-
-    // ── Downloads manager ─────────────────────────────────────────────────────
-    auto dl_hdr_lbl = std::make_shared<TextWidget>("⬇ Downloads", 14.0f);
-    dl_hdr_lbl->setColor(shellTheme().text);
-    auto dl_col = std::make_shared<FlexColumn>();
-    dl_col->setGap(6);
-
-    auto rebuild_dl = std::make_shared<std::function<void()>>();
-    *rebuild_dl = [dl_col,
-                   rdl_weak = std::weak_ptr<std::function<void()>>(rebuild_dl)]() {
-        if (!g_shell_xbus) return;
-        dl_col->clearChildren();
-
-        struct DlFetcher {
-            std::shared_ptr<FlexColumn> col;
-            std::function<void(uint32_t)> fetch;
-        };
-        auto df = std::make_shared<DlFetcher>();
-        df->col = dl_col;
-        df->fetch = [df_weak = std::weak_ptr<DlFetcher>(df)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg_num = page;
-            g_shell_xbus->Call("com.freebsdx.Downloads",
-                static_cast<uint32_t>(DownloadOpcode::ListDownloads),
-                {reinterpret_cast<const uint8_t*>(&pg_num),
-                 reinterpret_cast<const uint8_t*>(&pg_num) + sizeof(pg_num)},
-                [df_weak, page](const XBusMessage& resp) {
-                    auto df = df_weak.lock();
-                    if (!df) return;
-                    DownloadPage pg{};
-                    std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0 && pg.total_ == 0) {
-                        auto empty = std::make_shared<TextWidget>("No downloads", 11.0f);
-                        empty->setColor(shellTheme().textSecondary);
-                        df->col->addChild(empty);
-                        return;
-                    }
-                    for (uint32_t i = 0; i < pg.count_; ++i) {
-                        const auto& e = pg.entries_[i];
-                        // Filename row
-                        auto name_lbl = std::make_shared<TextWidget>(
-                            std::string(e.filename_), 12.0f);
-                        name_lbl->setColor(shellTheme().text);
-
-                        // Progress / status row
-                        std::shared_ptr<Widget> status_w;
-                        if (e.state_ == 0) {
-                            // Active: mini ASCII progress bar + speed
-                            int pct = (e.total_bytes_ > 0)
-                                ? static_cast<int>(e.received_bytes_ * 20 / e.total_bytes_)
-                                : 0;
-                            std::string bar;
-                            for (int b = 0; b < 20; ++b) bar += (b < pct) ? "▓" : "░";
-                            float speed = e.speed_kbps_ / 1024.0f;
-                            auto info = std::format("{}  {:.1f} MB/s", bar, speed);
-                            auto prog_lbl = std::make_shared<TextWidget>(info, 10.0f);
-                            prog_lbl->setFontFamily("monospace");
-                            prog_lbl->setColor({0.40f, 0.75f, 0.95f, 1.0f});
-                            status_w = prog_lbl;
-                        } else if (e.state_ == 1) {
-                            // Done: size + Open button
-                            float mb = e.total_bytes_ / (1024.0f * 1024.0f);
-                            auto done_lbl = std::make_shared<TextWidget>(
-                                std::format("Done  {:.1f} MB", mb), 10.0f);
-                            done_lbl->setColor(shellTheme().success);
-                            // Open ~/Downloads/<file> with its default app (the
-                            // shell launches apps; the compositor can't).
-                            std::string fname(e.filename_, strnlen(e.filename_, sizeof(e.filename_)));
-                            auto open_btn = std::make_shared<ButtonWidget>("Open",
-                                [fname]() {
-                                    const char* home = std::getenv("HOME");
-                                    if (!g_shell_xbus || !home || fname.empty() ||
-                                        fname.find('/') != std::string::npos) return;
-                                    std::string p = std::string(home) + "/Downloads/" + fname;
-                                    openPath(p);
-                                });
-                            open_btn->setFixedSize(48, 22);
-                            auto done_row = std::make_shared<FlexRow>(
-                                std::vector<std::shared_ptr<Widget>>{done_lbl,
-                                    std::make_shared<Spacer>(1, 1, true), open_btn});
-                            done_row->setAlignment(Alignment::Center);
-                            status_w = done_row;
-                        } else {
-                            // Failed
-                            auto fail_lbl = std::make_shared<TextWidget>("Failed", 10.0f);
-                            fail_lbl->setColor(shellTheme().danger);
-                            status_w = fail_lbl;
-                        }
-
-                        auto entry = std::make_shared<FlexColumn>(
-                            std::vector<std::shared_ptr<Widget>>{name_lbl, status_w});
-                        entry->setGap(2);
-                        df->col->addChild(entry);
-                    }
-                    if (pg.has_more_) {
-                        if (auto p = df_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        df->fetch(0);
-    };
-
-    auto dl_clear_btn = std::make_shared<ButtonWidget>("🗑 Clear Completed",
-        [rebuild_dl]() {
-            if (!g_shell_xbus) return;
-            g_shell_xbus->Call("com.freebsdx.Downloads",
-                static_cast<uint32_t>(DownloadOpcode::ClearCompleted), {}, nullptr);
-            if (rebuild_dl && *rebuild_dl) (*rebuild_dl)();
-        });
-    dl_clear_btn->setFixedSize(140, 26);
-
-    // ── Package Updates ───────────────────────────────────────────────────────
-    auto pkg_hdr_lbl = std::make_shared<TextWidget>("📦 Updates", 14.0f);
-    pkg_hdr_lbl->setColor(shellTheme().text);
-    auto pkg_status_lbl = std::make_shared<TextWidget>("", 11.0f);
-    pkg_status_lbl->setColor(shellTheme().textSecondary);
-    auto pkg_col = std::make_shared<FlexColumn>();
-    pkg_col->setGap(6);
-
-    auto rebuild_pkg = std::make_shared<std::function<void()>>();
-    *rebuild_pkg = [pkg_col, pkg_status_lbl,
-                    rpkg_weak = std::weak_ptr<std::function<void()>>(rebuild_pkg)]() {
-        if (!g_shell_xbus) return;
-        pkg_col->clearChildren();
-
-        struct PkgFetcher {
-            std::shared_ptr<FlexColumn>  col;
-            std::shared_ptr<TextWidget>  status;
-            std::function<void(uint32_t)> fetch;
-            uint32_t total{0};
-        };
-        auto pf = std::make_shared<PkgFetcher>();
-        pf->col    = pkg_col;
-        pf->status = pkg_status_lbl;
-        pf->fetch = [pf_weak = std::weak_ptr<PkgFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg_num = page;
-            g_shell_xbus->Call("com.freebsdx.Packages",
-                static_cast<uint32_t>(PackageOpcode::ListUpdates),
-                {reinterpret_cast<const uint8_t*>(&pg_num),
-                 reinterpret_cast<const uint8_t*>(&pg_num) + sizeof(pg_num)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    PackagePage pg{};
-                    std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0) pf->total = pg.total_;
-                    if (page == 0 && pg.total_ == 0) {
-                        pf->status->setText("Up to date");
-                        pf->status->setColor(shellTheme().success);
-                        auto empty = std::make_shared<TextWidget>(
-                            "No pending updates", 11.0f);
-                        empty->setColor(shellTheme().textSecondary);
-                        pf->col->addChild(empty);
-                        return;
-                    }
-                    if (page == 0) {
-                        pf->status->setText(std::format("{} update(s) available",
-                                                        pf->total));
-                        pf->status->setColor(shellTheme().warning);
-                    }
-                    for (uint32_t i = 0; i < pg.count_; ++i) {
-                        const auto& e = pg.entries_[i];
-                        float mb = e.total_bytes_ / (1024.0f * 1024.0f);
-
-                        auto name_lbl = std::make_shared<TextWidget>(
-                            std::string(e.name_), 12.0f);
-                        name_lbl->setColor(shellTheme().text);
-                        name_lbl->setFlexGrow(1.0f);
-
-                        auto ver_lbl = std::make_shared<TextWidget>(
-                            std::string(e.old_ver_) + " → " + std::string(e.new_ver_),
-                            10.0f);
-                        ver_lbl->setColor(shellTheme().success);
-
-                        auto size_lbl = std::make_shared<TextWidget>(
-                            std::format("{:.1f} MB", mb), 10.0f);
-                        size_lbl->setColor(shellTheme().textSecondary);
-
-                        auto info_col = std::make_shared<FlexColumn>(
-                            std::vector<std::shared_ptr<Widget>>{ver_lbl, size_lbl});
-                        info_col->setGap(1);
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                name_lbl, info_col});
-                        row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
-                    }
-                    if (pg.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
-    auto pkg_refresh_btn = std::make_shared<ButtonWidget>("↺ Refresh", [rebuild_pkg]() {
-        if (rebuild_pkg && *rebuild_pkg) (*rebuild_pkg)();
-    });
-    pkg_refresh_btn->setFixedSize(84, 26);
-
-    auto pkg_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        pkg_refresh_btn
-    });
-
-    // ── Active Connections ────────────────────────────────────────────────────
-    auto conn_hdr_lbl = std::make_shared<TextWidget>("🔗 Active Connections", 14.0f);
-    conn_hdr_lbl->setColor(shellTheme().text);
-    auto conn_col = std::make_shared<FlexColumn>();
-    conn_col->setGap(4);
-
-    auto rebuild_conn = std::make_shared<std::function<void()>>();
-    *rebuild_conn = [conn_col,
-                     rc_weak = std::weak_ptr<std::function<void()>>(rebuild_conn)]() {
-        if (!g_shell_xbus) return;
-        conn_col->clearChildren();
-
-        struct ConnFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::function<void(uint32_t)> fetch;
-        };
-        auto pf = std::make_shared<ConnFetcher>();
-        pf->col = conn_col;
-        pf->fetch = [pf_weak = std::weak_ptr<ConnFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg_idx = page;
-            g_shell_xbus->Call("com.freebsdx.Netstat",
-                static_cast<uint32_t>(NetstatOpcode::ListConnections),
-                {reinterpret_cast<const uint8_t*>(&pg_idx), sizeof(pg_idx)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    NetstatPage pg{};
-                    std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0 && pg.total_ == 0) {
-                        auto empty = std::make_shared<TextWidget>("No active connections", 11.0f);
-                        empty->setColor(shellTheme().textSecondary);
-                        pf->col->addChild(empty);
-                        return;
-                    }
-                    for (uint32_t i = 0; i < pg.count_; ++i) {
-                        const auto& c = pg.conns_[i];
-                        std::string app_s(c.app_[0] ? c.app_ : "(unknown)");
-                        std::string remote_s(c.remote_);
-                        bool estab = std::strcmp(c.state_, "ESTABLISHED") == 0;
-
-                        auto app_lbl = std::make_shared<TextWidget>(
-                            app_s + "  " + std::string(c.proto_), 12.0f);
-                        app_lbl->setColor(shellTheme().text);
-
-                        auto remote_lbl = std::make_shared<TextWidget>(remote_s, 10.0f);
-                        remote_lbl->setColor(estab
-                            ? shellTheme().success
-                            : shellTheme().textSecondary);
-
-                        uint32_t conn_id = c.conn_id_;
-                        auto kill_btn = std::make_shared<ButtonWidget>("✕ Kill",
-                            [conn_id]() {
-                                if (!g_shell_xbus) return;
-                                NetstatKillRequest req{};
-                                req.conn_id_ = conn_id;
-                                g_shell_xbus->Call("com.freebsdx.Netstat",
-                                    static_cast<uint32_t>(NetstatOpcode::KillConnection),
-                                    {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                    nullptr);
-                            });
-                        kill_btn->setFixedSize(56, 24);
-                        kill_btn->setBackgroundColor(shellTheme().dangerFill);
-
-                        auto info_col = std::make_shared<FlexColumn>(
-                            std::vector<std::shared_ptr<Widget>>{app_lbl, remote_lbl});
-                        info_col->setGap(1);
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                info_col, std::make_shared<Spacer>(1, 1, true), kill_btn});
-                        row->setGap(6);
-                        row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
-                    }
-                    if (pg.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
-    auto conn_refresh_btn = std::make_shared<ButtonWidget>("↺ Refresh", [rebuild_conn]() {
-        if (rebuild_conn && *rebuild_conn) (*rebuild_conn)();
-    });
-    conn_refresh_btn->setFixedSize(84, 26);
-
-    // ── License & Support ── (carved into buildLicensePanel; aliases keep the
-    // card/broadcast/GetState-reply refs unchanged.)
-    buildLicensePanel(ctx);
-    auto& lic_hdr_lbl     = ctx.lic_hdr_lbl;
-    auto& lic_key_lbl     = ctx.lic_key_lbl;
-    auto& lic_tier_lbl    = ctx.lic_tier_lbl;
-    auto& lic_expiry_lbl  = ctx.lic_expiry_lbl;
-    auto& lic_seats_lbl   = ctx.lic_seats_lbl;
-    auto& lic_support_lbl = ctx.lic_support_lbl;
-    auto& lic_copy_btn    = ctx.lic_copy_btn;
-    auto& update_lic_ui   = ctx.update_lic_ui;
-
-    // ── App Permissions ───────────────────────────────────────────────────────
-    auto perm_hdr_lbl  = std::make_shared<TextWidget>("\xf0\x9f\x94\x92 App Permissions", 14.0f);
-    perm_hdr_lbl->setColor(shellTheme().text);
-    auto perm_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    perm_count_lbl->setColor(shellTheme().textSecondary);
-    auto perm_col      = std::make_shared<FlexColumn>();
-    perm_col->setGap(8);
-
-    auto rebuild_perms = std::make_shared<std::function<void()>>();
-    *rebuild_perms = [perm_col, perm_count_lbl,
-                      rp_weak = std::weak_ptr<std::function<void()>>(rebuild_perms)]() {
-        if (!g_shell_xbus) return;
-        perm_col->clearChildren();
-
-        struct PermFetcher {
-            std::shared_ptr<FlexColumn>                    col;
-            std::shared_ptr<TextWidget>                    count_lbl;
-            std::weak_ptr<std::function<void()>>           rebuild_weak;
-            uint32_t                                       total_seen{0};
-            std::shared_ptr<std::function<void(uint32_t)>> fetch;
-        };
-        auto pf = std::make_shared<PermFetcher>();
-        pf->col          = perm_col;
-        pf->count_lbl    = perm_count_lbl;
-        pf->rebuild_weak = rp_weak;
-
-        pf->fetch = std::make_shared<std::function<void(uint32_t)>>(
-            [pf](uint32_t page) {
-                if (!g_shell_xbus) return;
-                uint32_t pg = page;
-                g_shell_xbus->Call("com.freebsdx.AppPerms",
-                    static_cast<uint32_t>(AppPermOpcode::ListPerms),
-                    {reinterpret_cast<const uint8_t*>(&pg), sizeof(pg)},
-                    [pf, page](const XBusMessage& r) {
-                        AppPermPage ap{};
-                        std::memcpy(&ap, r.payload_, sizeof(ap));
-                        if (page == 0) {
-                            pf->col->clearChildren();
-                            pf->total_seen = 0;
-                        }
-                        pf->total_seen += ap.count_;
-
-                        for (uint32_t i = 0; i < ap.count_; ++i) {
-                            const AppPermEntry& e = ap.entries_[i];
-                            std::string app_id(e.app_id_);
-                            std::string app_name(e.name_);
-
-                            auto row = std::make_shared<FlexColumn>();
-                            row->setGap(4);
-
-                            auto name_lbl = std::make_shared<TextWidget>(app_name, 11.0f);
-                            name_lbl->setColor({0.40f, 0.65f, 0.95f, 1.0f});
-
-                            auto toggles = std::make_shared<FlexRow>();
-                            toggles->setGap(10);
-
-                            // Helper to make a permission toggle
-                            auto make_perm_toggle = [&](const char* label, uint32_t cur_val,
-                                                        uint32_t perm_idx) {
-                                auto lbl = std::make_shared<TextWidget>(label, 10.0f);
-                                lbl->setColor(shellTheme().textSecondary);
-                                auto sw = std::make_shared<SwitchWidget>(cur_val != 0);
-                                sw->setOnChanged([app_id, perm_idx, pf](bool on) {
-                                    if (!g_shell_xbus) return;
-                                    AppPermSetRequest req{};
-                                    std::strncpy(req.app_id_, app_id.c_str(),
-                                                 sizeof(req.app_id_) - 1);
-                                    req.perm_  = perm_idx;
-                                    req.value_ = on ? 1u : 0u;
-                                    g_shell_xbus->Call("com.freebsdx.AppPerms",
-                                        static_cast<uint32_t>(AppPermOpcode::SetPerm),
-                                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                        [pf](const XBusMessage&) {
-                                            if (auto rb = pf->rebuild_weak.lock())
-                                                if (*rb) (*rb)();
-                                        });
-                                });
-                                auto pair = std::make_shared<FlexRow>();
-                                pair->setGap(4);
-                                pair->addChild(lbl);
-                                pair->addChild(sw);
-                                return pair;
-                            };
-
-                            toggles->addChild(make_perm_toggle(
-                                "\xf0\x9f\x93\xb7", e.camera_,   0)); // 📷
-                            toggles->addChild(make_perm_toggle(
-                                "\xf0\x9f\x8e\xa4", e.mic_,      1)); // 🎤
-                            toggles->addChild(make_perm_toggle(
-                                "\xf0\x9f\x93\x8d", e.location_, 2)); // 📍
-
-                            row->addChild(name_lbl);
-                            row->addChild(toggles);
-                            pf->col->addChild(row);
-                        }
-
-                        uint32_t n = pf->total_seen;
-                        pf->count_lbl->setText(n == 0 ? "No apps"
-                            : std::format("{} app{}", n, n != 1 ? "s" : ""));
-
-                        if (ap.has_more_ && pf->fetch)
-                            (*pf->fetch)(page + 1);
-                        else if (n == 0)
-                            pf->col->addChild(
-                                std::make_shared<TextWidget>("No apps with permissions.", 11.0f));
-                    });
-            });
-        (*pf->fetch)(0);
-    };
-
-    // ── Input Methods ─────────────────────────────────────────────────────────
-    auto im_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x8c\xa8 Input Methods", 14.0f);
-    im_hdr_lbl->setColor(shellTheme().text);
-    auto im_active_lbl = std::make_shared<TextWidget>("", 11.0f);
-    im_active_lbl->setColor(shellTheme().success);
-    auto im_col        = std::make_shared<FlexColumn>();
-    im_col->setGap(6);
-
-    auto rebuild_im = std::make_shared<std::function<void()>>();
-    *rebuild_im = [im_col, im_active_lbl,
-                   ri_weak = std::weak_ptr<std::function<void()>>(rebuild_im)]() {
-        if (!g_shell_xbus) return;
-        im_col->clearChildren();
-
-        struct ImFetcher {
-            std::shared_ptr<FlexColumn>                    col;
-            std::shared_ptr<TextWidget>                    active_lbl;
-            std::weak_ptr<std::function<void()>>           rebuild_weak;
-            std::shared_ptr<std::function<void(uint32_t)>> fetch;
-        };
-        auto imf = std::make_shared<ImFetcher>();
-        imf->col        = im_col;
-        imf->active_lbl = im_active_lbl;
-        imf->rebuild_weak = ri_weak;
-
-        imf->fetch = std::make_shared<std::function<void(uint32_t)>>(
-            [imf](uint32_t page) {
-                if (!g_shell_xbus) return;
-                uint32_t pg = page;
-                g_shell_xbus->Call("com.freebsdx.InputMethod",
-                    static_cast<uint32_t>(ImOpcode::ListMethods),
-                    {reinterpret_cast<const uint8_t*>(&pg), sizeof(pg)},
-                    [imf, page](const XBusMessage& r) {
-                        ImPage ip{};
-                        std::memcpy(&ip, r.payload_, sizeof(ip));
-                        if (page == 0) imf->col->clearChildren();
-
-                        for (uint32_t i = 0; i < ip.count_; ++i) {
-                            const ImEntry& e = ip.entries_[i];
-                            std::string im_name(e.name_);
-                            std::string lang(e.lang_);
-                            bool active = e.active_ != 0;
-
-                            if (active)
-                                imf->active_lbl->setText(im_name);
-
-                            auto row = std::make_shared<FlexRow>();
-                            row->setGap(8);
-
-                            auto name_lbl = std::make_shared<TextWidget>(im_name, 11.0f);
-                            name_lbl->setColor(active
-                                ? Color{0.40f, 0.65f, 0.95f, 1.0f}
-                                : shellTheme().text);
-
-                            auto lang_lbl = std::make_shared<TextWidget>(lang, 10.0f);
-                            lang_lbl->setColor(shellTheme().textSecondary);
-
-                            auto spacer = std::make_shared<Spacer>(1, 1, true);
-
-                            if (active) {
-                                auto badge = std::make_shared<TextWidget>("Active", 10.0f);
-                                badge->setColor(shellTheme().success);
-                                row->addChild(name_lbl);
-                                row->addChild(lang_lbl);
-                                row->addChild(spacer);
-                                row->addChild(badge);
-                            } else {
-                                auto sw_btn = std::make_shared<ButtonWidget>("Switch");
-                                sw_btn->setFixedSize(56, 22);
-                                sw_btn->setBackgroundColor({0.15f, 0.35f, 0.70f, 1.0f});
-                                sw_btn->onClick([im_name, imf]() {
-                                    if (!g_shell_xbus) return;
-                                    ImSetRequest req{};
-                                    std::strncpy(req.name_, im_name.c_str(),
-                                                 sizeof(req.name_) - 1);
-                                    g_shell_xbus->Call("com.freebsdx.InputMethod",
-                                        static_cast<uint32_t>(ImOpcode::SetActive),
-                                        {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                        [imf](const XBusMessage&) {
-                                            if (auto rb = imf->rebuild_weak.lock())
-                                                if (*rb) (*rb)();
-                                        });
-                                });
-                                row->addChild(name_lbl);
-                                row->addChild(lang_lbl);
-                                row->addChild(spacer);
-                                row->addChild(sw_btn);
-                            }
-                            imf->col->addChild(row);
-                        }
-
-                        if (ip.has_more_ && imf->fetch)
-                            (*imf->fetch)(page + 1);
-                        else if (page == 0 && ip.count_ == 0) {
-                            imf->active_lbl->setText("None configured");
-                            imf->col->addChild(
-                                std::make_shared<TextWidget>("No input methods installed.", 11.0f));
-                        }
-                    });
-            });
-        (*imf->fetch)(0);
-    };
-
-    // ── Process Manager ───────────────────────────────────────────────────────
-    auto proc_hdr_lbl = std::make_shared<TextWidget>("⚙ Processes", 14.0f);
-    proc_hdr_lbl->setColor(shellTheme().text);
-    auto proc_col = std::make_shared<FlexColumn>();
-    proc_col->setGap(3);
-
-    auto rebuild_proc = std::make_shared<std::function<void()>>();
-    *rebuild_proc = [proc_col,
-                     rpr_weak = std::weak_ptr<std::function<void()>>(rebuild_proc)]() {
-        if (!g_shell_xbus) return;
-        proc_col->clearChildren();
-
-        struct ProcFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::function<void(uint32_t)> fetch;
-        };
-        auto pf = std::make_shared<ProcFetcher>();
-        pf->col = proc_col;
-        pf->fetch = [pf_weak = std::weak_ptr<ProcFetcher>(pf)](uint32_t page) {
-            if (!g_shell_xbus) return;
-            uint32_t pg_idx = page;
-            g_shell_xbus->Call("com.freebsdx.Process",
-                static_cast<uint32_t>(ProcessOpcode::ListTop),
-                {reinterpret_cast<const uint8_t*>(&pg_idx), sizeof(pg_idx)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
-                    ProcessPage pg{};
-                    std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0 && pg.total_ == 0) {
-                        auto empty = std::make_shared<TextWidget>("No processes", 11.0f);
-                        empty->setColor(shellTheme().textSecondary);
-                        pf->col->addChild(empty);
-                        return;
-                    }
-                    for (uint32_t i = 0; i < pg.count_; ++i) {
-                        const auto& e = pg.entries_[i];
-                        float cpu = e.cpu_pct10_ / 10.0f;
-                        Color cpu_col =
-                            cpu >= 50.0f ? Color{0.95f, 0.30f, 0.25f, 1.0f} :
-                            cpu >= 20.0f ? Color{0.95f, 0.65f, 0.20f, 1.0f} :
-                                           Color{0.35f, 0.85f, 0.45f, 1.0f};
-
-                        auto name_lbl = std::make_shared<TextWidget>(
-                            std::string(e.name_[0] ? e.name_ : "?"), 12.0f);
-                        name_lbl->setColor(shellTheme().text);
-
-                        uint32_t rss_mb = e.rss_kb_ / 1024;
-                        auto stats_lbl = std::make_shared<TextWidget>(
-                            std::format("{:.1f}%  {}MB  pid {}", cpu, rss_mb, e.pid_),
-                            10.0f);
-                        stats_lbl->setColor(cpu_col);
-
-                        uint32_t pid = e.pid_;
-                        auto kill_btn = std::make_shared<ButtonWidget>("✕",
-                            [pid]() {
-                                if (!g_shell_xbus) return;
-                                ProcessKillRequest req{};
-                                req.pid_    = pid;
-                                req.signal_ = 15; // SIGTERM
-                                g_shell_xbus->Call("com.freebsdx.Process",
-                                    static_cast<uint32_t>(ProcessOpcode::Kill),
-                                    {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                    nullptr);
-                            });
-                        kill_btn->setFixedSize(28, 28);
-                        kill_btn->setBackgroundColor(shellTheme().dangerFill);
-
-                        auto info_col = std::make_shared<FlexColumn>(
-                            std::vector<std::shared_ptr<Widget>>{name_lbl, stats_lbl});
-                        info_col->setGap(1);
-
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                info_col, std::make_shared<Spacer>(1, 1, true), kill_btn});
-                        row->setGap(6);
-                        row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
-                    }
-                    if (pg.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
-                });
-        };
-        pf->fetch(0);
-    };
-
-    auto proc_refresh_btn = std::make_shared<ButtonWidget>("↺ Refresh", [rebuild_proc]() {
-        if (rebuild_proc && *rebuild_proc) (*rebuild_proc)();
-    });
-    proc_refresh_btn->setFixedSize(84, 26);
-
-    // ── Energy Impact ─────────────────────────────────────────────────────────
-    auto energy_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x9a\xa1 Energy Impact", 14.0f);
-    energy_hdr_lbl->setColor(shellTheme().text);
-    auto energy_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    energy_count_lbl->setColor(shellTheme().textSecondary);
-    auto energy_col       = std::make_shared<FlexColumn>();
-    energy_col->setGap(5);
-
-    auto rebuild_energy   = std::make_shared<std::function<void()>>();
-    *rebuild_energy = [energy_col, energy_count_lbl,
-                       re_weak = std::weak_ptr<std::function<void()>>(rebuild_energy)]() {
-        if (!g_shell_xbus) return;
-        energy_col->clearChildren();
-
-        struct EnergyFetcher {
-            std::shared_ptr<FlexColumn>          col;
-            std::shared_ptr<TextWidget>          count_lbl;
-            std::weak_ptr<std::function<void()>> rebuild_weak;
-            uint32_t                             total{0};
-            std::function<void(uint32_t)>        fetch;
-        };
-        auto ef = std::make_shared<EnergyFetcher>();
-        ef->col          = energy_col;
-        ef->count_lbl    = energy_count_lbl;
-        ef->rebuild_weak = re_weak;
-
-        ef->fetch = [ef](uint32_t page) {
-            g_shell_xbus->Call("com.freebsdx.Energy",
-                static_cast<uint32_t>(EnergyOpcode::ListUsage),
-                {reinterpret_cast<const uint8_t*>(&page), sizeof(page)},
-                [ef](const XBusMessage& r) {
-                    EnergyPage pg{};
-                    std::memcpy(&pg, r.payload_, sizeof(pg));
-                    if (pg.page_ == 0) ef->total = pg.total_;
-
-                    static const char* kImpactLabels[] = {
-                        "Low", "Medium", "High", "Very High"
-                    };
-                    static const Color kImpactColors[] = {
-                        {0.30f, 0.85f, 0.45f, 1.0f}, // green
-                        {0.90f, 0.72f, 0.20f, 1.0f}, // amber
-                        {0.95f, 0.48f, 0.15f, 1.0f}, // orange
-                        {0.85f, 0.25f, 0.25f, 1.0f}, // red
-                    };
-
-                    for (uint32_t i = 0; i < pg.count_; ++i) {
-                        const auto& e = pg.entries_[i];
-                        std::string name(e.app_name_,
-                            std::min(std::strlen(e.app_name_), sizeof(e.app_name_) - 1));
-                        uint32_t impact = std::min(e.impact_, 3u);
-
-                        auto name_lbl   = std::make_shared<TextWidget>(name, 11.0f);
-                        name_lbl->setColor({0.45f, 0.70f, 1.0f, 1.0f});
-                        auto wake_lbl   = std::make_shared<TextWidget>(
-                            std::format("{}/s", e.wakeups_sec_), 10.0f);
-                        wake_lbl->setColor(shellTheme().textSecondary);
-                        auto cpu_lbl    = std::make_shared<TextWidget>(
-                            std::format("{}%", e.cpu_avg_pct_), 10.0f);
-                        cpu_lbl->setColor(shellTheme().textSecondary);
-                        auto impact_lbl = std::make_shared<TextWidget>(
-                            kImpactLabels[impact], 10.0f);
-                        impact_lbl->setColor(kImpactColors[impact]);
-
-                        ef->col->addChild(std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                name_lbl,
-                                std::make_shared<Spacer>(1, 1, true),
-                                wake_lbl,
-                                std::make_shared<Spacer>(8, 1),
-                                cpu_lbl,
-                                std::make_shared<Spacer>(8, 1),
-                                impact_lbl,
-                            }));
-                    }
-
-                    if (pg.has_more_) {
-                        ef->fetch(pg.page_ + 1);
-                    } else {
-                        ef->count_lbl->setText(ef->total > 0
-                            ? std::format("{} processes", ef->total) : "");
-                    }
-                });
-        };
-        ef->fetch(0);
-    };
-
-    // ── Memory Pressure ── (carved into buildMemPressurePanel; aliases keep the
-    // card/broadcast/reply/timer refs unchanged.)
-    buildMemPressurePanel(ctx);
-    auto& mem_hdr_lbl    = ctx.mem_hdr_lbl;
-    auto& mem_level_lbl  = ctx.mem_level_lbl;
-    auto& mem_ram_lbl    = ctx.mem_ram_lbl;
-    auto& mem_swap_lbl   = ctx.mem_swap_lbl;
-    auto& mem_faults_lbl = ctx.mem_faults_lbl;
-    auto& mem_bar_row    = ctx.mem_bar_row;
-    auto& mem_bar_blocks = ctx.mem_bar_blocks;
-    auto& update_mem_ui  = ctx.update_mem_ui;
-
-    // ── Frame Timing ── (carved into buildFrameTimingPanel; aliases keep the
-    // card/broadcast/reply/timer refs unchanged.)
-    buildFrameTimingPanel(ctx);
-    auto& ft_hdr_lbl   = ctx.ft_hdr_lbl;
-    auto& ft_avg_lbl   = ctx.ft_avg_lbl;
-    auto& ft_p99_lbl   = ctx.ft_p99_lbl;
-    auto& ft_jank_lbl  = ctx.ft_jank_lbl;
-    auto& ft_gpu_lbl   = ctx.ft_gpu_lbl;
-    auto& ft_vsync_lbl = ctx.ft_vsync_lbl;
-    auto& ft_bars      = ctx.ft_bars;
-    auto& ft_bar_row   = ctx.ft_bar_row;
-    auto& update_ft_ui = ctx.update_ft_ui;
-
-    // ── File Sync ── (carved into buildFileSyncPanel; header/count/col +
-    // rebuild_file_sync escape — the local FsFetcher struct stays in the rebuild.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildFileSyncPanel(ctx);
-    auto& fs_hdr_lbl        = ctx.fs_hdr_lbl;
-    auto& fs_count_lbl      = ctx.fs_count_lbl;
-    auto& fs_col            = ctx.fs_col;
-    auto& rebuild_file_sync = ctx.rebuild_file_sync;
-
-    // ── Audio Routing ── (carved into buildAudioRoutingPanel; header/count/col +
-    // rebuild_audio_routes escape — the local AudioRouteFetcher struct stays in
-    // the rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildAudioRoutingPanel(ctx);
-    auto& ar_hdr_lbl           = ctx.ar_hdr_lbl;
-    auto& ar_count_lbl         = ctx.ar_count_lbl;
-    auto& audio_route_col      = ctx.audio_route_col;
-    auto& rebuild_audio_routes = ctx.rebuild_audio_routes;
-
-    // ── Network Shares ── (carved into buildNetworkSharesPanel; header/count/col +
-    // rebuild_shares escape — the local ShareFetcher struct stays in the rebuild.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildNetworkSharesPanel(ctx);
-    auto& ns_hdr_lbl     = ctx.ns_hdr_lbl;
-    auto& ns_count_lbl   = ctx.ns_count_lbl;
-    auto& share_col      = ctx.share_col;
-    auto& rebuild_shares = ctx.rebuild_shares;
-
-    // ── Printer Queue ── (carved into buildPrinterQueuePanel; count/col +
-    // rebuild_print_queue escape — the local PrintFetcher struct + the latent
-    // header label stay builder-local. Aliases keep broadcast/timer refs
-    // unchanged.)
-    buildPrinterQueuePanel(ctx);
-    auto& print_count_lbl     = ctx.print_count_lbl;
-    auto& print_col           = ctx.print_col;
-    auto& rebuild_print_queue = ctx.rebuild_print_queue;
-
-    // ── Package Updates ── (carved into buildPackageUpdatesPanel; header/count/col
-    // + Upgrade-All/Check buttons + rebuild_pkg_upd escape — the local PkgFetcher
-    // struct stays in the rebuild. Aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildPackageUpdatesPanel(ctx);
-    auto& pkg_upd_hdr_lbl   = ctx.pkg_upd_hdr_lbl;
-    auto& pkg_upd_count_lbl = ctx.pkg_upd_count_lbl;
-    auto& pkg_upd_col       = ctx.pkg_upd_col;
-    auto& pkg_upd_all_btn   = ctx.pkg_upd_all_btn;
-    auto& pkg_upd_check_btn = ctx.pkg_upd_check_btn;
-    auto& rebuild_pkg_upd   = ctx.rebuild_pkg_upd;
-
-    // ── ZFS Pool Health ── (carved into buildZfsPoolsPanel; header/count/col +
-    // rebuild_zfs escape — the local ZfsFetcher struct stays in the rebuild.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildZfsPoolsPanel(ctx);
-    auto& zfs_hdr_lbl   = ctx.zfs_hdr_lbl;
-    auto& zfs_count_lbl = ctx.zfs_count_lbl;
-    auto& zfs_col       = ctx.zfs_col;
-    auto& rebuild_zfs   = ctx.rebuild_zfs;
-
-    // ── Active Jails ── (carved into buildActiveJailsPanel; header/count/col +
-    // refresh-btn + rebuild_jails escape — the local JailFetcher struct stays in
-    // the rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildActiveJailsPanel(ctx);
-    auto& jail_hdr_lbl     = ctx.jail_hdr_lbl;
-    auto& jail_count_lbl   = ctx.jail_count_lbl;
-    auto& jail_col         = ctx.jail_col;
-    auto& jail_refresh_btn = ctx.jail_refresh_btn;
-    auto& rebuild_jails    = ctx.rebuild_jails;
-
-    // ── Boot Environments ── (carved into buildBootEnvPanel; header/count/col +
-    // refresh-btn + rebuild_be escape — the local BeFetcher struct stays in the
-    // rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildBootEnvPanel(ctx);
-    auto& be_hdr_lbl     = ctx.be_hdr_lbl;
-    auto& be_count_lbl   = ctx.be_count_lbl;
-    auto& be_col         = ctx.be_col;
-    auto& be_refresh_btn = ctx.be_refresh_btn;
-    auto& rebuild_be     = ctx.rebuild_be;
-
-    // ── Containers ── (carved into buildContainersPanel; header/count/col +
-    // rebuild_containers escape — the local ContainerFetcher struct stays in the
-    // rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildContainersPanel(ctx);
-    auto& ct_hdr_lbl         = ctx.ct_hdr_lbl;
-    auto& ct_count_lbl       = ctx.ct_count_lbl;
-    auto& ct_col             = ctx.ct_col;
-    auto& rebuild_containers = ctx.rebuild_containers;
-
-    // ── Virtual Machines ── (carved into buildVirtualMachinesPanel; header/count/
-    // col + rebuild_vms escape — the local VmFetcher struct stays in the rebuild.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildVirtualMachinesPanel(ctx);
-    auto& vm_hdr_lbl   = ctx.vm_hdr_lbl;
-    auto& vm_count_lbl = ctx.vm_count_lbl;
-    auto& vm_col       = ctx.vm_col;
-    auto& rebuild_vms  = ctx.rebuild_vms;
-
-    // ── Kernel Modules ── (carved into buildKernelModulesPanel; header/count/col +
-    // refresh-btn + rebuild_kmod escape — the local KmodFetcher struct stays in
-    // the rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildKernelModulesPanel(ctx);
-    auto& kmod_hdr_lbl     = ctx.kmod_hdr_lbl;
-    auto& kmod_count_lbl   = ctx.kmod_count_lbl;
-    auto& kmod_col         = ctx.kmod_col;
-    auto& kmod_refresh_btn = ctx.kmod_refresh_btn;
-    auto& rebuild_kmod     = ctx.rebuild_kmod;
-
-    // ── Screenshot & Recordings ── (carved into buildCapturesPanel; header/count/
-    // col + screenshot-btn + rebuild_captures escape — the local CapFetcher struct
-    // stays in the rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildCapturesPanel(ctx);
-    auto& cap_hdr_lbl        = ctx.cap_hdr_lbl;
-    auto& cap_count_lbl      = ctx.cap_count_lbl;
-    auto& cap_col            = ctx.cap_col;
-    auto& cap_screenshot_btn = ctx.cap_screenshot_btn;
-    auto& rebuild_captures   = ctx.rebuild_captures;
-
-    // ── System Information ── (carved into buildSysInfoPanel; aliases keep the
-    // card/broadcast/reply refs unchanged. make_si_row stays local to builder.)
-    buildSysInfoPanel(ctx);
-    auto& si_hdr_lbl       = ctx.si_hdr_lbl;
-    auto& si_col           = ctx.si_col;
-    auto& si_hostname_lbl  = ctx.si_hostname_lbl;
-    auto& si_os_lbl        = ctx.si_os_lbl;
-    auto& si_cpu_lbl       = ctx.si_cpu_lbl;
-    auto& si_cores_lbl     = ctx.si_cores_lbl;
-    auto& si_ram_lbl       = ctx.si_ram_lbl;
-    auto& si_gpu_lbl       = ctx.si_gpu_lbl;
-    auto& si_uptime_lbl    = ctx.si_uptime_lbl;
-    auto& si_serial_lbl    = ctx.si_serial_lbl;
-    auto& update_sysinfo_ui = ctx.update_sysinfo_ui;
-
-    // ── Crash Reporter ── (carved into buildCrashReporterPanel; aliases keep the
-    // card/broadcast/timer refs unchanged. CrashFetcher machinery stays local.)
-    buildCrashReporterPanel(ctx);
-    auto& crash_hdr_lbl   = ctx.crash_hdr_lbl;
-    auto& crash_col       = ctx.crash_col;
-    auto& rebuild_crash   = ctx.rebuild_crash;
-    auto& crash_clear_btn = ctx.crash_clear_btn;
-
-    // ── Security Events ── (carved into buildSecurityEventsPanel; aliases keep
-    // the card/broadcast/timer refs unchanged. SecFetcher + the refresh/clear
-    // buttons stay builder-local, kept alive by sec_btn_row.)
-    buildSecurityEventsPanel(ctx);
-    auto& sec_hdr_lbl = ctx.sec_hdr_lbl;
-    auto& sec_col     = ctx.sec_col;
-    auto& rebuild_sec = ctx.rebuild_sec;
-    auto& sec_btn_row = ctx.sec_btn_row;
-
-    // ── Keychain ── (carved into buildKeychainPanel; header/count/col + lock-btn +
-    // rebuild_keychain escape — the local KcFetcher struct stays in the rebuild.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildKeychainPanel(ctx);
-    auto& kc_hdr_lbl       = ctx.kc_hdr_lbl;
-    auto& kc_count_lbl     = ctx.kc_count_lbl;
-    auto& kc_col           = ctx.kc_col;
-    auto& kc_lock_btn      = ctx.kc_lock_btn;
-    auto& rebuild_keychain = ctx.rebuild_keychain;
-
-    // ── System Services ── (carved into buildSystemServicesPanel; header/col +
-    // refresh-btn + rebuild_svc escape — the local SvcFetcher struct stays in the
-    // rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildSystemServicesPanel(ctx);
-    auto& svc_hdr_lbl     = ctx.svc_hdr_lbl;
-    auto& svc_col         = ctx.svc_col;
-    auto& svc_refresh_btn = ctx.svc_refresh_btn;
-    auto& rebuild_svc     = ctx.rebuild_svc;
-
-    // ── Login Sessions ── (carved into buildLoginSessionsPanel; header/col/
-    // refresh-btn + rebuild_lsess escape — aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildLoginSessionsPanel(ctx);
-    auto& lsess_hdr_lbl     = ctx.lsess_hdr_lbl;
-    auto& lsess_col         = ctx.lsess_col;
-    auto& lsess_refresh_btn = ctx.lsess_refresh_btn;
-    auto& rebuild_lsess     = ctx.rebuild_lsess;
-
-    // ── Battery Drain ── (carved into buildBatteryDrainPanel; header/col/refresh-
-    // btn + rebuild_bdrain escape — aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildBatteryDrainPanel(ctx);
-    auto& bdrain_hdr_lbl     = ctx.bdrain_hdr_lbl;
-    auto& bdrain_col         = ctx.bdrain_col;
-    auto& bdrain_refresh_btn = ctx.bdrain_refresh_btn;
-    auto& rebuild_bdrain     = ctx.rebuild_bdrain;
-
-    // ── Cron Jobs ── (carved into buildCronJobsPanel; header/col/refresh-btn +
-    // rebuild_cron escape — aliases keep the card/broadcast/timer refs unchanged.)
-    buildCronJobsPanel(ctx);
-    auto& cron_hdr_lbl     = ctx.cron_hdr_lbl;
-    auto& cron_col         = ctx.cron_col;
-    auto& cron_refresh_btn = ctx.cron_refresh_btn;
-    auto& rebuild_cron     = ctx.rebuild_cron;
-
-    // ── GPU Statistics ── (carved into buildGpuStatsPanel; only the updater
-    // escapes — alias keeps the broadcast/reply/timer refs unchanged.)
-    buildGpuStatsPanel(ctx);
-    auto& update_gpu_ui_b = ctx.update_gpu_ui_b;
-
-    // ── Startup Items ── (carved into buildStartupItemsPanel; header/col/refresh-
-    // btn + rebuild_startup escape — aliases keep the card/broadcast/timer refs
-    // unchanged.)
-    buildStartupItemsPanel(ctx);
-    auto& startup_hdr_lbl     = ctx.startup_hdr_lbl;
-    auto& startup_col         = ctx.startup_col;
-    auto& startup_refresh_btn = ctx.startup_refresh_btn;
-    auto& rebuild_startup     = ctx.rebuild_startup;
-
-    // ── Mounted Volumes ── (carved into buildMountedVolumesPanel; header/col +
-    // rebuild_vol escape — aliases keep the card/broadcast/timer refs unchanged.)
-    buildMountedVolumesPanel(ctx);
-    auto& vol_hdr_lbl = ctx.vol_hdr_lbl;
-    auto& vol_col     = ctx.vol_col;
-    auto& rebuild_vol = ctx.rebuild_vol;
-
-    // ── Open Network Connections ── (carved into buildNetConnsPanel; header/col/
-    // refresh-btn + rebuild_netconn escape — aliases keep the card/broadcast/timer
-    // refs unchanged.)
-    buildNetConnsPanel(ctx);
-    auto& netconn_hdr_lbl     = ctx.netconn_hdr_lbl;
-    auto& netconn_col         = ctx.netconn_col;
-    auto& netconn_refresh_btn = ctx.netconn_refresh_btn;
-    auto& rebuild_netconn     = ctx.rebuild_netconn;
-
-    // ── SSH Keys ── (carved into buildSshKeysPanel; header/count/known labels +
-    // col + rebuild_sshkey escape — aliases keep the card/broadcast/timer refs
-    // unchanged.)
-    buildSshKeysPanel(ctx);
-    auto& sshkey_hdr_lbl   = ctx.sshkey_hdr_lbl;
-    auto& sshkey_count_lbl = ctx.sshkey_count_lbl;
-    auto& sshkey_known_lbl = ctx.sshkey_known_lbl;
-    auto& sshkey_col       = ctx.sshkey_col;
-    auto& rebuild_sshkey   = ctx.rebuild_sshkey;
-
-    // ── Environment Variables ── (carved into buildEnvVarsPanel; header/count +
-    // col + form-row + rebuild_envvar escape — the Set-Var form inputs/button
-    // stay builder-local. Aliases keep card/broadcast/timer refs unchanged.)
-    buildEnvVarsPanel(ctx);
-    auto& envvar_hdr_lbl   = ctx.envvar_hdr_lbl;
-    auto& envvar_count_lbl = ctx.envvar_count_lbl;
-    auto& envvar_col       = ctx.envvar_col;
-    auto& envvar_form_row  = ctx.envvar_form_row;
-    auto& rebuild_envvar   = ctx.rebuild_envvar;
-
-    // ── USB Devices ── (carved into buildUsbDevicesPanel; header/count/col/
-    // rescan-btn + rebuild_usb escape — aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildUsbDevicesPanel(ctx);
-    auto& usb_hdr_lbl   = ctx.usb_hdr_lbl;
-    auto& usb_count_lbl = ctx.usb_count_lbl;
-    auto& usb_col       = ctx.usb_col;
-    auto& usb_rescan_btn = ctx.usb_rescan_btn;
-    auto& rebuild_usb   = ctx.rebuild_usb;
-
-    // ── Calendar quick-add section ── (carved into buildCalendarQuickAddPanel;
-    // header/input/status + cal_add_row escape — the "+ Add" button stays
-    // builder-local. Aliases keep card/broadcast refs unchanged.)
-    buildCalendarQuickAddPanel(ctx);
-    auto& cal_add_hdr_lbl = ctx.cal_add_hdr_lbl;
-    auto& cal_add_input   = ctx.cal_add_input;
-    auto& cal_add_status  = ctx.cal_add_status;
-    auto& cal_add_row     = ctx.cal_add_row;
-
-    // ── 3-Day Weather Forecast section ── (carved into buildWeatherForecastPanel;
-    // header + 3 label arrays + forecast_rebuild + forecast_row escape — the
-    // forecast_rebuild body is assigned later in OnConnect via the alias. Aliases
-    // keep card/broadcast refs unchanged.)
-    buildWeatherForecastPanel(ctx);
-    auto& forecast_hdr_lbl  = ctx.forecast_hdr_lbl;
-    auto& forecast_day_lbls  = ctx.forecast_day_lbls;
-    auto& forecast_icon_lbls = ctx.forecast_icon_lbls;
-    auto& forecast_temp_lbls = ctx.forecast_temp_lbls;
-    auto& forecast_rebuild   = ctx.forecast_rebuild;
-    auto& forecast_row       = ctx.forecast_row;
-
-    // Per-app volume section
-    // ── Quick countdown timer section ── (carved into buildQuickTimerPanel;
-    // header/input/cd-lbl/label-input/status + timer_btn_row escape — the
-    // Start/Stop buttons stay builder-local. Aliases keep card/broadcast/timer
-    // refs unchanged.)
-    buildQuickTimerPanel(ctx);
-    auto& timer_hdr_lbl     = ctx.timer_hdr_lbl;
-    auto& timer_input       = ctx.timer_input;
-    auto& timer_cd_lbl      = ctx.timer_cd_lbl;
-    auto& timer_label_input = ctx.timer_label_input;
-    auto& timer_status_lbl  = ctx.timer_status_lbl;
-    auto& timer_btn_row     = ctx.timer_btn_row;
-
-    // ── Pomodoro session log section ── (carved into buildPomodoroLogPanel;
-    // col + rebuild_pomo_log + pomo_log_hdr_row escape — the header label + Clear
-    // button stay builder-local, rebuild body assigned later in OnConnect. Aliases
-    // keep card/broadcast/timer refs unchanged.)
-    buildPomodoroLogPanel(ctx);
-    auto& pomo_log_col      = ctx.pomo_log_col;
-    auto& rebuild_pomo_log  = ctx.rebuild_pomo_log;
-    auto& pomo_log_hdr_row  = ctx.pomo_log_hdr_row;
-
-    // ── App usage heatmap section ── (carved into buildAppHeatmapPanel; bar-lbl +
-    // hr-lbl + heat_hdr_row escape — the header label + Reset button stay
-    // builder-local. Aliases keep card/broadcast/OnConnect refs unchanged.)
-    buildAppHeatmapPanel(ctx);
-    auto& heat_bar_lbl = ctx.heat_bar_lbl;
-    auto& heat_hr_lbl  = ctx.heat_hr_lbl;
-    auto& heat_hdr_row = ctx.heat_hdr_row;
-
-    // ── Screenshot & Recording ──
-    buildScreenshotPanel(ctx);
-    auto& ss_hdr_lbl     = ctx.ss_hdr_lbl;
-    auto& ss_btn_row     = ctx.ss_btn_row;
-
-    // ── Storage quick-view ── (carved into buildStoragePanel; header/col +
-    // rebuild_storage escape — the local PoolFetcher + fmtBytes/fmtBar helpers stay
-    // in the rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildStoragePanel(ctx);
-    auto& stor_hdr_lbl    = ctx.stor_hdr_lbl;
-    auto& stor_col        = ctx.stor_col;
-    auto& rebuild_storage = ctx.rebuild_storage;
-
-    // ── Disk I/O monitor ── (carved into buildDiskIoPanel; header/col + refresh-btn
-    // + rebuild_diskio escape — the local DioFetcher stays in the rebuild. Aliases
-    // keep card/broadcast/timer refs unchanged.)
-    buildDiskIoPanel(ctx);
-    auto& diskio_hdr_lbl     = ctx.diskio_hdr_lbl;
-    auto& diskio_col         = ctx.diskio_col;
-    auto& diskio_refresh_btn = ctx.diskio_refresh_btn;
-    auto& rebuild_diskio     = ctx.rebuild_diskio;
-
-    // ── SMART Disk Health ── (carved into buildSmartHealthPanel; header/col +
-    // refresh-btn + rebuild_smart escape — the local SmartFetcher stays in the
-    // rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildSmartHealthPanel(ctx);
-    auto& smart_hdr_lbl     = ctx.smart_hdr_lbl;
-    auto& smart_col         = ctx.smart_col;
-    auto& smart_refresh_btn = ctx.smart_refresh_btn;
-    auto& rebuild_smart     = ctx.rebuild_smart;
-
-    // ── Disk Usage ── (carved into buildDiskUsagePanel; header/status/col +
-    // scan-btn + rebuild_disk_usage escape — the local DuFetcher stays in the
-    // rebuild. Aliases keep card/broadcast/timer refs unchanged.)
-    buildDiskUsagePanel(ctx);
-    auto& du_hdr_lbl         = ctx.du_hdr_lbl;
-    auto& du_status_lbl      = ctx.du_status_lbl;
-    auto& du_col             = ctx.du_col;
-    auto& du_scan_btn        = ctx.du_scan_btn;
-    auto& rebuild_disk_usage = ctx.rebuild_disk_usage;
-
-    // ── Print Queue ── (carved into buildPrintSpoolerPanel; header/col + refresh-
-    // btn + rebuild_print escape — the local PrintFetcher stays in the rebuild.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildPrintSpoolerPanel(ctx);
-    auto& print_hdr_lbl_b   = ctx.print_hdr_lbl_b;
-    auto& print_col_b       = ctx.print_col_b;
-    auto& print_refresh_btn = ctx.print_refresh_btn;
-    auto& rebuild_print     = ctx.rebuild_print;
-
-    // ── USB Device Monitor ── (carved into buildUsbMonitorPanel; LATENT — only
-    // rebuild_usb_b escapes (broadcast/timer). The header/col/refresh-btn stay
-    // builder-local. Alias keeps the broadcast/timer refs unchanged.)
-    buildUsbMonitorPanel(ctx);
-    auto& rebuild_usb_b = ctx.rebuild_usb_b;
-
-    // ── Bookmarks ── (carved into buildBookmarksPanel; header/count/col/clear-btn
-    // + rebuild_bm escape — the local BmFetcher stays in the rebuild. Aliases keep
-    // card/broadcast/timer refs unchanged.)
-    buildBookmarksPanel(ctx);
-    auto& bm_hdr_lbl   = ctx.bm_hdr_lbl;
-    auto& bm_count_lbl = ctx.bm_count_lbl;
-    auto& bm_col       = ctx.bm_col;
-    auto& bm_clear_btn = ctx.bm_clear_btn;
-    auto& rebuild_bm   = ctx.rebuild_bm;
-
-    // ── Active Transfers ── (carved into buildActiveTransfersPanel; header/count/
-    // col + rebuild_xfr escape — the XfrFetcher struct + xfrf stay builder-local,
-    // kept alive by the rebuild closure. Aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildActiveTransfersPanel(ctx);
-    auto& xfr_hdr_lbl   = ctx.xfr_hdr_lbl;
-    auto& xfr_count_lbl = ctx.xfr_count_lbl;
-    auto& xfr_col       = ctx.xfr_col;
-    auto& rebuild_xfr   = ctx.rebuild_xfr;
-
-    // ── Game Controllers ── (carved into buildGameControllersPanel; header/count/
-    // col + rebuild_gc escape — the GcFetcher struct + gcf stay builder-local, kept
-    // alive by the rebuild closure. Aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildGameControllersPanel(ctx);
-    auto& gc_hdr_lbl   = ctx.gc_hdr_lbl;
-    auto& gc_count_lbl = ctx.gc_count_lbl;
-    auto& gc_col       = ctx.gc_col;
-    auto& rebuild_gc   = ctx.rebuild_gc;
-
-    // ── Saved Wi-Fi Networks ── (carved into buildSavedWifiPanel; header/count/col
-    // + rebuild_swifi escape — the SwifiFetcher struct + swf stay builder-local,
-    // kept alive by the rebuild closure. Aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildSavedWifiPanel(ctx);
-    auto& swifi_hdr_lbl   = ctx.swifi_hdr_lbl;
-    auto& swifi_count_lbl = ctx.swifi_count_lbl;
-    auto& swifi_col       = ctx.swifi_col;
-    auto& rebuild_swifi   = ctx.rebuild_swifi;
-
-    // ── Security Keys ── (carved into buildSecurityKeysPanel; header/count/col +
-    // rebuild_seckey + status-lbl + register-btn escape — the SeckeyFetcher struct
-    // + skf stay builder-local, kept alive by the rebuild closure. Aliases keep
-    // card/broadcast/timer refs unchanged.)
-    buildSecurityKeysPanel(ctx);
-    auto& seckey_hdr_lbl      = ctx.seckey_hdr_lbl;
-    auto& seckey_count_lbl    = ctx.seckey_count_lbl;
-    auto& seckey_col          = ctx.seckey_col;
-    auto& rebuild_seckey      = ctx.rebuild_seckey;
-
-    // ── Text Replacement ── (carved into buildTextReplacementPanel; header/count/
-    // col + rebuild_txtrep + add-form widgets escape — the TxtrepFetcher struct +
-    // trf stay builder-local. Aliases keep card/broadcast/timer refs unchanged.)
-    buildTextReplacementPanel(ctx);
-    auto& txtrep_hdr_lbl        = ctx.txtrep_hdr_lbl;
-    auto& txtrep_count_lbl      = ctx.txtrep_count_lbl;
-    auto& txtrep_col            = ctx.txtrep_col;
-    auto& rebuild_txtrep        = ctx.rebuild_txtrep;
-    auto& txtrep_shortcut_input = ctx.txtrep_shortcut_input;
-    auto& txtrep_phrase_input   = ctx.txtrep_phrase_input;
-    auto& txtrep_add_status_lbl = ctx.txtrep_add_status_lbl;
-    auto& txtrep_add_btn        = ctx.txtrep_add_btn;
-
-    // ── App Time Limits ── (carved into buildAppTimeLimitsPanel; header/count/col
-    // + rebuild_applimit + add-form widgets escape — the AppLimitFetcher struct +
-    // alf stay builder-local. Aliases keep card/broadcast/timer refs unchanged.)
-    buildAppTimeLimitsPanel(ctx);
-    auto& applimit_hdr_lbl        = ctx.applimit_hdr_lbl;
-    auto& applimit_count_lbl      = ctx.applimit_count_lbl;
-    auto& applimit_col            = ctx.applimit_col;
-    auto& rebuild_applimit        = ctx.rebuild_applimit;
-    auto& applimit_name_input     = ctx.applimit_name_input;
-    auto& applimit_min_input      = ctx.applimit_min_input;
-    auto& applimit_add_status_lbl = ctx.applimit_add_status_lbl;
-    auto& applimit_add_btn        = ctx.applimit_add_btn;
-
-    // ── Notification Sounds ── (carved into buildNotifSoundsPanel; header/count/
-    // col + rebuild_notifsnd escape — the NotifSoundFetcher struct + nsf stay
-    // builder-local. Aliases keep card/broadcast/timer refs unchanged.)
-    buildNotifSoundsPanel(ctx);
-    auto& notifsnd_hdr_lbl   = ctx.notifsnd_hdr_lbl;
-    auto& notifsnd_count_lbl = ctx.notifsnd_count_lbl;
-    auto& notifsnd_col       = ctx.notifsnd_col;
-    auto& rebuild_notifsnd   = ctx.rebuild_notifsnd;
-
-    // ── Login Items ── (carved into buildLoginItemsPanel; header/count/col +
-    // rebuild_litem escape — the LoginItemFetcher struct + lif stay builder-local.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildLoginItemsPanel(ctx);
-    auto& litem_hdr_lbl   = ctx.litem_hdr_lbl;
-    auto& litem_count_lbl = ctx.litem_count_lbl;
-    auto& litem_col       = ctx.litem_col;
-    auto& rebuild_litem   = ctx.rebuild_litem;
-
-    // ── Trusted Devices ── (carved into buildTrustedDevicesPanel; header/count/col
-    // + rebuild_tdev escape — the TrustedDevFetcher struct + tdf stay builder-local.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildTrustedDevicesPanel(ctx);
-    auto& tdev_hdr_lbl   = ctx.tdev_hdr_lbl;
-    auto& tdev_count_lbl = ctx.tdev_count_lbl;
-    auto& tdev_col       = ctx.tdev_col;
-    auto& rebuild_tdev   = ctx.rebuild_tdev;
-
-    // ── Keyboard Shortcuts ── (carved into buildKeyboardShortcutsPanel; header/
-    // count/col + rebuild_kbsc escape — the KeyShortcutFetcher struct + ksf stay
-    // builder-local. Aliases keep card/broadcast/timer refs unchanged.)
-    buildKeyboardShortcutsPanel(ctx);
-    auto& kbsc_hdr_lbl   = ctx.kbsc_hdr_lbl;
-    auto& kbsc_count_lbl = ctx.kbsc_count_lbl;
-    auto& kbsc_col       = ctx.kbsc_col;
-    auto& rebuild_kbsc   = ctx.rebuild_kbsc;
-
-    // ── Default Apps ── (carved into buildDefaultAppsPanel; header/count/col +
-    // rebuild_dapp escape — the DefaultAppFetcher struct + daf stay builder-local.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildDefaultAppsPanel(ctx);
-    auto& dapp_hdr_lbl   = ctx.dapp_hdr_lbl;
-    auto& dapp_count_lbl = ctx.dapp_count_lbl;
-    auto& dapp_col       = ctx.dapp_col;
-    auto& rebuild_dapp   = ctx.rebuild_dapp;
-
-    // ── Reminders ── (carved into buildRemindersPanel; header/count/col +
-    // rebuild_rem escape — the RemFetcher struct + remf stay builder-local. Aliases
-    // keep card/broadcast/timer refs unchanged.)
-    buildRemindersPanel(ctx);
-    auto& rem_hdr_lbl   = ctx.rem_hdr_lbl;
-    auto& rem_count_lbl = ctx.rem_count_lbl;
-    auto& rem_col       = ctx.rem_col;
-    auto& rebuild_rem   = ctx.rebuild_rem;
-
-    // ── Scheduled Backups ── (carved into buildScheduledBackupsPanel; header/count/
-    // col + rebuild_bkp escape — the BkpFetcher struct + bkpf stay builder-local.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildScheduledBackupsPanel(ctx);
-    auto& bkp_hdr_lbl   = ctx.bkp_hdr_lbl;
-    auto& bkp_count_lbl = ctx.bkp_count_lbl;
-    auto& bkp_col       = ctx.bkp_col;
-    auto& rebuild_bkp   = ctx.rebuild_bkp;
-
-    // ── TOTP Authenticator ── (carved into buildTotpPanel; header/count/col +
-    // rebuild_totp escape — the TotpFetcher struct + tpf stay builder-local.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildTotpPanel(ctx);
-    auto& totp_hdr_lbl   = ctx.totp_hdr_lbl;
-    auto& totp_count_lbl = ctx.totp_count_lbl;
-    auto& totp_col       = ctx.totp_col;
-    auto& rebuild_totp   = ctx.rebuild_totp;
-
-    // ── Bluetooth Audio ── (carved into buildBtAudioPanel; header/count/col +
-    // rebuild_btaudio escape — the BtAudioFetcher struct + baf stay builder-local.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildBtAudioPanel(ctx);
-    auto& btaudio_hdr_lbl   = ctx.btaudio_hdr_lbl;
-    auto& btaudio_count_lbl = ctx.btaudio_count_lbl;
-    auto& btaudio_col       = ctx.btaudio_col;
-    auto& rebuild_btaudio   = ctx.rebuild_btaudio;
-
-    // ── App Sandbox ── (carved into buildAppSandboxPanel; header/count/col +
-    // rebuild_sandbox escape — the SandboxFetcher struct + sbf stay builder-local.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildAppSandboxPanel(ctx);
-    auto& sandbox_hdr_lbl   = ctx.sandbox_hdr_lbl;
-    auto& sandbox_count_lbl = ctx.sandbox_count_lbl;
-    auto& sandbox_col       = ctx.sandbox_col;
-    auto& rebuild_sandbox   = ctx.rebuild_sandbox;
-
-    // ── USB Devices ── (carved into buildUsbDeviceDetailPanel; header/count/col/
-    // status + rebuild_usbdev escape — the UsbDevFetcher struct + udf stay
-    // builder-local. Aliases keep card/broadcast/timer refs unchanged.)
-    buildUsbDeviceDetailPanel(ctx);
-    auto& usbdev_hdr_lbl    = ctx.usbdev_hdr_lbl;
-    auto& usbdev_count_lbl  = ctx.usbdev_count_lbl;
-    auto& usbdev_col        = ctx.usbdev_col;
-    auto& usbdev_status_lbl = ctx.usbdev_status_lbl;
-    auto& rebuild_usbdev    = ctx.rebuild_usbdev;
-
-    // ── Network Shares ── (carved into buildNetworkSharesMountPanel; header/count/
-    // col/form-col/status/toggle-btn + rebuild_ns escape — the NsFetcher + all
-    // mount-form widgets stay builder-local (held by ns_form_col; nspf kept alive
-    // by rebuild_ns). Aliases keep card/broadcast/timer refs unchanged.)
-    buildNetworkSharesMountPanel(ctx);
-    auto& nsm_hdr_lbl   = ctx.nsm_hdr_lbl;
-    auto& nsm_count_lbl = ctx.nsm_count_lbl;
-    auto& ns_col        = ctx.ns_col;
-    auto& ns_form_col   = ctx.ns_form_col;
-    auto& ns_status_lbl = ctx.ns_status_lbl;
-    auto& ns_toggle_btn = ctx.ns_toggle_btn;
-    auto& rebuild_ns    = ctx.rebuild_ns;
-
-    // ── System Log ── (carved into buildSystemLogPanel; header/col/level-mask/
-    // filter-buttons + rebuild_slog escape — the SlogFetcher + highlight closure
-    // stay builder-local. Aliases keep card/broadcast/timer refs unchanged.)
-    buildSystemLogPanel(ctx);
-    auto& slog_hdr_lbl     = ctx.slog_hdr_lbl;
-    auto& slog_col         = ctx.slog_col;
-    auto& slog_level_mask  = ctx.slog_level_mask;
-    auto& slog_filter_btns = ctx.slog_filter_btns;
-    auto& rebuild_slog     = ctx.rebuild_slog;
-
-    // ── Input Devices ── (carved into buildInputDevicesPanel; header/count/col +
-    // rebuild_indev escape — the IndevFetcher stays builder-local. Aliases keep
-    // card/broadcast/timer refs unchanged.)
-    buildInputDevicesPanel(ctx);
-    auto& indev_hdr_lbl   = ctx.indev_hdr_lbl;
-    auto& indev_count_lbl = ctx.indev_count_lbl;
-    auto& indev_col       = ctx.indev_col;
-    auto& rebuild_indev   = ctx.rebuild_indev;
-
-    // ── Clipboard History ── (carved into buildClipboardHistoryPanel; header/count/
-    // col/clear-btn + rebuild_clip escape — the ClipFetcher stays builder-local.
-    // Aliases keep card/broadcast/timer refs unchanged.)
-    buildClipboardHistoryPanel(ctx);
-    auto& clip_hdr_lbl   = ctx.clip_hdr_lbl;
-    auto& clip_count_lbl = ctx.clip_count_lbl;
-    auto& clip_col       = ctx.clip_col;
-    auto& clip_clear_btn = ctx.clip_clear_btn;
-    auto& rebuild_clip   = ctx.rebuild_clip;
-
-    // ── Screenshot Gallery ── (carved into buildScreenshotGalleryPanel; header/
-    // count/col/capture-btn + rebuild_scap escape — the ScapFetcher stays
-    // builder-local. Aliases keep card/broadcast/timer refs unchanged.)
-    buildScreenshotGalleryPanel(ctx);
-    auto& scap_hdr_lbl   = ctx.scap_hdr_lbl;
-    auto& scap_count_lbl = ctx.scap_count_lbl;
-    auto& scap_col       = ctx.scap_col;
-    auto& scap_btn       = ctx.scap_btn;
-    auto& rebuild_scap   = ctx.rebuild_scap;
-
-    // ── Upcoming Events ── (carved into buildUpcomingEventsPanel; header/count/col/
-    // range-index/range-buttons + rebuild_uev escape — the UevFetcher + highlight
-    // closure stay builder-local. Aliases keep card/broadcast/timer refs
-    // unchanged.)
-    buildUpcomingEventsPanel(ctx);
-    auto& uev_hdr_lbl    = ctx.uev_hdr_lbl;
-    auto& uev_count_lbl  = ctx.uev_count_lbl;
-    auto& uev_col        = ctx.uev_col;
-    auto& uev_range_cur  = ctx.uev_range_cur;
-    auto& uev_range_btns = ctx.uev_range_btns;
-    auto& rebuild_uev    = ctx.rebuild_uev;
-
-    // ── Recent Files Panel ── (carved into buildRecentFilesPanel; header/col +
-    // rebuild_rf escape. Aliases keep card/broadcast refs unchanged.)
-    buildRecentFilesPanel(ctx);
-    auto& rf_hdr_lbl = ctx.rf_hdr_lbl;
-    auto& rf_col     = ctx.rf_col;
-    auto& rebuild_rf = ctx.rebuild_rf;
-
-    // ── Named Clipboard Slots ── (carved into buildClipboardSlotsPanel; header/col
-    // + preview-label array escape — the per-slot Save/Copy buttons stay
-    // builder-local (held by cs_col rows). Aliases keep card/broadcast refs
-    // unchanged.)
-    buildClipboardSlotsPanel(ctx);
-    auto& cs_hdr_lbl      = ctx.cs_hdr_lbl;
-    auto& cs_col          = ctx.cs_col;
-    auto& cs_preview_lbls = ctx.cs_preview_lbls;
-
-    // ── AC stub sections (App Volume / Screen Time / DND-priority) ── (carved into
-    // buildAcStubSections; hdr/col + empty rebuild_X escape — the rebuild bodies
-    // are wired later in OnConnect via these aliases.)
-    buildAcStubSections(ctx);
-    auto& audio_vol_hdr_lbl   = ctx.audio_vol_hdr_lbl;
-    auto& audio_vol_col       = ctx.audio_vol_col;
-    auto& rebuild_audio_vol   = ctx.rebuild_audio_vol;
-    auto& screen_time_hdr_lbl = ctx.screen_time_hdr_lbl;
-    auto& screen_time_col     = ctx.screen_time_col;
-    auto& rebuild_screen_time = ctx.rebuild_screen_time;
-    auto& dnd_exc_hdr_lbl     = ctx.dnd_exc_hdr_lbl;
-    auto& dnd_exc_col         = ctx.dnd_exc_col;
-    auto& rebuild_dnd_exc     = ctx.rebuild_dnd_exc;
-
-    auto ac_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        notices.header,
-        std::make_shared<Spacer>(1, 16),
-        notices.none,
-        notices.list,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        notes_mini_hdr_row,
-        std::make_shared<Spacer>(1, 6),
-        notes_mini_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        clip_ac_hdr_row,
-        std::make_shared<Spacer>(1, 6),
-        clip_ac_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        contact_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        contact_search_input,
-        std::make_shared<Spacer>(1, 6),
-        contact_results_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        idle_lock_btn,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        app_notif_hdr,
-        std::make_shared<Spacer>(1, 8),
-        app_notif_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            store_hdr_lbl, std::make_shared<Spacer>(1, 1, true),
-            store_status_lbl, std::make_shared<Spacer>(8, 1), store_update_btn}),
-        std::make_shared<Spacer>(1, 6),
-        store_search_row,
-        std::make_shared<Spacer>(1, 6),
-        store_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            iapps_hdr_lbl, std::make_shared<Spacer>(8, 1), iapps_count_lbl}),
-        std::make_shared<Spacer>(1, 4),
-        iapps_prog_lbl,
-        std::make_shared<Spacer>(1, 6),
-        iapps_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            fonts_hdr_lbl, std::make_shared<Spacer>(8, 1),
-            fonts_count_lbl, std::make_shared<Spacer>(1, 1, true),
-            fonts_refresh_btn}),
-        std::make_shared<Spacer>(1, 6),
-        fonts_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        startup_apps_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        startup_apps_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        dnd_exc_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        dnd_exc_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        screen_time_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        screen_time_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        win_rules_hdr_row,
-        std::make_shared<Spacer>(1, 6),
-        win_rules_col,
-        std::make_shared<Spacer>(1, 6),
-        win_rule_add_row,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        scratch_hdr_row,
-        std::make_shared<Spacer>(1, 6),
-        scratch_input,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        spark_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        spark_cpu_lbl,
-        std::make_shared<Spacer>(1, 4),
-        spark_ram_lbl,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        dl_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        dl_clear_btn,
-        std::make_shared<Spacer>(1, 6),
-        dl_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            pkg_hdr_lbl, std::make_shared<Spacer>(8, 1), pkg_status_lbl}),
-        std::make_shared<Spacer>(1, 6),
-        pkg_btn_row,
-        std::make_shared<Spacer>(1, 6),
-        pkg_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        conn_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        conn_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        conn_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            lic_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            lic_tier_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        lic_key_lbl,
-        std::make_shared<Spacer>(1, 4),
-        lic_support_lbl,
-        std::make_shared<Spacer>(1, 4),
-        lic_expiry_lbl,
-        std::make_shared<Spacer>(1, 4),
-        lic_seats_lbl,
-        std::make_shared<Spacer>(1, 8),
-        lic_copy_btn,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            perm_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            perm_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        perm_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            im_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            im_active_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        im_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        proc_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        proc_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        proc_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // Energy Impact
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            energy_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            energy_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        energy_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            mem_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            mem_level_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        mem_bar_row,
-        std::make_shared<Spacer>(1, 4),
-        mem_ram_lbl,
-        std::make_shared<Spacer>(1, 2),
-        mem_swap_lbl,
-        std::make_shared<Spacer>(1, 2),
-        mem_faults_lbl,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        ft_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            ft_avg_lbl,
-            std::make_shared<Spacer>(12, 1),
-            ft_p99_lbl,
-            std::make_shared<Spacer>(12, 1),
-            ft_jank_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            ft_gpu_lbl,
-            std::make_shared<Spacer>(12, 1),
-            ft_vsync_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        ft_bar_row,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // File Sync
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            fs_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            fs_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        fs_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // Audio Routing
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            ar_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            ar_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        audio_route_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // Network Shares
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            ns_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            ns_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        share_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            pkg_upd_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            pkg_upd_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            pkg_upd_check_btn,
-            std::make_shared<Spacer>(8, 1),
-            pkg_upd_all_btn,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        ctx.desk_upd_lbl,
-        std::make_shared<Spacer>(1, 6),
-        pkg_upd_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            zfs_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            zfs_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 8),
-        zfs_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            jail_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            jail_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        jail_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        jail_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            be_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            be_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        be_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        be_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            kmod_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            kmod_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        kmod_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        kmod_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // Virtual Machines
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            vm_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            vm_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        vm_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // Containers
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            ct_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            ct_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        ct_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            cap_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            cap_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        cap_screenshot_btn,
-        std::make_shared<Spacer>(1, 6),
-        cap_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // System Information
-        si_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        si_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        crash_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        crash_clear_btn,
-        std::make_shared<Spacer>(1, 6),
-        crash_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        sec_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        sec_btn_row,
-        std::make_shared<Spacer>(1, 6),
-        sec_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            kc_hdr_lbl, std::make_shared<Spacer>(1, 1, true),
-            kc_count_lbl, std::make_shared<Spacer>(8, 1), kc_lock_btn}),
-        std::make_shared<Spacer>(1, 6),
-        kc_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        svc_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        svc_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        svc_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        lsess_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        lsess_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        lsess_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        bdrain_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        bdrain_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        bdrain_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        cron_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        cron_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        cron_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        startup_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        startup_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        startup_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        netconn_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        netconn_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        netconn_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        vol_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        vol_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── SSH Keys ─────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            sshkey_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            sshkey_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 4),
-        sshkey_known_lbl,
-        std::make_shared<Spacer>(1, 8),
-        sshkey_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Environment Variables ─────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            envvar_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            envvar_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 8),
-        envvar_form_row,
-        std::make_shared<Spacer>(1, 8),
-        envvar_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── USB Devices ───────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            usb_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            usb_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        usb_rescan_btn,
-        std::make_shared<Spacer>(1, 6),
-        usb_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        forecast_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        forecast_row,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        cal_add_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        cal_add_row,
-        std::make_shared<Spacer>(1, 4),
-        cal_add_status,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        timer_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        timer_label_input,
-        std::make_shared<Spacer>(1, 4),
-        timer_input,
-        std::make_shared<Spacer>(1, 6),
-        timer_btn_row,
-        std::make_shared<Spacer>(1, 6),
-        timer_cd_lbl,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        pomo_log_hdr_row,
-        std::make_shared<Spacer>(1, 6),
-        pomo_log_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        heat_hdr_row,
-        std::make_shared<Spacer>(1, 6),
-        heat_bar_lbl,
-        std::make_shared<Spacer>(1, 2),
-        heat_hr_lbl,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        ss_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        ss_btn_row,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        stor_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        stor_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        diskio_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        diskio_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        diskio_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        smart_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        smart_refresh_btn,
-        std::make_shared<Spacer>(1, 6),
-        smart_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        du_hdr_lbl,
-        std::make_shared<Spacer>(1, 4),
-        du_status_lbl,
-        std::make_shared<Spacer>(1, 4),
-        du_scan_btn,
-        std::make_shared<Spacer>(1, 6),
-        du_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Active Transfers ──────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            xfr_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            xfr_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        xfr_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Game Controllers ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            gc_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            gc_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        gc_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Saved Wi-Fi Networks ────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            swifi_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            swifi_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        swifi_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Security Keys ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            seckey_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            seckey_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        seckey_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Text Replacement ────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            txtrep_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            txtrep_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        txtrep_col,
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            txtrep_shortcut_input,
-            std::make_shared<Spacer>(6, 1),
-            txtrep_phrase_input,
-            std::make_shared<Spacer>(6, 1),
-            txtrep_add_btn,
-        }),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            txtrep_add_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── App Time Limits ─────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            applimit_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            applimit_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        applimit_col,
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            applimit_name_input,
-            std::make_shared<Spacer>(6, 1),
-            applimit_min_input,
-            std::make_shared<Spacer>(6, 1),
-            applimit_add_btn,
-        }),
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<Spacer>(1, 1, true),
-            applimit_add_status_lbl,
-        }),
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Notification Sounds ─────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            notifsnd_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            notifsnd_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        notifsnd_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Login Items ─────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            litem_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            litem_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        litem_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Trusted Devices ─────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            tdev_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            tdev_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        tdev_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Keyboard Shortcuts ──────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            kbsc_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            kbsc_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        kbsc_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Default Apps ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            dapp_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            dapp_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        dapp_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Reminders ────────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            rem_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            rem_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        rem_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Scheduled Backups ─────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            bkp_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            bkp_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        bkp_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── TOTP Authenticator ────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            totp_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            totp_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        totp_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Bluetooth Audio ──────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            btaudio_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            btaudio_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        btaudio_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── App Sandbox ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            sandbox_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            sandbox_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        sandbox_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── USB Devices ──────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            usbdev_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            usbdev_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        usbdev_col,
-        usbdev_status_lbl,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Network Shares ───────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            nsm_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            nsm_count_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            ns_toggle_btn,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        ns_col,
-        ns_form_col,
-        ns_status_lbl,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── System Log ───────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            slog_hdr_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            (*slog_filter_btns)[0], std::make_shared<Spacer>(4, 1),
-            (*slog_filter_btns)[1], std::make_shared<Spacer>(4, 1),
-            (*slog_filter_btns)[2], std::make_shared<Spacer>(4, 1),
-            (*slog_filter_btns)[3],
-        }),
-        std::make_shared<Spacer>(1, 6),
-        slog_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Input Devices ────────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            indev_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            indev_count_lbl,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        indev_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Clipboard History ────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            clip_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            clip_count_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            clip_clear_btn,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        clip_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Screenshot Gallery ───────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            scap_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            scap_count_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            scap_btn,
-        }),
-        std::make_shared<Spacer>(1, 6),
-        scap_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        // ── Upcoming Events ──────────────────────────────────────────────────
-        std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            uev_hdr_lbl,
-            std::make_shared<Spacer>(8, 1),
-            uev_count_lbl,
-            std::make_shared<Spacer>(1, 1, true),
-            (*uev_range_btns)[0],
-            std::make_shared<Spacer>(4, 1),
-            (*uev_range_btns)[1],
-            std::make_shared<Spacer>(4, 1),
-            (*uev_range_btns)[2],
-        }),
-        std::make_shared<Spacer>(1, 6),
-        uev_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        rf_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        rf_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        cs_hdr_lbl,
-        std::make_shared<Spacer>(1, 6),
-        cs_col,
-        std::make_shared<Spacer>(1, 12),
-        std::make_shared<DividerWidget>(0.25f),
-        std::make_shared<Spacer>(1, 10),
-        audio_vol_hdr_lbl,
-        std::make_shared<Spacer>(1, 8),
-        audio_vol_col
-    });
-    ac_col->setPadding(20);
-    // Many screens tall: all of it scrolls, the notifications with the cards below them.
-    auto action_center = std::make_shared<ScrollViewWidget>(ac_col);
-    action_center->setBackgroundColor(withAlpha(shellTheme().background, 0.94f));
-    action_center->setFixedSize(320, 1052);  // 1080 − 2×14 inset so it floats top+bottom
-    action_center->setStackAnchor(StackAnchor::TopRight);  // anchor to the right edge
-    action_center->setMarginAll(14.0f);
+    ctx.calendar = buildCalendar();
+    auto ac_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{notices.header, notices.none, notices.list});
+    ac_col->setGap(12);
+    ac_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+    auto ac_scroll = std::make_shared<ScrollViewWidget>(ac_col);
+    ac_scroll->setFlexGrow(1.0f);
+    auto action_center = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{ac_scroll, std::make_shared<DividerWidget>(0.4f), ctx.calendar.all});
+    action_center->setGap(14);
+    action_center->setPadding(18);
+    action_center->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+    action_center->setBackgroundColor({0.10f, 0.11f, 0.16f, 0.97f});
+    action_center->setBorderRadius(16);
+    action_center->setFixedSize(352, 900);
+    action_center->setStackAnchor(StackAnchor::BottomRight);
+    action_center->setMargin(0, 14, 76, 0);          // over the taskbar
     action_center->setVisibility(false);
 
     // Wire notification bell button now that action_center exists
     *notif_tbar_btn = ButtonWidget(notif_tbar_btn->child(),
         [action_center]() { action_center->setVisibility(!action_center->isVisible()); });
     g_close_notices = [action_center] { action_center->setVisibility(false); };
-    onNotices([notif_badge_lbl, notif_badge_box, known_apps, muted_apps, rebuild_app_list, rebuild_dnd_exc](uint32_t unseen, const std::vector<std::string>& apps_heard, const std::set<std::string>& muted) {
+    onNotices([notif_badge_lbl, notif_badge_box](uint32_t unseen, const std::vector<std::string>&, const std::set<std::string>&) {
         notif_badge_lbl->setText(std::to_string(unseen));
         notif_badge_box->setVisibility(unseen > 0);
-        // The apps there's a switch for, below the list.
-        bool more = *muted_apps != muted;
-        *muted_apps = muted;
-        for (const auto& a : apps_heard)
-            if (std::find(known_apps->begin(), known_apps->end(), a) == known_apps->end()) { known_apps->push_back(a); more = true; }
-        if (!more) return;
-        if (*rebuild_app_list) (*rebuild_app_list)();
-        if (*rebuild_dnd_exc) (*rebuild_dnd_exc)();
     });
     notif_tbar_btn->setPadding(6);
     notif_tbar_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f}); // reassignment reset styling
@@ -6910,7 +1258,7 @@ int main() {
         }
         // Backspace
         auto bs_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xe2\x8c\xab", 16.0f)  // ⌫
+            std::make_shared<TextWidget>(ICON_BACKSPACE, 16.0f)  // ⌫
         });
         bs_card->setBackgroundColor({0.28f, 0.18f, 0.18f, 1.0f});
         bs_card->setAlignment(Alignment::Center);
@@ -6955,7 +1303,7 @@ int main() {
         std::vector<std::shared_ptr<Widget>> row3;
         // Caps Lock
         auto caps_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(vkb_caps ? "\xe2\x87\xaaON" : "\xe2\x87\xaa", 13.0f)  // ⇪
+            std::make_shared<TextWidget>(vkb_caps ? ICON_CAPS_LOCK "ON" : ICON_CAPS_LOCK, 13.0f)  // ⇪
         });
         caps_card->setBackgroundColor(vkb_caps
             ? Color{0.3f, 0.5f, 0.3f, 1.0f}
@@ -6987,7 +1335,7 @@ int main() {
         }
         // Enter
         auto enter_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xe2\x86\xb5", 16.0f)  // ↵
+            std::make_shared<TextWidget>(ICON_ENTER, 16.0f)  // ↵
         });
         enter_card->setBackgroundColor(shellTheme().surface);
         enter_card->setAlignment(Alignment::Center);
@@ -7005,7 +1353,7 @@ int main() {
         std::vector<std::shared_ptr<Widget>> row4;
         // Left Shift
         auto lshift_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(vkb_shift ? "\xe2\x87\xa7ON" : "\xe2\x87\xa7", 14.0f)  // ⇧
+            std::make_shared<TextWidget>(vkb_shift ? ICON_SHIFT "ON" : ICON_SHIFT, 14.0f)  // ⇧
         });
         lshift_card->setBackgroundColor(vkb_shift
             ? Color{0.3f, 0.3f, 0.55f, 1.0f}
@@ -7055,7 +1403,7 @@ int main() {
         space_card->setFixedSize(520, 50);
 
         auto hide_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\xe2\x8c\xa8\xe2\x96\xbe", 13.0f)  // ⌨▾
+            std::make_shared<TextWidget>(ICON_KEYBOARD ICON_SMALL_DOWN, 13.0f)  // ⌨▾
         });
         hide_card->setBackgroundColor(shellTheme().surfaceRaised);
         hide_card->setAlignment(Alignment::Center);
@@ -7201,7 +1549,7 @@ int main() {
                 if (!pass) continue;
             }
 
-            std::string icon = is_dir ? "📁" : "📄";
+            std::string icon = is_dir ? ICON_FOLDER : ICON_FILE;
             std::string label = is_dir ? (name + "/") : name;
             std::string full_path = path + "/" + name;
 
@@ -7244,7 +1592,7 @@ int main() {
     };
 
     // Back button — navigate to parent directory
-    auto fc_back_btn = std::make_shared<ButtonWidget>("← Back",
+    auto fc_back_btn = std::make_shared<ButtonWidget>(ICON_ARROW_LEFT " Back",
         [fc_current_path, rebuild_fc]() {
             if (!rebuild_fc || !*rebuild_fc) return;
             namespace fs = std::filesystem;
@@ -7306,7 +1654,7 @@ int main() {
                 g_shell_xbus->Call("com.freebsdx.Clipboard", 0x01,
                     {reinterpret_cast<const uint8_t*>(buf), sizeof(buf)},
                     [ch_xform_status](const XBusMessage&) {
-                        ch_xform_status->setText("✓ Copied");
+                        ch_xform_status->setText(ICON_CHECK " Copied");
                     });
             });
         btn->setFixedSize(62, 26);
@@ -7444,7 +1792,7 @@ int main() {
     cp_panel_col->setGap(8);
     cp_panel_col->setPadding(12);
     {
-        auto title = std::make_shared<TextWidget>("🎨  Color Picker", 14.0f);
+        auto title = std::make_shared<TextWidget>(ICON_PALETTE "  Color Picker", 14.0f);
         title->setFontWeight(600); // SemiBold
         title->setColor(1.0f, 1.0f, 1.0f, 1.0f);
         cp_panel_col->addChild(title);
@@ -7713,238 +2061,8 @@ int main() {
     // fc_save_field only visible in save mode; sel_w only in open mode
     fc_save_field->setVisibility(false);
 
-    // ── Calendar popover (clock click) ──────────────────────────────────────
-    // Mini month-view calendar with today highlighted and today's events listed.
-    // Navigation: < prev month | "Month Year" | next month >
-    // Clicking a day cell selects it and filters the event list to that day.
-
-    // Helpers for calendar math
-    auto cal_days_in_month = [](int y, int m) -> int {
-        std::tm t{}; t.tm_year = y - 1900; t.tm_mon = m; // day 0 of next month
-        t.tm_mday = 0; t.tm_isdst = -1;
-        std::mktime(&t);
-        return t.tm_mday;
-    };
-    auto cal_first_weekday = [](int y, int m) -> int { // 0=Sun
-        std::tm t{}; t.tm_year = y - 1900; t.tm_mon = m - 1;
-        t.tm_mday = 1; t.tm_isdst = -1;
-        std::mktime(&t);
-        return t.tm_wday;
-    };
-
-    static const char* kDowHdr[] = {"Su","Mo","Tu","We","Th","Fr","Sa"};
-    static const char* kMonthNames[] = {
-        "","January","February","March","April","May","June",
-        "July","August","September","October","November","December"
-    };
-
-    // State
-    auto cal_year      = std::make_shared<int>(0);
-    auto cal_month     = std::make_shared<int>(0);  // 1-based
-    auto cal_sel_day   = std::make_shared<int>(0);  // selected day (0 = none)
-    auto cal_events    = std::make_shared<std::vector<std::pair<uint8_t,std::string>>>(); // {day, label}
-
-    // Widgets
-    auto cal_title_w   = std::make_shared<TextWidget>("", 14.0f);
-    cal_title_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
-    auto cal_grid      = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
-    auto cal_events_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
-    auto cal_events_hdr = std::make_shared<TextWidget>("Events", 11.0f);
-    cal_events_hdr->setColor({0.60f, 0.65f, 0.80f, 1.0f});
-
-    // Forward-declare rebuild so day buttons can call it for selected-day event filter
-    auto rebuild_cal_events = std::make_shared<std::function<void()>>();
-
-    auto rebuild_cal_grid = std::make_shared<std::function<void()>>();
-    *rebuild_cal_grid = [=, &cal_days_in_month, &cal_first_weekday]() {
-        int y = *cal_year, m = *cal_month;
-        int today_y = 0, today_m = 0, today_d = 0;
-        {
-            std::time_t now = std::time(nullptr);
-            std::tm* lt = std::localtime(&now);
-            if (lt) { today_y = lt->tm_year+1900; today_m = lt->tm_mon+1; today_d = lt->tm_mday; }
-        }
-
-        cal_title_w->setText(std::string(kMonthNames[m]) + " " + std::to_string(y));
-
-        // DOW header row
-        auto dow_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
-        for (const char* d : kDowHdr) {
-            auto lbl = std::make_shared<TextWidget>(d, 10.0f);
-            lbl->setColor({0.55f, 0.60f, 0.70f, 1.0f});
-            lbl->setFixedSize(38, 18);
-            lbl->setAlignment(Alignment::Center);
-            dow_row->addChild(lbl);
-        }
-
-        cal_grid->clearChildren();
-        cal_grid->addChild(dow_row);
-
-        int first_wd = cal_first_weekday(y, m);
-        int days     = cal_days_in_month(y, m);
-        int cell = 0;
-        auto cur_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
-
-        for (int pad = 0; pad < first_wd; ++pad) {
-            cur_row->addChild(std::make_shared<ContainerWidget>(38.0f, 32.0f));
-            ++cell;
-        }
-
-        for (int d = 1; d <= days; ++d) {
-            bool is_today = (y == today_y && m == today_m && d == today_d);
-            bool is_sel   = (d == *cal_sel_day);
-            auto day_lbl  = std::make_shared<TextWidget>(std::to_string(d), 12.0f);
-            day_lbl->setAlignment(Alignment::Center);
-            if (is_today)
-                day_lbl->setColor({0.18f, 0.48f, 1.0f, 1.0f});
-            else
-                day_lbl->setColor(shellTheme().text);
-
-            auto day_cell = std::make_shared<ContainerWidget>(day_lbl);
-            day_cell->setFixedSize(38, 32);
-            day_cell->setAlignment(Alignment::Center);
-            if (is_today || is_sel)
-                day_cell->setBackgroundColor({0.14f, 0.22f, 0.45f, 0.90f});
-            else
-                day_cell->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-
-            int captured_d = d;
-            cur_row->addChild(std::make_shared<ButtonWidget>(day_cell,
-                [cal_sel_day, rebuild_cal_events, captured_d, rebuild_cal_grid]() {
-                    *cal_sel_day = captured_d;
-                    if (rebuild_cal_events && *rebuild_cal_events)
-                        (*rebuild_cal_events)();
-                    if (rebuild_cal_grid && *rebuild_cal_grid)
-                        (*rebuild_cal_grid)();
-                }));
-            ++cell;
-
-            if (cell % 7 == 0) {
-                cal_grid->addChild(cur_row);
-                cur_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
-            }
-        }
-        if (cell % 7 != 0) cal_grid->addChild(cur_row);
-    };
-
-    *rebuild_cal_events = [=]() {
-        cal_events_col->clearChildren();
-        int sel = *cal_sel_day;
-        if (sel == 0) {
-            // default: today
-            std::time_t now = std::time(nullptr);
-            std::tm* lt = std::localtime(&now);
-            if (lt) sel = lt->tm_mday;
-        }
-        bool any = false;
-        for (const auto& [day, label] : *cal_events) {
-            if (day != sel) continue;
-            auto ev_lbl = std::make_shared<TextWidget>(label, 11.0f);
-            ev_lbl->setColor({0.80f, 0.80f, 0.90f, 1.0f});
-            cal_events_col->addChild(ev_lbl);
-            any = true;
-        }
-        if (!any) {
-            auto no_ev = std::make_shared<TextWidget>("No events", 11.0f);
-            no_ev->setColor(shellTheme().textSecondary);
-            cal_events_col->addChild(no_ev);
-        }
-        cal_events_hdr->setText(std::format("Events — {:02d}/{}", sel, *cal_month));
-    };
-
-    // Load events for current display month from CalendarService
-    auto load_cal_month = std::make_shared<std::function<void(uint32_t)>>();
-    *load_cal_month = [cal_events, rebuild_cal_events, cal_year, cal_month, load_cal_month](uint32_t page) {
-        if (!g_shell_xbus) return;
-        CalendarListRequest req{};
-        req.year_  = static_cast<uint16_t>(*cal_year);
-        req.month_ = static_cast<uint8_t>(*cal_month);
-        req.page_  = page;
-        g_shell_xbus->Call("com.freebsdx.Calendar",
-            static_cast<uint32_t>(CalendarOpcode::ListEvents),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-            [cal_events, rebuild_cal_events, cal_year, cal_month, load_cal_month, page]
-            (const XBusMessage& r) {
-                CalendarEventPage ep{};
-                std::memcpy(&ep, r.payload_, sizeof(ep));
-                if (ep.valid_) {
-                    char buf[80];
-                    if (ep.all_day_)
-                        std::snprintf(buf, sizeof(buf), "● %s", ep.title_);
-                    else
-                        std::snprintf(buf, sizeof(buf), "%02d:%02d  %s",
-                                      ep.hour_, ep.minute_, ep.title_);
-                    cal_events->push_back({ep.day_, std::string(buf)});
-                    if (page + 1 < ep.total_)
-                        (*load_cal_month)(page + 1);
-                    else if (rebuild_cal_events && *rebuild_cal_events)
-                        (*rebuild_cal_events)();
-                } else {
-                    if (rebuild_cal_events && *rebuild_cal_events)
-                        (*rebuild_cal_events)();
-                }
-            });
-    };
-
-    // Navigation button helpers
-    auto go_to_month = [=](int y, int m) {
-        if (m < 1)  { --y; m = 12; }
-        if (m > 12) { ++y; m = 1;  }
-        *cal_year = y; *cal_month = m; *cal_sel_day = 0;
-        cal_events->clear();
-        (*rebuild_cal_grid)();
-        (*load_cal_month)(0);
-    };
-
-    auto cal_prev_btn = std::make_shared<ButtonWidget>("‹", [=]() {
-        go_to_month(*cal_year, *cal_month - 1);
-    });
-    auto cal_next_btn = std::make_shared<ButtonWidget>("›", [=]() {
-        go_to_month(*cal_year, *cal_month + 1);
-    });
-    cal_prev_btn->setFontSize(18.0f); cal_prev_btn->setPadding(6);
-    cal_next_btn->setFontSize(18.0f); cal_next_btn->setPadding(6);
-
-    auto cal_header_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        cal_prev_btn,
-        std::make_shared<Spacer>(1, 1, true),
-        cal_title_w,
-        std::make_shared<Spacer>(1, 1, true),
-        cal_next_btn
-    });
-    cal_header_row->setPadding(8);
-
-    auto cal_events_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        cal_events_hdr
-    });
-    cal_events_hdr_row->setPadding(6);
-
-    auto cal_panel_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-        cal_header_row,
-        std::make_shared<DividerWidget>(),
-        cal_grid,
-        std::make_shared<Spacer>(1, 8),
-        std::make_shared<DividerWidget>(),
-        cal_events_hdr_row,
-        cal_events_col
-    });
-    cal_panel_col->setPadding(6);
-
-    auto cal_popover = std::make_shared<ContainerWidget>(cal_panel_col);
-    cal_popover->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
-    cal_popover->setFixedSize(290, 420);
-    cal_popover->setVisibility(false);
-
-    // Wire clock_btn to toggle the popover, initialising month on first open
-    *clock_btn = ButtonWidget(clock_btn->child(), [cal_popover, go_to_month]() {
-        bool opening = !cal_popover->isVisible();
-        cal_popover->setVisibility(opening);
-        if (opening) {
-            std::time_t now = std::time(nullptr);
-            std::tm* lt = std::localtime(&now);
-            if (lt) go_to_month(lt->tm_year + 1900, lt->tm_mon + 1);
-        }
-    });
+    // The clock opens the notifications, with the month below them.
+    *clock_btn = ButtonWidget(clock_btn->child(), [action_center]() { action_center->setVisibility(!action_center->isVisible()); });
     clock_btn->setPadding(6);
     clock_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f}); // reassignment reset styling
 
@@ -7968,15 +2086,17 @@ int main() {
         std::vector<std::pair<std::string,std::string>> entries;
     };
     std::vector<ScSection> sc_sections = {
-        { "Windows",  { {"Super + ↑",          "Maximise window"},
-                        {"Super + ↓",          "Restore window"},
-                        {"Super + ← / →",      "Snap window left / right"},
-                        {"Super + Shift + ←/→","Move window to next output"},
+        { "Windows",  { {"Super + " ICON_ARROW_UP,          "Maximise window"},
+                        {"Super + " ICON_ARROW_DOWN,          "Restore window"},
+                        {"Super + " ICON_ARROW_LEFT " / " ICON_ARROW_RIGHT,      "Snap window left / right"},
+                        {"Super + Z",          "Snap layouts"},
+                        {"Super + Shift + " ICON_ARROW_LEFT "/" ICON_ARROW_RIGHT,"Move window to next output"},
                         {"Super + Q",          "Close focused window"},
                         {"Super + A",          "Cycle window layout"},
                         {"Super + [ / ]",      "Tiling: narrower / wider main column"} } },
         { "Apps",     { {"Super + Space",       "Spotlight search"},
                         {"Super + V",           "Clipboard history"},
+                        {"Super + .",           "Emoji and symbols"},
                         {"Super + C",           "Notification centre"},
                         {"Super + P",           "Colour picker"},
                         {"Super + /",           "This shortcut guide"} } },
@@ -8009,7 +2129,7 @@ int main() {
 
     auto sc_title = std::make_shared<TextWidget>("Keyboard Shortcuts", 16.0f);
     sc_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
-    auto sc_close_btn = std::make_shared<ButtonWidget>("✕", [](){});
+    auto sc_close_btn = std::make_shared<ButtonWidget>(ICON_CLOSE, [](){});
     sc_close_btn->setFontSize(14.0f);
     sc_close_btn->setPadding(6);
 
@@ -8108,7 +2228,7 @@ int main() {
     qn_hdr_lbl->setColor(shellTheme().text);
 
     auto qn_close_btn = std::make_shared<ButtonWidget>(
-        std::make_shared<TextWidget>("✕", 13.0f), [](){});
+        std::make_shared<TextWidget>(ICON_CLOSE, 13.0f), [](){});
     qn_close_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
 
     auto qn_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -8135,7 +2255,6 @@ int main() {
     notes_overlay->setVisibility(false);
 
     // Wire close button
-    ctx.notes_mini_new_btn->onClick([notes_overlay]() { notes_overlay->setVisibility(true); });
     *qn_close_btn = ButtonWidget(qn_close_btn->child(), [notes_overlay]() {
         notes_overlay->setVisibility(false);
     });
@@ -8190,11 +2309,6 @@ int main() {
     wallpaper->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
     wallpaper->setFixedSize(10000, 10000);
 
-    // Wallpaper image slot: empty = hidden, filled with ImageWidget when wallpaper is set
-    auto wallpaper_img_slot = std::make_shared<FlexColumn>(
-        std::vector<std::shared_ptr<Widget>>{});
-    wallpaper_img_slot->setFixedSize(10000, 10000);
-
     auto desktop = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<Spacer>(1, 1, true),
         taskbar,
@@ -8214,8 +2328,24 @@ int main() {
     // a detached widget) so re-enabling shell-side rendering later is a one-liner.
     auto print_overlay = buildPrintWindow();
     auto ring_overlay = buildRingWindow();
+    const EmojiWidgets emoji = buildEmoji();
+    ctx.emoji_window = emoji.window;
+    auto search_for = std::make_shared<std::string>();       // typed in the Start menu
+    std::vector<SearchApp> start_apps;
+    for (const auto& app : apps) start_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
+    const StartWidgets start = buildStart(std::move(start_apps), bar, [search_for, search_portal](const std::string& typed) {
+        *search_for = typed;
+        search_portal->setVisibility(true);
+    });
+    start_menu = start.window;
+    ctx.start_menu = start_menu;
+    // Under the taskbar and the popups: a click next to them puts them away.
+    auto behind = std::make_shared<BehindWidget>([start_menu, action_center, qs_panel, board = ctx.widgets.window] {
+        for (const auto& w : std::initializer_list<std::shared_ptr<Widget>>{start_menu, action_center, qs_panel, board}) w->setVisibility(false);
+    });
+    behind->setVisibility(false);
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
-        wallpaper, desktop, start_menu, search_portal, qs_panel, action_center, bar.popup, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, cal_popover, disp_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, bar.switcher, capture.preview, capture.area, capture.bar, capture.counting
+        wallpaper, behind, desktop, start_menu, search_portal, qs_panel, action_center, ctx.widgets.window, snap.assist, bar.popup, snap.panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, emoji.window, bar.switcher, capture.preview, capture.area, capture.bar, capture.counting
     });
     root_overlay->setAlignment(Alignment::Center);
 
@@ -8227,19 +2357,39 @@ int main() {
     {
         const std::vector<std::shared_ptr<Widget>> kb_popups{
             search_portal, start_menu, action_center, qs_panel, ch_overlay, cp_overlay,
-            notes_overlay, shortcuts_overlay, fc_overlay, print_overlay, pc_overlay, tu_overlay, ring_overlay, cal_popover, capture.bar, capture.area};
+            notes_overlay, shortcuts_overlay, fc_overlay, print_overlay, pc_overlay, tu_overlay, ring_overlay, emoji.window, capture.bar, capture.area, snap.keys,
+            ctx.widgets.window};
         auto grabbed = std::make_shared<bool>(false);
         auto search_was_open = std::make_shared<bool>(false);
+        auto emoji_was_open = std::make_shared<bool>(false);
         auto fc_was_open = std::make_shared<bool>(false);
         // Taskbar theme state: design colours of its items, and the theme last applied.
         auto tb_design = std::make_shared<taskbar_theme::DesignMap>();
         auto tb_applied_dark = std::make_shared<int>(-1);   // -1: not yet applied
-        XApplication::setOnFrame([kb_popups, grabbed, search_was_open, search_portal, search_input, search, action_center,
+        // The three that open from the taskbar: one at a time.
+        auto open_panel = std::make_shared<std::shared_ptr<Widget>>();
+        XApplication::setOnFrame([quick = ctx.quick, calendar = ctx.calendar, start, behind, open_panel, qs_panel, search_for, kb_popups, grabbed, emoji, emoji_was_open, search_was_open, search_portal, search_input, search, action_center,
                                   fc_was_open, fc_overlay, fc_save_mode, fc_save_field, fc_back_btn,
                                   taskbar, start_row, logo_on_dark, logo_on_light, bar, capture,
-                                  tb_design, tb_applied_dark]() {
+                                  tb_design, tb_applied_dark, snap, board = ctx.widgets]() {
             bar.frame();
+            board.frame();
+            snap.frame();
             capture.frame();
+            for (const std::shared_ptr<Widget>& w : {start.window, quick.window, std::shared_ptr<Widget>(action_center), board.window}) {
+                if (!w->isVisible() || w == *open_panel) continue;
+                if (*open_panel) (*open_panel)->setVisibility(false);
+                *open_panel = w;
+                if (w == start.window) { start.opened(); (void)XApplication::focusWidget(start.input); }
+                else if (w == quick.window) quick.opened();
+                else if (w == board.window) { board.opened(); break; }    // (it comes in from the left)
+                else calendar.opened();
+                slideUp(w);
+                break;
+            }
+            if (*open_panel && !(*open_panel)->isVisible()) open_panel->reset();
+            behind->setVisibility(*open_panel != nullptr);
+            quick.frame();
             // The taskbar follows the theme. Re-applied every frame in the light
             // theme (items such as window chips are rebuilt with dark-design
             // colours), once on the switch back to dark.
@@ -8267,10 +2417,20 @@ int main() {
                                    {reinterpret_cast<const uint8_t*>(&on), sizeof(on)}, nullptr);
             }
             const bool search_open = search_portal->isVisible();
-            if (search_open && !*search_was_open) { search.opened(); (void)XApplication::focusWidget(search_input); }
+            if (search_open && !*search_was_open) {
+                search.opened();
+                (void)XApplication::focusWidget(search_input);
+                if (!search_for->empty()) {
+                    search_input->setText(std::exchange(*search_for, {}));
+                    if (search_input->onChange()) search_input->onChange()(search_input->text());
+                }
+            }
             if (!search_open && *search_was_open) search.closed();
             noticesLookedAt(action_center->isVisible());
             *search_was_open = search_open;
+            const bool emoji_open = emoji.window->isVisible();
+            if (emoji_open && !*emoji_was_open) { emoji.opened(); (void)XApplication::focusWidget(emoji.input); }
+            *emoji_was_open = emoji_open;
             // The picker opens ready for the keyboard: the name field when
             // saving; for opening, Tab goes from Back into the files.
             const bool fc_open = fc_overlay->isVisible();
@@ -8284,19 +2444,38 @@ int main() {
         // cards: those need an answer) and cancels the file chooser. In search, ↓ / ↑
         // move through the results (Enter opens one).
         const std::vector<std::shared_ptr<Widget>> esc_order{
-            shortcuts_overlay, notes_overlay, cp_overlay, ch_overlay, search_portal,
-            start_menu, action_center, qs_panel, cal_popover};
-        XApplication::setOnShortcut([esc_order, search_portal, search, fc_overlay, fc_cancel_btn, capture](const InputMessage& in) {
+            emoji.window, shortcuts_overlay, notes_overlay, cp_overlay, ch_overlay, search_portal,
+            start_menu, action_center, qs_panel, ctx.widgets.window};
+        XApplication::setOnShortcut([esc_order, start, emoji, search_portal, search, fc_overlay, fc_cancel_btn, capture, snap, board = ctx.widgets](const InputMessage& in) {
             if (in.type_ != InputEventType::KeyPress || in.value_b_ == 0 || (in.modifiers_ & (2u | 4u | 8u)))
                 return false;
-            constexpr int kEsc = 1, kUp = 103, kDown = 108;
+            constexpr int kEsc = 1, kUp = 103, kDown = 108, kLeft = 105, kRight = 106, kEnter = 28, kPadEnter = 96, kMenu = 127, kF10 = 68;
+            // The widgets board: arrows between widgets, Enter opens one, Menu (Shift+F10) its menu.
+            if ((in.value_a_ == kUp || in.value_a_ == kDown || in.value_a_ == kLeft || in.value_a_ == kRight) &&
+                board.move(in.value_a_ == kLeft ? -1 : in.value_a_ == kRight ? 1 : 0, in.value_a_ == kUp ? -1 : in.value_a_ == kDown ? 1 : 0))
+                return true;
+            if ((in.value_a_ == kEnter || in.value_a_ == kPadEnter) && board.enter()) return true;
+            if ((in.value_a_ == kMenu || (in.value_a_ == kF10 && (in.modifiers_ & 1u))) && board.menu()) return true;
             if (in.value_a_ == kEsc) {
                 if (capture.cancel()) return true;
+                if (snap.cancel()) return true;
                 if (fc_overlay->isVisible()) { fc_cancel_btn->click(); return true; }
                 if (g_cancel_print && g_cancel_print()) return true;
                 for (const auto& w : esc_order)
                     if (w && w->isVisible()) { w->setVisibility(false); return true; }
                 return false;
+            }
+            if ((in.value_a_ == kUp || in.value_a_ == kDown || in.value_a_ == kLeft || in.value_a_ == kRight) &&
+                snap.move(in.value_a_ == kLeft ? -1 : in.value_a_ == kRight ? 1 : 0, in.value_a_ == kUp ? -1 : in.value_a_ == kDown ? 1 : 0))
+                return true;
+            if ((in.value_a_ == kEnter || in.value_a_ == kPadEnter) && snap.enter()) return true;
+            if (emoji.window->isVisible() && (in.value_a_ == kUp || in.value_a_ == kDown || in.value_a_ == kLeft || in.value_a_ == kRight)) {
+                emoji.move(in.value_a_ == kLeft ? -1 : in.value_a_ == kRight ? 1 : 0, in.value_a_ == kUp ? -1 : in.value_a_ == kDown ? 1 : 0);
+                return true;
+            }
+            if (start.window->isVisible() && (in.value_a_ == kUp || in.value_a_ == kDown || in.value_a_ == kLeft || in.value_a_ == kRight)) {
+                start.move(in.value_a_ == kLeft ? -1 : in.value_a_ == kRight ? 1 : 0, in.value_a_ == kUp ? -1 : in.value_a_ == kDown ? 1 : 0);
+                return true;
             }
             if ((in.value_a_ == kDown || in.value_a_ == kUp) && search_portal->isVisible()) {
                 search.move(in.value_a_ == kDown);
@@ -8307,228 +2486,57 @@ int main() {
     }
 
     return XApplication::Run(root_overlay, "/tmp/freebsdx.sock", false, true,
-        [&ctx, clock_w, cpu_w, mem_w, net_btn, search_portal, start_menu, action_center,
-         qs_panel, qs_wifi_switch, qs_wifi_sub, qs_bt_switch, qs_dnd_switch, qs_dark_switch,
-         qs_bright_slider, qs_bright_val, qs_vol_slider, qs_vol_val,
-         bt_btn, vol_btn,
-         qp_conn_w, qp_ip_w, qp_signal_w, qp_bw_w,
-         qp_disc_btn, do_scan_page, wifi_connect_col,
-         rebuild_bt_devices, bt_status_lbl,
-         vpn_status_lbl, vpn_info_lbl, vpn_conn_btn, vpn_disc_btn, update_vpn_ui,
-         rd_status_lbl, rd_enable_btn, rd_disable_btn, update_rd_ui,
-         rebuild_print,
-         bt_state_lbl, bt_enable_btn, bt_disable_btn, update_bt_ui,
-         rebuild_usb,
-         mp_title_lbl, mp_artist_lbl, mp_progress_lbl, mp_play_btn, mp_playing, update_mp_ui,
-         rebuild_storage,
-         ws_pips, bar, apps,
-         tray_row, load_tray,
-         fc_overlay, fc_request_id, fc_current_path, fc_filter_mime, fc_save_mode,
-         fc_title_w, fc_ok_btn, fc_save_field, fc_sel_w, fc_selected,
-         ch_overlay, ch_entries, ch_list_col_ptr, ch_clear_btn,
-         cp_overlay, cp_h, cp_s, cp_v, cp_recent,
-         cp_swatch, cp_hex_lbl, cp_rgb_lbl,
-         cp_h_lbl, cp_s_lbl, cp_v_lbl,
-         update_cp, cp_copy_hex_btn, cp_copy_rgb_btn, cp_recent_row,
-         rebuild_fc,
-         weather_btn,
-         wallpaper_img_slot,
-         show_osd, notif_badge_lbl, notif_badge_box,
-         bat_btn, update_battery,
-         shortcuts_overlay,
-         qs_ns_switch, qs_ns_slider, qs_ns_val, send_ns_config,
-         clock_btn, cal_popover,
-         known_apps, muted_apps, rebuild_app_list,
-         pomo_phase_lbl, pomo_cd_lbl, pomo_tbar_w, pomo_start_lbl,
-         disp_col, dnd_sched_switch, dnd_from_lbl, dnd_to_lbl,
-         ns_sched_switch, ns_from_lbl, ns_to_lbl,
-         update_upd_btn, qs_autolock_switch,
-         notes_overlay, notes_mini_col, rebuild_notes_mini,
-         clip_ac_col, rebuild_clip_ac,
-         startup_apps_col, rebuild_startup_apps,
-         dnd_exc_col, rebuild_dnd_exc,
-         screen_time_col, rebuild_screen_time,
-         audio_vol_col, rebuild_audio_vol,
-         scratch_input,
-         spark_cpu_lbl, spark_ram_lbl,
-
-         conn_col, rebuild_conn,
-         proc_col, rebuild_proc,
-         cam_status_lbl, cam_block_btn, cam_allow_btn,
-         mic_status_lbl, mic_block_btn, mic_allow_btn, update_privacy_ui,
-         a11y_font_btns, a11y_cursor_slider, a11y_cursor_val,
-         a11y_hc_switch, a11y_mag_switch, update_a11y_ui,
-         cf_switch, cf_type_btns, cf_mono_switch, cf_intensity_slider,
-         cf_intensity_val, update_cf_ui,
-         lsess_col, rebuild_lsess,
-         kb_bl_switch, kb_bl_slider, kb_bl_val, update_kb_bl_ui,
-         bdrain_col, rebuild_bdrain,
-         ap_switch, update_ap_ui,
-         cron_col, rebuild_cron,
-         loc_switch, update_loc_ui,
-         aout_name_lbl, aout_pills_row, rebuild_aout,
-         stout_btns, stout_cur, update_stout_ui,
-
-         netconn_col, rebuild_netconn,
-         mic_mute_switch, update_mic_mute_ui,
-         vol_col, rebuild_vol,
-         startup_col, rebuild_startup,
-
-         update_gpu_ui,
-
-         sshkey_col, sshkey_count_lbl, sshkey_known_lbl, rebuild_sshkey,
-         rrate_btns, rrate_cur, rrate_mask, update_rrate_ui,
-         envvar_col, envvar_count_lbl, rebuild_envvar,
-         scroll_dir_switch, update_scroll_dir_ui,
-         usb_col, usb_count_lbl, rebuild_usb_b,
-         pres_switch, update_pres_ui,
-         mem_level_lbl, mem_ram_lbl, mem_swap_lbl, mem_faults_lbl, mem_bar_blocks, update_mem_ui,
-         touchpad_switch, update_touchpad_ui,
-         print_col, print_count_lbl, rebuild_print_queue,
-         reduce_motion_switch, update_reduce_motion_ui,
-         pkg_upd_col, pkg_upd_count_lbl, pkg_upd_all_btn, rebuild_pkg_upd,
-         disp_scale_cur, disp_scale_btns, update_disp_scale_ui,
-         perm_col, perm_count_lbl, rebuild_perms,
-         dev_overlay_cur, dev_overlay_btns, update_dev_overlay_ui,
-         ft_avg_lbl, ft_p99_lbl, ft_jank_lbl, ft_gpu_lbl, ft_vsync_lbl, ft_bars, update_ft_ui,
-         color_prof_cur, color_prof_btns, update_color_prof_ui,
-         im_col, im_active_lbl, rebuild_im,
-
-         ntp_switch, ntp_status_lbl, ntp_server_lbl, update_ntp_ui,
-         upd_ch_cur, upd_ch_btns, upd_ch_badge_lbl, update_upd_ch_ui,
-         text_size_cur, text_size_btns, update_text_size_ui,
-         cursor_size_cur, cursor_size_btns, update_cursor_size_ui,
-         zfs_col, zfs_count_lbl, rebuild_zfs,
-
-         jail_col, jail_count_lbl, rebuild_jails,
-         cap_col, cap_count_lbl, rebuild_captures,
-         be_col, be_count_lbl, rebuild_be,
-         kmod_col, kmod_count_lbl, rebuild_kmod,
-         lic_key_lbl, lic_tier_lbl, lic_expiry_lbl, lic_seats_lbl, lic_support_lbl, lic_copy_btn, update_lic_ui,
-         dl_col, rebuild_dl,
-         fw_status_lbl, fw_enable_btn, fw_disable_btn, update_fw_ui,
-         ab_status_lbl, ab_detail_lbl, ab_enable_btn, ab_disable_btn, update_ab_ui,
-         svc_col, rebuild_svc,
-         pp_status_lbl, update_pp_ui,
-         gm_status_lbl, gm_app_lbl, gm_enable_btn, gm_disable_btn, update_gm_ui,
-         sec_col, rebuild_sec,
-         hs_status_lbl, hs_enable_btn, hs_disable_btn, update_hs_ui,
-         cast_status_lbl, cast_elapsed_lbl, cast_stop_btn, cast_scan_btn,
-         cast_receiver_col, rebuild_cast_receivers, update_cast_ui,
-         pkg_col, pkg_status_lbl, rebuild_pkg,
-         diskio_col, rebuild_diskio,
-         nl_switch, nl_slider, nl_temp_val, nl_sched_switch,
-         nl_from_input, nl_to_input, update_nl_ui,
-         focus_status_lbl, focus_end_btn, focus_dur_row, update_focus_ui,
-         smart_col, rebuild_smart,
-         crash_col, rebuild_crash,
-         cal_add_input, cal_add_status,
-         forecast_day_lbls, forecast_icon_lbls, forecast_temp_lbls, forecast_rebuild,
-         heat_bar_lbl,
-         sess_switch, sess_count_lbl, live_titles,
-         kb_active_lbl, dnd_countdown_lbl,
-         net_rx_spark_lbl, net_tx_spark_lbl,
-         pomo_log_col, rebuild_pomo_log,
-         bat_saver_switch, bat_saver_lbl,
-         ch_selected_text, ch_xform_status,
-         vol_preset_btns, apply_vol_preset,
-         contact_search_input, contact_results_col, do_contact_search,
-         timer_input, timer_label_input, timer_cd_lbl, timer_status_lbl,
-         rebuild_rf, cs_preview_lbls,
-         qs_hdr_switch, qs_vrr_switch, qs_hdr_lbl, qs_vrr_lbl, qs_disp_row,
-         win_rules_col, rebuild_win_rules,
-
-         ws_wp_btns, ws_wp_update_hl, ws_wp_open_fn,
-         fc_wp_ws_idx,
-         qp_data_w, wp_rotate_switch, wp_folder_lbl, update_wp_interval_lbl,
-         tz_idx, tz_name_lbl, tz_disp_lbl, tz_time_lbl, update_tz_ui,
-         energy_col, energy_count_lbl, rebuild_energy,
-         rl_switch, rl_info_lbl, update_rl_ui,
-         si_hostname_lbl, si_os_lbl, si_cpu_lbl, si_cores_lbl,
-         si_ram_lbl, si_gpu_lbl, si_uptime_lbl, si_serial_lbl, update_sysinfo_ui,
-         a11y_reader_on, a11y_contrast_on, a11y_magnify_on,
-         a11y_reader_btn, a11y_contrast_btn, a11y_magnify_btn, update_a11y_ui_b,
-         proxy_mode_cur, proxy_mode_btns, update_proxy_ui, proxy_info_lbl,
-         update_dns_ui, dns_resolver_lbl,
-         audio_route_col, ar_count_lbl, rebuild_audio_routes,
-         wl_active, wl_switch, wl_dur_cur, wl_dur_btns, wl_status_lbl, update_wl_ui,
-         share_col, ns_count_lbl, rebuild_shares,
-         vm_col, vm_count_lbl, rebuild_vms,
-         ct_col, ct_count_lbl, rebuild_containers,
-
-         du_col, du_status_lbl, rebuild_disk_usage,
-         locale_cur, locale_btns, locale_sub_lbl, update_locale_ui,
-         fs_col, fs_count_lbl, rebuild_file_sync,
-         kc_col, kc_count_lbl, kc_lock_btn, rebuild_keychain,
-         xwl_running, xwl_switch, xwl_info_lbl, update_xwl_ui,
-         iapps_col, iapps_count_lbl, iapps_prog_lbl, rebuild_iapps,
-         term_sess_col, term_sess_count_lbl, rebuild_term_sess,
-         fonts_col, fonts_count_lbl, rebuild_fonts,
-         pkgsign_req_switch, pkgsign_unk_switch, pkgsign_cur, update_pkgsign_ui,
-         store_col, store_status_lbl, store_search_input, rebuild_store,
-         cam_dev_col, cam_dev_count_lbl, rebuild_cam_dev,
-         bm_col, bm_count_lbl, rebuild_bm,
-         seat_count_lbl, seat_col, rebuild_seats,
-         unlock_locked, unlock_inputs_row, unlock_status_lbl,
-         uev_col, uev_count_lbl, uev_range_cur, rebuild_uev,
-         dns_primary_input, dns_secondary_input,
-         update_dns_cfg_ui,
-         ns_col, nsm_count_lbl, ns_status_lbl, rebuild_ns,
-         wol_col, wol_count_lbl, rebuild_wol,
-         slog_col, slog_level_mask, rebuild_slog,
-         a11y_cfg, a11y_contrast_sw, a11y_largetext_sw, a11y_magnifier_sw,
-         a11y_mag_row, a11y_mag_slider, a11y_mag_val_lbl,
-         a11y_reader_sw, a11y_motion_sw, a11y_sticky_sw, update_a11y_ui_c,
-
-         gest_cfg, gest_switch, gest_swipe3_sl, gest_pinch_sl,
-         update_gest_ui,
-         indev_col, indev_count_lbl, rebuild_indev,
-         disp_arr_col, disp_arr_count_lbl, rebuild_disp_arr,
-         clip_col, clip_count_lbl, rebuild_clip,
-         gpu_name_lbl, gpu_util_lbl, gpu_vram_lbl, gpu_temp_lbl, gpu_fan_lbl, update_gpu_ui_b,
-         scap_col, scap_count_lbl, rebuild_scap,
-         tz_col, tz_count_lbl, tz_status_lbl, rebuild_tz,
-         usbdev_col, usbdev_count_lbl, usbdev_status_lbl, rebuild_usbdev,
-         slk_enabled_sw, slk_require_sw, slk_sleep_sw,
-         slk_timeout_cur, slk_status_lbl, slk_hl, update_slk_ui,
-         btaudio_col, btaudio_count_lbl, rebuild_btaudio,
-         nsch_enabled_sw, nsch_start_h_input, nsch_start_m_input,
-         nsch_end_h_input, nsch_end_m_input,
-         nsch_calls_sw, nsch_alarms_sw, nsch_weekend_sw,
-         nsch_status_lbl, update_nsch_ui,
-         sandbox_col, sandbox_count_lbl, rebuild_sandbox,
-         tp_labels, tp_idx, apply_tp,
-         rebuild_bkp, rebuild_loc, rebuild_rem, rebuild_totp, rebuild_xfr,
-         update_eq_ui, update_loc_policy, update_ptr_ui,
-         update_sndfx_ui, rebuild_gc,
-         rebuild_swifi,
-         rebuild_seckey,
-         rebuild_txtrep,
-         update_silence_ui, rebuild_applimit,
-         update_bhealth_ui, rebuild_notifsnd,
-         rebuild_litem,
-         update_ostore_ui, rebuild_tdev,
-         update_monoaud_ui, rebuild_kbsc,
-         rebuild_dapp](XBusClient& xbus)
+        [&ctx, clock_w, net_btn, search_portal, action_center, qs_wifi_switch, qs_bt_switch, qs_dnd_switch, qs_dark_switch, qs_bright_slider, qs_bright_val,
+         qs_vol_slider, qs_vol_val, bt_btn, vol_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, rebuild_bt_devices, update_bt_ui, ws_pips, bar, snap,
+         apps, load_tray, fc_overlay, fc_request_id, fc_current_path, fc_filter_mime, fc_save_mode, fc_title_w, fc_ok_btn, fc_save_field, fc_sel_w,
+         fc_selected, ch_overlay, ch_entries, ch_list_col_ptr, ch_clear_btn, cp_overlay, cp_h, cp_s, cp_v, cp_recent, cp_swatch, cp_hex_lbl,
+         cp_rgb_lbl, cp_h_lbl, cp_s_lbl, cp_v_lbl, update_cp, cp_copy_hex_btn, cp_copy_rgb_btn, cp_recent_row, rebuild_fc, update_battery,
+         shortcuts_overlay, update_upd_btn, notes_overlay, update_cf_ui, update_kb_bl_ui, update_ap_ui, rebuild_aout, update_mic_mute_ui,
+         update_reduce_motion_ui, update_nl_ui, ch_selected_text, ch_xform_status, update_wl_ui, update_monoaud_ui](XBusClient& xbus)
     {
         g_shell_xbus = &xbus;
         LOG_INFO("Shell connected to XBus. Starting status polling...");
-        runAutostart();   // the session's compositor is up: launch login items
+        const bool session_begins = runAutostart();   // the session's compositor is up: launch login items
         // Sandboxed once this returns, like the apps (shell_sandbox.h).
         // FBX_NO_SANDBOX=1 keeps it out, for debugging.
+        // Every app's icon read now: in the sandbox no path opens, and an icon first drawn
+        // later (a pin read from the settings, an app started) was blank. (The drawing is
+        // kept by its path; drawn at any size from it.)
+        for (const auto& app : apps)
+            if (app.icon_path.ends_with(".svg")) (void)fbx::xrender::ImageDecoder::decode(app.icon_path, 32, 32);
+        fbx::xkit::signin::keepFaces();   // (Start's account picture: read in the folder after the sandbox)
         if (const char* no = std::getenv("FBX_NO_SANDBOX"); !(no && std::strcmp(no, "1") == 0))
             XApplication::sandboxShell();
+        std::vector<SearchApp> all_apps;
+        for (const auto& app : apps) all_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
+        startShellSettings(session_begins, std::move(all_apps), [](const std::string& exec) {
+            const auto id = g_app_ids.find(exec);
+            if (id == g_app_ids.end() || !g_autostarted.contains(id->second)) launchApp(exec);
+        });
+        // The desktop's icons (#39): Files, on a surface of its own under the windows. Not
+        // counted as opening Files. (A second one, the shell started again, is refused by
+        // the compositor and ends.)
+        for (const auto& [exec, id] : g_app_ids)
+            if (id == "com.freebsdx.files") {
+                if (!XBusClient::noteRequest("launch desktop") && fbx::xshell::sandbox::launch(exec, "desktop:") <= 0)
+                    LOG_WARN("The desktop's icons couldn't be started");
+                break;
+            }
+        // A first sign-in: the welcome (#41), until it's been seen ("welcome.done" set;
+        // the compositor sets it for anyone who had settings before it).
+        if (session_begins) {
+            char key[32] = "welcome.done";
+            xbus.Call("com.freebsdx.Configuration", 0x01, {reinterpret_cast<const uint8_t*>(key), sizeof(key)}, [](const XBusMessage& r) {
+                if (r.payload_[0] != 0) return;
+                for (const auto& [exec, id] : g_app_ids)
+                    if (id == "com.freebsdx.welcome") { launchApp(exec); break; }
+            });
+        }
+        // The workspace and the windows there are: after a crash, not none.
+        xbus.Call("com.freebsdx.Shell", static_cast<uint32_t>(ShellOpcode::GetState), {}, nullptr);
+        if (g_shell_again) LOG_INFO("Started again after a crash: picking the session up");
         loadRecentFiles();
         loadRecentQueries();
-        loadClipSlots();
-        // Populate named clipboard slot previews
-        for (int i = 0; i < kNumClipSlots; ++i) {
-            std::string prev = g_clip_slots[i];
-            if (prev.size() > 28) prev = prev.substr(0, 27) + "…";
-            cs_preview_lbls[i]->setText(prev.empty() ? "(empty)" : prev);
-        }
-        // Populate recent files panel
-        (*rebuild_rf)();
         // Initial Wi-Fi SSID and BT device list
         xbus.Call("com.freebsdx.Network",
             static_cast<uint32_t>(NetworkOpcode::GetStatus), {},
@@ -8547,47 +2555,6 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_bt_ui(st);
             });
-        // Initial USB device list
-        if (rebuild_usb && *rebuild_usb) (*rebuild_usb)();
-        // Initial thermal readings
-        // Initial active connections
-        if (rebuild_conn && *rebuild_conn) (*rebuild_conn)();
-        // Initial process list
-        if (rebuild_proc && *rebuild_proc) (*rebuild_proc)();
-        // Initial disk I/O stats
-        if (rebuild_diskio && *rebuild_diskio) (*rebuild_diskio)();
-        // Initial package update list
-        if (rebuild_pkg && *rebuild_pkg) (*rebuild_pkg)();
-        // Initial cast state
-        xbus.Call("com.freebsdx.Cast",
-            static_cast<uint32_t>(CastOpcode::GetState), {},
-            [update_cast_ui](const XBusMessage& r) {
-                CastState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_cast_ui(st);
-            });
-        // Initial crash report list
-        if (rebuild_crash && *rebuild_crash) (*rebuild_crash)();
-        // Initial security events
-        if (rebuild_sec && *rebuild_sec) (*rebuild_sec)();
-        // Initial Game Mode state
-        xbus.Call("com.freebsdx.GameMode",
-            static_cast<uint32_t>(GameModeOpcode::GetState), {},
-            [update_gm_ui](const XBusMessage& r) {
-                GameModeState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_gm_ui(st);
-            });
-        // Initial SMART health
-        if (rebuild_smart && *rebuild_smart) (*rebuild_smart)();
-        // Initial Focus Mode state
-        xbus.Call("com.freebsdx.FocusMode",
-            static_cast<uint32_t>(FocusModeOpcode::GetState), {},
-            [update_focus_ui](const XBusMessage& r) {
-                FocusModeState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_focus_ui(st);
-            });
         // Initial Night Light state
         xbus.Call("com.freebsdx.NightLight",
             static_cast<uint32_t>(NightLightOpcode::GetState), {},
@@ -8596,36 +2563,6 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_nl_ui(st);
             });
-        // Initial hotspot state
-        xbus.Call("com.freebsdx.Hotspot",
-            static_cast<uint32_t>(HotspotOpcode::GetStatus), {},
-            [update_hs_ui](const XBusMessage& r) {
-                HotspotStatus st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_hs_ui(st);
-            });
-        // Initial downloads list
-        if (rebuild_dl && *rebuild_dl) (*rebuild_dl)();
-        // Initial accessibility settings
-        xbus.Call("com.freebsdx.A11ySettings",
-            static_cast<uint32_t>(AccessibilitySettingsOpcode::GetSettings), {},
-            [update_a11y_ui](const XBusMessage& r) {
-                AccessibilityQuickSettings st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_a11y_ui(st);
-            });
-        // Initial privacy state
-        xbus.Call("com.freebsdx.Privacy",
-            static_cast<uint32_t>(PrivacyOpcode::GetStatus), {},
-            [update_privacy_ui](const XBusMessage& r) {
-                PrivacyStatus st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_privacy_ui(st);
-            });
-        // Initial services list
-        if (rebuild_svc && *rebuild_svc) (*rebuild_svc)();
-        // Initial login sessions list
-        if (rebuild_lsess && *rebuild_lsess) (*rebuild_lsess)();
         // Initial keyboard backlight state
         xbus.Call("com.freebsdx.KeyboardBacklight",
             static_cast<uint32_t>(KeyboardBacklightOpcode::GetState), {},
@@ -8634,8 +2571,6 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_kb_bl_ui(st);
             });
-        // Initial battery drain list
-        if (rebuild_bdrain && *rebuild_bdrain) (*rebuild_bdrain)();
         // Initial airplane mode state
         xbus.Call("com.freebsdx.AirplaneMode",
             static_cast<uint32_t>(AirplaneModeOpcode::GetState), {},
@@ -8644,22 +2579,8 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_ap_ui(st);
             });
-        // Initial cron job list
-        if (rebuild_cron && *rebuild_cron) (*rebuild_cron)();
         // Initial audio output sink list
         if (rebuild_aout && *rebuild_aout) (*rebuild_aout)();
-        // Initial open network connections
-        if (rebuild_netconn && *rebuild_netconn) (*rebuild_netconn)();
-        // Initial screen timeout
-        xbus.Call("com.freebsdx.ScreenTimeout",
-            static_cast<uint32_t>(ScreenTimeoutOpcode::GetTimeout), {},
-            [update_stout_ui](const XBusMessage& r) {
-                ScreenTimeoutState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_stout_ui(st);
-            });
-        // Initial mounted volumes
-        if (rebuild_vol && *rebuild_vol) (*rebuild_vol)();
         // Initial syslog entries
         // Initial mic mute state
         xbus.Call("com.freebsdx.MicMute",
@@ -8669,72 +2590,6 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_mic_mute_ui(st);
             });
-        // Initial startup items list
-        if (rebuild_startup && *rebuild_startup) (*rebuild_startup)();
-        // Initial location services state
-        xbus.Call("com.freebsdx.LocationServices",
-            static_cast<uint32_t>(LocationOpcode::GetState), {},
-            [update_loc_ui](const XBusMessage& r) {
-                LocationState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_loc_ui(st);
-            });
-        // Initial GPU statistics
-        xbus.Call("com.freebsdx.GpuStats",
-            static_cast<uint32_t>(GpuOpcode::GetStats), {},
-            [update_gpu_ui_b](const XBusMessage& r) {
-                GpuStats st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_gpu_ui_b(st);
-            });
-        // Initial SSH keys list
-        if (rebuild_sshkey && *rebuild_sshkey) (*rebuild_sshkey)();
-        // Initial display refresh rate
-        xbus.Call("com.freebsdx.RefreshRate",
-            static_cast<uint32_t>(RefreshRateOpcode::GetRate), {},
-            [update_rrate_ui](const XBusMessage& r) {
-                RefreshRateState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_rrate_ui(st);
-            });
-        // Initial environment variables list
-        if (rebuild_envvar && *rebuild_envvar) (*rebuild_envvar)();
-        // Initial scroll direction
-        xbus.Call("com.freebsdx.ScrollDir",
-            static_cast<uint32_t>(ScrollDirOpcode::GetDir), {},
-            [update_scroll_dir_ui](const XBusMessage& r) {
-                ScrollDirState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_scroll_dir_ui(st);
-            });
-        // Initial USB device list
-        if (rebuild_usb_b && *rebuild_usb_b) (*rebuild_usb_b)();
-        // Initial presentation mode state
-        xbus.Call("com.freebsdx.Presentation",
-            static_cast<uint32_t>(PresentationOpcode::GetState), {},
-            [update_pres_ui](const XBusMessage& r) {
-                PresentationState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_pres_ui(st);
-            });
-        // Initial memory pressure
-        xbus.Call("com.freebsdx.MemPressure",
-            static_cast<uint32_t>(MemPressureOpcode::GetPressure), {},
-            [update_mem_ui](const XBusMessage& r) {
-                MemPressureState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_mem_ui(st);
-            });
-        // Initial touchpad state
-        xbus.Call("com.freebsdx.Touchpad",
-            static_cast<uint32_t>(TouchpadOpcode::GetState), {},
-            [update_touchpad_ui](const XBusMessage& r) {
-                TouchpadState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_touchpad_ui(st);
-            });
-        // Initial printer queue
-        if (rebuild_print_queue && *rebuild_print_queue) (*rebuild_print_queue)();
         // Initial reduce motion state
         xbus.Call("com.freebsdx.ReduceMotion",
             static_cast<uint32_t>(ReduceMotionOpcode::GetState), {},
@@ -8743,150 +2598,6 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_reduce_motion_ui(st);
             });
-        // Initial package updates list
-        if (rebuild_pkg_upd && *rebuild_pkg_upd) (*rebuild_pkg_upd)();
-        ctx.ask_desk_upd();
-        // Initial display scale
-        xbus.Call("com.freebsdx.DisplayScale",
-            static_cast<uint32_t>(DisplayScaleOpcode::GetScale), {},
-            [update_disp_scale_ui](const XBusMessage& r) {
-                DisplayScaleState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_disp_scale_ui(st);
-            });
-        // Initial app permissions list
-        if (rebuild_perms && *rebuild_perms) (*rebuild_perms)();
-        // Initial dev overlay mode
-        xbus.Call("com.freebsdx.DevOverlay",
-            static_cast<uint32_t>(DevOverlayOpcode::GetState), {},
-            [update_dev_overlay_ui](const XBusMessage& r) {
-                DevOverlayState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_dev_overlay_ui(st);
-            });
-        // Initial frame timing stats
-        xbus.Call("com.freebsdx.FramePerf",
-            static_cast<uint32_t>(FramePerfOpcode::GetStats), {},
-            [update_ft_ui](const XBusMessage& r) {
-                FramePerfState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_ft_ui(st);
-            });
-        // Initial color profile
-        xbus.Call("com.freebsdx.ColorProfile",
-            static_cast<uint32_t>(ColorProfileOpcode::GetProfile), {},
-            [update_color_prof_ui](const XBusMessage& r) {
-                ColorProfileState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_color_prof_ui(st);
-            });
-        // Initial input method list
-        if (rebuild_im && *rebuild_im) (*rebuild_im)();
-        // Initial captures list
-        if (rebuild_captures && *rebuild_captures) (*rebuild_captures)();
-        // Initial NTP state
-        xbus.Call("com.freebsdx.NTP",
-            static_cast<uint32_t>(NtpOpcode::GetState), {},
-            [update_ntp_ui](const XBusMessage& r) {
-                NtpState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_ntp_ui(st);
-            });
-        // Initial boot environment list
-        if (rebuild_be && *rebuild_be) (*rebuild_be)();
-        // Initial update channel + pending count
-        xbus.Call("com.freebsdx.UpdateChannel",
-            static_cast<uint32_t>(UpdateChannelOpcode::GetChannel), {},
-            [update_upd_ch_ui](const XBusMessage& r) {
-                UpdateChannelState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_upd_ch_ui(st);
-            });
-        // Initial license info (one-shot, no polling)
-        xbus.Call("com.freebsdx.License",
-            static_cast<uint32_t>(LicenseOpcode::GetInfo), {},
-            [update_lic_ui](const XBusMessage& r) {
-                LicenseState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_lic_ui(st);
-            });
-        // Initial text size
-        xbus.Call("com.freebsdx.TextSize",
-            static_cast<uint32_t>(TextSizeOpcode::GetSize), {},
-            [update_text_size_ui](const XBusMessage& r) {
-                TextSizeState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_text_size_ui(st);
-            });
-        // Initial cursor size
-        xbus.Call("com.freebsdx.CursorSize",
-            static_cast<uint32_t>(CursorSizeOpcode::GetSize), {},
-            [update_cursor_size_ui](const XBusMessage& r) {
-                CursorSizeState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_cursor_size_ui(st);
-            });
-        // Initial ZFS pool list
-        if (rebuild_zfs && *rebuild_zfs) (*rebuild_zfs)();
-        // Initial jail list
-        if (rebuild_jails && *rebuild_jails) (*rebuild_jails)();
-        // Initial kernel module list
-        if (rebuild_kmod && *rebuild_kmod) (*rebuild_kmod)();
-        // Initial time zone
-        xbus.Call("com.freebsdx.Timezone",
-            static_cast<uint32_t>(TimezoneOpcode::GetTZ), {},
-            [update_tz_ui](const XBusMessage& r) {
-                TimezoneState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_tz_ui(st);
-            });
-        // Initial energy impact list
-        if (rebuild_energy && *rebuild_energy) (*rebuild_energy)();
-        // Initial remote login (sshd) state
-        xbus.Call("com.freebsdx.RemoteLogin",
-            static_cast<uint32_t>(RemoteLoginOpcode::GetState), {},
-            [update_rl_ui](const XBusMessage& r) {
-                RemoteLoginState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_rl_ui(st);
-            });
-        // System information (one-shot, no polling)
-        xbus.Call("com.freebsdx.SysInfo",
-            static_cast<uint32_t>(SysInfoOpcode::GetInfo), {},
-            [update_sysinfo_ui](const XBusMessage& r) {
-                SysInfoState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_sysinfo_ui(st);
-            });
-        // Initial accessibility state (com.freebsdx.A11ySettings — the
-        // Accessibility service's GetState opcode is its Subscribe).
-        xbus.Call("com.freebsdx.A11ySettings",
-            static_cast<uint32_t>(AccessibilitySettingsOpcode::GetSettings), {},
-            [update_a11y_ui_b](const XBusMessage& r) {
-                AccessibilityQuickSettings qs{};
-                std::memcpy(&qs, r.payload_, sizeof(qs));
-                A11yState st{};
-                st.reader_ = qs.screen_reader_; st.contrast_ = qs.high_contrast_; st.magnify_ = qs.magnifier_;
-                update_a11y_ui_b(st);
-            });
-        // Initial proxy config
-        xbus.Call("com.freebsdx.Proxy",
-            static_cast<uint32_t>(ProxyOpcode::GetConfig), {},
-            [update_proxy_ui](const XBusMessage& r) {
-                ProxyConfig st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_proxy_ui(st);
-            });
-        // Initial DNS config
-        xbus.Call("com.freebsdx.DNS",
-            static_cast<uint32_t>(DnsOpcode::GetConfig), {},
-            [update_dns_ui](const XBusMessage& r) {
-                DnsConfig st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_dns_ui(st);
-            });
-        // Initial audio routing list
-        if (rebuild_audio_routes && *rebuild_audio_routes) (*rebuild_audio_routes)();
         // Initial wake lock state
         xbus.Call("com.freebsdx.WakeLock",
             static_cast<uint32_t>(WakeLockOpcode::GetState), {},
@@ -8895,126 +2606,6 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_wl_ui(st);
             });
-        // Initial network shares list
-        if (rebuild_shares && *rebuild_shares) (*rebuild_shares)();
-        // Initial VM list
-        if (rebuild_vms && *rebuild_vms) (*rebuild_vms)();
-        // Initial container list
-        if (rebuild_containers && *rebuild_containers) (*rebuild_containers)();
-        // Initial disk usage results (stale from last scan, if any)
-        if (rebuild_disk_usage && *rebuild_disk_usage) (*rebuild_disk_usage)();
-        // Initial locale
-        xbus.Call("com.freebsdx.Locale",
-            static_cast<uint32_t>(LocaleOpcode::GetLocale), {},
-            [update_locale_ui](const XBusMessage& r) {
-                LocaleState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_locale_ui(st);
-            });
-        // Initial file sync job list
-        if (rebuild_file_sync && *rebuild_file_sync) (*rebuild_file_sync)();
-        // Initial keychain list
-        if (rebuild_keychain && *rebuild_keychain) (*rebuild_keychain)();
-        // Initial XWayland status
-        xbus.Call("com.freebsdx.XWayland",
-            static_cast<uint32_t>(XWaylandOpcode::GetStatus), {},
-            [update_xwl_ui](const XBusMessage& r) {
-                XWaylandStatus st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_xwl_ui(st);
-            });
-        // Initial installed apps list
-        if (rebuild_iapps && *rebuild_iapps) (*rebuild_iapps)();
-        // Initial terminal session list
-        if (rebuild_term_sess && *rebuild_term_sess) (*rebuild_term_sess)();
-        // Initial font list
-        if (rebuild_fonts && *rebuild_fonts) (*rebuild_fonts)();
-        // Initial package signing policy
-        xbus.Call("com.freebsdx.PackageSigning",
-            static_cast<uint32_t>(PackageSigningOpcode::GetPolicy), {},
-            [update_pkgsign_ui](const XBusMessage& r) {
-                PkgSigningPolicy pol{};
-                std::memcpy(&pol, r.payload_, sizeof(pol));
-                update_pkgsign_ui(pol);
-            });
-        // Initial app store catalog (list page 0)
-        if (rebuild_store && *rebuild_store) (*rebuild_store)("");
-        // Initial camera device list
-        if (rebuild_cam_dev && *rebuild_cam_dev) (*rebuild_cam_dev)();
-        // Initial bookmarks list
-        if (rebuild_bm && *rebuild_bm) (*rebuild_bm)();
-        // Initial seat list
-        if (rebuild_seats && *rebuild_seats) (*rebuild_seats)();
-        // Initial lock state — show admin unlock row if already locked
-        xbus.Call("com.freebsdx.Lock",
-            static_cast<uint32_t>(LockOpcode::GetState), {},
-            [unlock_locked, unlock_inputs_row, unlock_status_lbl](const XBusMessage& r) {
-                LockState ls{};
-                std::memcpy(&ls, r.payload_, sizeof(ls));
-                *unlock_locked = (ls.locked_ != 0);
-                unlock_inputs_row->setVisibility(*unlock_locked);
-                unlock_status_lbl->setVisibility(*unlock_locked);
-            });
-        // Initial upcoming events (today range)
-        if (rebuild_uev && *rebuild_uev) (*rebuild_uev)();
-        // Initial DNS config
-        xbus.Call("com.freebsdx.DnsConfig",
-            static_cast<uint32_t>(DnsConfigOpcode::GetConfig), {},
-            [update_dns_cfg_ui](const XBusMessage& r) {
-                DnsResolverConfig cfg{};
-                std::memcpy(&cfg, r.payload_, sizeof(cfg));
-                update_dns_cfg_ui(cfg);
-            });
-        // Initial active transfer list
-        if (rebuild_xfr && *rebuild_xfr) (*rebuild_xfr)();
-        // Initial system sounds state
-        xbus.Call("com.freebsdx.SystemSounds",
-            static_cast<uint32_t>(SystemSoundsOpcode::GetState), {},
-            [update_sndfx_ui](const XBusMessage& r) {
-                SystemSoundsState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_sndfx_ui(st);
-            });
-        // Initial game controller list
-        if (rebuild_gc && *rebuild_gc) (*rebuild_gc)();
-        // Initial saved wi-fi network list
-        if (rebuild_swifi && *rebuild_swifi) (*rebuild_swifi)();
-        // Initial security key list
-        if (rebuild_seckey && *rebuild_seckey) (*rebuild_seckey)();
-        // Initial text replacement list
-        if (rebuild_txtrep && *rebuild_txtrep) (*rebuild_txtrep)();
-        // Initial do not disturb state
-        xbus.Call("com.freebsdx.DoNotDisturb",
-            static_cast<uint32_t>(DoNotDisturbOpcode::GetState), {},
-            [update_silence_ui](const XBusMessage& r) {
-                DoNotDisturbState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_silence_ui(st);
-            });
-        // Initial app time limit list
-        if (rebuild_applimit && *rebuild_applimit) (*rebuild_applimit)();
-        // Initial battery health state
-        xbus.Call("com.freebsdx.BatteryHealth",
-            static_cast<uint32_t>(BatteryHealthOpcode::GetState), {},
-            [update_bhealth_ui](const XBusMessage& r) {
-                BatteryHealthState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_bhealth_ui(st);
-            });
-        // Initial notification sound list
-        if (rebuild_notifsnd && *rebuild_notifsnd) (*rebuild_notifsnd)();
-        // Initial login items list
-        if (rebuild_litem && *rebuild_litem) (*rebuild_litem)();
-        // Initial optimized storage state
-        xbus.Call("com.freebsdx.OptStorage",
-            static_cast<uint32_t>(OptStorageOpcode::GetState), {},
-            [update_ostore_ui](const XBusMessage& r) {
-                OptStorageState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_ostore_ui(st);
-            });
-        // Initial trusted devices list
-        if (rebuild_tdev && *rebuild_tdev) (*rebuild_tdev)();
         // Initial mono audio state
         xbus.Call("com.freebsdx.MonoAudio",
             static_cast<uint32_t>(MonoAudioOpcode::GetState), {},
@@ -9023,104 +2614,6 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_monoaud_ui(st);
             });
-        // Initial keyboard shortcuts list
-        if (rebuild_kbsc && *rebuild_kbsc) (*rebuild_kbsc)();
-        // Initial default apps list
-        if (rebuild_dapp && *rebuild_dapp) (*rebuild_dapp)();
-        // Initial pointer config
-        xbus.Call("com.freebsdx.Pointer",
-            static_cast<uint32_t>(PointerOpcode::GetConfig), {},
-            [update_ptr_ui](const XBusMessage& r) {
-                PointerConfig cfg{};
-                std::memcpy(&cfg, r.payload_, sizeof(cfg));
-                update_ptr_ui(cfg);
-            });
-        // Initial reminders list
-        if (rebuild_rem && *rebuild_rem) (*rebuild_rem)();
-        // Initial audio EQ config
-        xbus.Call("com.freebsdx.AudioEq",
-            static_cast<uint32_t>(AudioEqOpcode::GetEq), {},
-            [update_eq_ui](const XBusMessage& r) {
-                AudioEqConfig cfg{};
-                std::memcpy(&cfg, r.payload_, sizeof(cfg));
-                update_eq_ui(cfg);
-            });
-        // Initial backup job list
-        if (rebuild_bkp && *rebuild_bkp) (*rebuild_bkp)();
-        // Initial location state + app list
-        xbus.Call("com.freebsdx.Location",
-            static_cast<uint32_t>(LocationOpcode::GetState), {},
-            [update_loc_policy](const XBusMessage& r) {
-                LocationState s{};
-                std::memcpy(&s, r.payload_, sizeof(s));
-                update_loc_policy(s);
-            });
-        if (rebuild_loc && *rebuild_loc) (*rebuild_loc)();
-        // Initial TOTP account list
-        if (rebuild_totp && *rebuild_totp) (*rebuild_totp)();
-        // Initial screen lock policy
-        xbus.Call("com.freebsdx.ScreenLock",
-            static_cast<uint32_t>(ScreenLockOpcode::GetPolicy), {},
-            [update_slk_ui](const XBusMessage& r) {
-                ScreenLockPolicy p{};
-                std::memcpy(&p, r.payload_, sizeof(p));
-                update_slk_ui(p);
-            });
-        // Initial BT audio device list
-        if (rebuild_btaudio && *rebuild_btaudio) (*rebuild_btaudio)();
-        // Initial notif schedule
-        xbus.Call("com.freebsdx.NotifSchedule",
-            static_cast<uint32_t>(NotifScheduleOpcode::GetSchedule), {},
-            [update_nsch_ui](const XBusMessage& r) {
-                NotifSchedule s{};
-                std::memcpy(&s, r.payload_, sizeof(s));
-                update_nsch_ui(s);
-            });
-        // Initial app sandbox list
-        if (rebuild_sandbox && *rebuild_sandbox) (*rebuild_sandbox)();
-        // Initial thermal zones
-        if (rebuild_tz && *rebuild_tz) (*rebuild_tz)();
-        // Initial USB device list
-        if (rebuild_usbdev && *rebuild_usbdev) (*rebuild_usbdev)();
-        // Initial network share list
-        if (rebuild_ns && *rebuild_ns) (*rebuild_ns)();
-        // Initial Wake-on-LAN target list
-        if (rebuild_wol && *rebuild_wol) (*rebuild_wol)();
-        // Initial system log (all levels)
-        if (rebuild_slog && *rebuild_slog) (*rebuild_slog)();
-        // Initial accessibility settings
-        xbus.Call("com.freebsdx.A11yPanel",
-            static_cast<uint32_t>(AccessibilityPanelOpcode::GetSettings), {},
-            [update_a11y_ui_c](const XBusMessage& r) {
-                AccessibilitySettings cfg{};
-                std::memcpy(&cfg, r.payload_, sizeof(cfg));
-                update_a11y_ui_c(cfg);
-            });
-        // Initial remote desktop sessions
-        // Initial gesture config
-        xbus.Call("com.freebsdx.Gesture",
-            static_cast<uint32_t>(GestureOpcode::GetConfig), {},
-            [update_gest_ui](const XBusMessage& r) {
-                GestureConfig cfg{};
-                std::memcpy(&cfg, r.payload_, sizeof(cfg));
-                update_gest_ui(cfg);
-            });
-        // Initial input device list
-        if (rebuild_indev && *rebuild_indev) (*rebuild_indev)();
-        // Initial display layout
-        if (rebuild_disp_arr && *rebuild_disp_arr) (*rebuild_disp_arr)();
-        // Initial clipboard history
-        if (rebuild_clip && *rebuild_clip) (*rebuild_clip)();
-        // Initial GPU stats
-        xbus.Call("com.freebsdx.GpuMonitor",
-            static_cast<uint32_t>(GpuMonitorOpcode::GetStats), {},
-            [update_gpu_ui](const XBusMessage& r) {
-                GpuStatsDetail st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_gpu_ui(st);
-            });
-        // Initial screenshot gallery
-        if (rebuild_scap && *rebuild_scap) (*rebuild_scap)();
         // Initial color filter state
         xbus.Call("com.freebsdx.ColorFilter",
             static_cast<uint32_t>(ColorFilterOpcode::GetState), {},
@@ -9129,538 +2622,12 @@ int main() {
                 std::memcpy(&st, r.payload_, sizeof(st));
                 update_cf_ui(st);
             });
-        // Initial ad-blocker state
-        xbus.Call("com.freebsdx.AdBlock",
-            static_cast<uint32_t>(AdBlockOpcode::GetStatus), {},
-            [update_ab_ui](const XBusMessage& r) {
-                AdBlockStatus st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_ab_ui(st);
-            });
-        // Initial firewall state
-        xbus.Call("com.freebsdx.Firewall",
-            static_cast<uint32_t>(FirewallOpcode::GetStatus), {},
-            [update_fw_ui](const XBusMessage& r) {
-                FirewallStatus st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_fw_ui(st);
-            });
-        // Initial power profile state
-        xbus.Call("com.freebsdx.PowerProfile",
-            static_cast<uint32_t>(PowerProfileOpcode::GetProfile), {},
-            [update_pp_ui](const XBusMessage& r) {
-                PowerProfileState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_pp_ui(st);
-            });
-        if (rebuild_storage && *rebuild_storage) (*rebuild_storage)();
-        // Initial VPN state
-        xbus.Call("com.freebsdx.VPN",
-            static_cast<uint32_t>(VpnOpcode::GetStatus), {},
-            [update_vpn_ui](const XBusMessage& r) {
-                VpnStatus st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_vpn_ui(st);
-            });
-        // Initial Remote Desktop state
-        xbus.Call("com.freebsdx.RemoteDesktop",
-            static_cast<uint32_t>(RemoteDesktopOpcode::GetStatus), {},
-            [update_rd_ui](const XBusMessage& r) {
-                RemoteDesktopStatus st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_rd_ui(st);
-            });
-        // Initial printer list
-        if (rebuild_print && *rebuild_print) (*rebuild_print)();
-        loadDndSched();
-        loadNsSched();
-        loadStartupApps();
-        loadThemePreset();
-        loadScratchNote();
-        scratch_input->setText(g_scratch_note);
-        // Pomo log — wire rebuild and load history
-        *rebuild_pomo_log = [pomo_log_col]() {
-            pomo_log_col->clearChildren();
-            std::vector<PomoLogEntry> snap;
-            { std::lock_guard<std::mutex> lk(g_pomo_log_mtx); snap = g_pomo_log; }
-            if (snap.empty()) {
-                auto empty = std::make_shared<TextWidget>("No sessions yet", 11.0f);
-                empty->setColor(shellTheme().textSecondary);
-                pomo_log_col->addChild(empty);
-                return;
-            }
-            static const char* kPhaseNames[] = {"🍅 Work", "☕ Short Break", "🛌 Long Break"};
-            // Show most recent entries first (up to 12)
-            int start = static_cast<int>(snap.size()) > 12
-                ? static_cast<int>(snap.size()) - 12 : 0;
-            for (int i = static_cast<int>(snap.size()) - 1; i >= start; --i) {
-                const auto& e = snap[static_cast<size_t>(i)];
-                struct tm lt{}; localtime_r(&e.ts, &lt);
-                char tbuf[20];
-                std::strftime(tbuf, sizeof(tbuf), "%H:%M", &lt);
-                int m = e.duration / 60, s = e.duration % 60;
-                std::string ph = (e.phase >= 0 && e.phase <= 2)
-                    ? kPhaseNames[e.phase] : "?";
-                auto row_lbl = std::make_shared<TextWidget>(
-                    std::format("{} {}  {}m{:02d}s", tbuf, ph, m, s), 11.0f);
-                row_lbl->setColor(shellTheme().textSecondary);
-                pomo_log_col->addChild(row_lbl);
-            }
-        };
-        loadPomoLog();
-        if (*rebuild_pomo_log) (*rebuild_pomo_log)();
-
-        // Volume preset — restore highlight
-        loadVolPreset();
-        if (g_vol_preset >= 0 && g_vol_preset < kNumVolPresets)
-            (*vol_preset_btns)[g_vol_preset]->setBackgroundColor(
-                {0.22f, 0.44f, 0.88f, 0.95f});
-
-        // Contact quick-search — wire the search function
-        *do_contact_search = [contact_results_col, &xbus](const std::string& q) {
-            ContactsSearchRequest req{};
-            req.page_ = 0;
-            std::strncpy(req.query_, q.c_str(), sizeof(req.query_) - 1);
-            xbus.Call("com.freebsdx.Contacts",
-                static_cast<uint32_t>(ContactsOpcode::Search),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                [contact_results_col, q, &xbus](const XBusMessage& r) {
-                    ContactsListPage pg{};
-                    std::memcpy(&pg, r.payload_, sizeof(pg));
-                    contact_results_col->clearChildren();
-                    if (!pg.valid_ || !pg.entry_.first_name_[0]) {
-                        auto lbl = std::make_shared<TextWidget>("No results", 11.0f);
-                        lbl->setColor(shellTheme().textSecondary);
-                        contact_results_col->addChild(lbl);
-                        return;
-                    }
-                    // Show this result; more pages handled by has_more_ check
-                    auto add_result = [&](const ContactEntry& e) {
-                        std::string name = std::string(e.first_name_);
-                        if (e.last_name_[0]) name += " " + std::string(e.last_name_);
-                        std::string phone(e.phone_);
-                        auto name_lbl = std::make_shared<TextWidget>(name, 12.0f);
-                        name_lbl->setColor(shellTheme().text);
-                        auto phone_lbl = std::make_shared<TextWidget>(
-                            phone.empty() ? "(no phone)" : phone, 11.0f);
-                        phone_lbl->setColor(shellTheme().success);
-                        auto copy_btn = std::make_shared<ButtonWidget>("📋",
-                            [phone]() {
-                                if (phone.empty() || !g_shell_xbus) return;
-                                char buf[256] = {};
-                                std::strncpy(buf, phone.c_str(), sizeof(buf) - 1);
-                                g_shell_xbus->Call("com.freebsdx.Clipboard", 0x01,
-                                    {reinterpret_cast<const uint8_t*>(buf), sizeof(buf)},
-                                    nullptr);
-                            });
-                        copy_btn->setFixedSize(28, 28);
-                        copy_btn->setFontSize(11.0f);
-                        auto row = std::make_shared<FlexRow>(
-                            std::vector<std::shared_ptr<Widget>>{
-                                std::make_shared<FlexColumn>(
-                                    std::vector<std::shared_ptr<Widget>>{
-                                        name_lbl, phone_lbl }),
-                                std::make_shared<Spacer>(1, 1, true),
-                                copy_btn
-                            });
-                        row->setBackgroundColor(shellTheme().surface);
-                        row->setPadding(6);
-                        contact_results_col->addChild(row);
-                    };
-                    add_result(pg.entry_);
-                    // Fetch up to 3 more pages for top-4 results
-                    if (pg.has_more_ && pg.total_ > 1) {
-                        uint32_t pages = std::min(pg.total_, 4u);
-                        for (uint32_t p = 1; p < pages; ++p) {
-                            ContactsSearchRequest rq{};
-                            rq.page_ = p;
-                            std::strncpy(rq.query_, q.c_str(), sizeof(rq.query_) - 1);
-                            xbus.Call("com.freebsdx.Contacts",
-                                static_cast<uint32_t>(ContactsOpcode::Search),
-                                {reinterpret_cast<const uint8_t*>(&rq), sizeof(rq)},
-                                [contact_results_col, add_result](const XBusMessage& r2) {
-                                    ContactsListPage pg2{};
-                                    std::memcpy(&pg2, r2.payload_, sizeof(pg2));
-                                    if (pg2.valid_) add_result(pg2.entry_);
-                                });
-                        }
-                    }
-                });
-        };
-
-        loadKeymap();
-        kb_active_lbl->setText(kLayouts[g_keymap_idx].label);
-        // The layout there is. (It's the compositor's to remember: sending ours put back
-        // the one before, at every login, when another was chosen in Settings.)
-        xbus.Call("com.freebsdx.Keymap", static_cast<uint32_t>(KeymapOpcode::GetLayout), {}, [kb_active_lbl](const XBusMessage& m) {
-            KeymapRequest now{};
-            std::memcpy(&now, m.payload_, sizeof(now));
-            now.layout_[sizeof(now.layout_) - 1] = '\0';
-            std::string label = now.layout_;
-            for (char& c : label) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-            for (int i = 0; i < kNumLayouts; ++i) if (std::strcmp(kLayouts[i].code, now.layout_) == 0) { g_keymap_idx = i; label = kLayouts[i].label; }
-            if (!label.empty()) kb_active_lbl->setText(label);
-        });
-        dnd_countdown_lbl->setText(dndCountdownText());
-        loadAppHeatmap();
         loadAppUses();
-        heat_bar_lbl->setText(fmtHeatmap(g_app_hourly));
-        g_heat_update_fn = [heat_bar_lbl]() {
-            heat_bar_lbl->setText(fmtHeatmap(g_app_hourly));
-        };
-        loadSession();
-        sess_switch->setValue(g_session_enabled);
-        int saved_n = static_cast<int>(g_session_execs.size());
-        if (saved_n > 0)
-            sess_count_lbl->setText(std::format("{} app{} saved", saved_n,
-                                                saved_n == 1 ? "" : "s"));
-        // Restore previous session, once: not by a shell started again after a crash,
-        // whose apps are still open.
-        if (g_session_enabled && !g_session_restored && !g_shell_again) {
-            g_session_restored = true;
-            for (const auto& exec : g_session_execs)
-                launchApp(exec);
-        }
-        loadWinRules();
-        // The workspace and the windows there are: after a crash, not none.
-        xbus.Call("com.freebsdx.Shell", static_cast<uint32_t>(ShellOpcode::GetState), {}, nullptr);
-        if (*rebuild_win_rules) (*rebuild_win_rules)();
-        // Wire workspace wallpaper picker to the real file-chooser objects
-        *fc_wp_ws_idx = -1;
-        *ws_wp_open_fn = [fc_filter_mime, fc_title_w, fc_overlay, fc_current_path,
-                          rebuild_fc, fc_wp_ws_idx, fc_save_mode, fc_save_field, fc_ok_btn, fc_selected, fc_sel_w](int ws_idx) {
-            *fc_filter_mime = "image/*";
-            *fc_save_mode = false;                         // (as the last one may have left it)
-            fc_save_field->setVisibility(false);
-            fc_ok_btn->setText("Open");
-            *fc_selected = "";
-            fc_sel_w->setText("");
-            if (fc_current_path->empty()) {
-                const char* home = std::getenv("HOME");
-                *fc_current_path = home ? home : "/";
-            }
-            fc_title_w->setText("Set Wallpaper — Workspace " + std::to_string(ws_idx + 1));
-            *fc_wp_ws_idx = ws_idx;
-            if (*rebuild_fc) (*rebuild_fc)(*fc_current_path);
-            fc_overlay->setVisibility(true);
-        };
-        // Wire weather forecast 3-day panel
-        *forecast_rebuild = [forecast_day_lbls, forecast_icon_lbls, forecast_temp_lbls,
-                             &xbus]() {
-            static const char* kDayNames[3] = {"Today", "Tomorrow", "In 2 days"};
-            for (uint32_t p = 0; p < 3; ++p) {
-                uint32_t page = p;
-                xbus.Call("com.freebsdx.Weather",
-                    static_cast<uint32_t>(WeatherOpcode::GetForecast),
-                    {reinterpret_cast<const uint8_t*>(&page), sizeof(page)},
-                    [p, forecast_day_lbls, forecast_icon_lbls, forecast_temp_lbls](
-                            const XBusMessage& r) {
-                        WeatherForecastPage pg{};
-                        std::memcpy(&pg, r.payload_, sizeof(pg));
-                        int i = static_cast<int>(p);
-                        (*forecast_day_lbls)[i]->setText(kDayNames[i]);
-                        (*forecast_icon_lbls)[i]->setText(
-                            pg.count_ ? std::string(pg.day_.icon_) : "—");
-                        (*forecast_temp_lbls)[i]->setText(
-                            pg.count_ ? std::format("↑{}° ↓{}°", pg.day_.max_c_,
-                                                    pg.day_.min_c_) : "--");
-                    });
-            }
-        };
-        if (*forecast_rebuild) (*forecast_rebuild)();
-
-        if (g_theme_preset >= 0 && g_theme_preset < 5)
-            apply_tp(g_theme_preset);
-        // Sync DND schedule UI from loaded values
-        dnd_sched_switch->setValue(g_dnd_sched_on);
-        { char b[4]; std::snprintf(b, sizeof(b), "%02d", g_dnd_sched_start); dnd_from_lbl->setText(b); }
-        { char b[4]; std::snprintf(b, sizeof(b), "%02d", g_dnd_sched_end);   dnd_to_lbl->setText(b); }
-        // Sync Night Shift schedule UI from loaded values
-        ns_sched_switch->setValue(g_ns_sched_on);
-        { char b[4]; std::snprintf(b, sizeof(b), "%02d", g_ns_sched_start); ns_from_lbl->setText(b); }
-        { char b[4]; std::snprintf(b, sizeof(b), "%02d", g_ns_sched_end);   ns_to_lbl->setText(b); }
-
-        // ── Startup apps — wire panel and launch enabled apps ─────────────────
-        *rebuild_startup_apps = [startup_apps_col, apps]() {
-            startup_apps_col->clearChildren();
-            if (apps.empty()) {
-                auto lbl = std::make_shared<TextWidget>("No apps found", 12.0f);
-                lbl->setColor(shellTheme().textSecondary);
-                lbl->setPadding(8);
-                startup_apps_col->addChild(lbl);
-                return;
-            }
-            for (const auto& app : apps) {
-                std::string id   = app.identifier;
-                std::string name = app.name;
-                bool enabled = g_startup_apps.count(id) > 0;
-                auto sw = std::make_shared<SwitchWidget>(enabled);
-                sw->setOnChanged([id](bool on) {
-                    if (on) g_startup_apps.insert(id);
-                    else    g_startup_apps.erase(id);
-                    saveStartupApps();
-                });
-                auto lbl = std::make_shared<TextWidget>(name, 12.0f);
-                auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                    lbl,
-                    std::make_shared<Spacer>(1, 1, true),
-                    sw
-                });
-                row->setPadding(4);
-                startup_apps_col->addChild(row);
-            }
-        };
-        (*rebuild_startup_apps)();
-        // Launch any apps enabled for startup
-        for (const auto& app : apps) {
-            if (g_startup_apps.count(app.identifier) > 0)
-                launchApp(app.executable_path);
-        }
-
-        // ── DND priority apps — wire rebuild and load persisted exceptions ────
-        loadWpRotate();
-        scanWpFolder();
-        wp_rotate_switch->setValue(g_wp_rotate_on);
-        wp_folder_lbl->setText(g_wp_rotate_folder.empty()
-            ? "Folder: (none)" : "Folder: " + g_wp_rotate_folder);
-        update_wp_interval_lbl();
-
-        loadDndExceptions();
-        *rebuild_dnd_exc = [dnd_exc_col, known_apps]() {
-            dnd_exc_col->clearChildren();
-            if (known_apps->empty()) {
-                auto lbl = std::make_shared<TextWidget>("No apps seen yet", 12.0f);
-                lbl->setColor(shellTheme().textSecondary);
-                lbl->setPadding(8);
-                dnd_exc_col->addChild(lbl);
-                return;
-            }
-            for (const auto& aname : *known_apps) {
-                std::string an = aname;
-                bool starred = g_dnd_exceptions.count(an) > 0;
-                auto btn = std::make_shared<ButtonWidget>(starred ? "★" : "☆");
-                btn->setFixedSize(28, 28);
-                btn->setFontSize(14.0f);
-                btn->setBackgroundColor(starred
-                    ? Color{0.60f, 0.50f, 0.10f, 1.0f}
-                    : shellTheme().surfaceRaised);
-                btn->onClick([an, dnd_exc_col, known_apps]() {
-                    if (g_dnd_exceptions.count(an))
-                        g_dnd_exceptions.erase(an);
-                    else
-                        g_dnd_exceptions.insert(an);
-                    saveDndExceptions();
-                    // Rebuild to refresh star state
-                    dnd_exc_col->clearChildren();
-                    for (const auto& a2 : *known_apps) {
-                        bool s2 = g_dnd_exceptions.count(a2) > 0;
-                        auto b2 = std::make_shared<ButtonWidget>(s2 ? "★" : "☆");
-                        b2->setFixedSize(28, 28);
-                        b2->setFontSize(14.0f);
-                        b2->setBackgroundColor(s2
-                            ? Color{0.60f, 0.50f, 0.10f, 1.0f}
-                            : shellTheme().surfaceRaised);
-                        std::string a2c = a2;
-                        b2->onClick([a2c, dnd_exc_col, known_apps]() {
-                            if (g_dnd_exceptions.count(a2c))
-                                g_dnd_exceptions.erase(a2c);
-                            else
-                                g_dnd_exceptions.insert(a2c);
-                            saveDndExceptions();
-                        });
-                        auto lbl2 = std::make_shared<TextWidget>(a2, 12.0f);
-                        auto row2 = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                            b2,
-                            std::make_shared<Spacer>(6, 1),
-                            lbl2
-                        });
-                        row2->setPadding(4);
-                        dnd_exc_col->addChild(row2);
-                    }
-                });
-                auto lbl = std::make_shared<TextWidget>(aname, 12.0f);
-                auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                    btn,
-                    std::make_shared<Spacer>(6, 1),
-                    lbl
-                });
-                row->setPadding(4);
-                dnd_exc_col->addChild(row);
-            }
-        };
-        (*rebuild_dnd_exc)();
-
-        // ── Display: build per-output rows ────────────────────────────────────
-        auto rebuild_disp = [disp_col](const DisplayOutputList& list) {
-            disp_col->clearChildren();
-            for (uint32_t i = 0; i < list.count_; ++i) {
-                const auto& o = list.outputs_[i];
-                // Output header
-                char hdr[48];
-                std::snprintf(hdr, sizeof(hdr), "%s  %u×%u @ %u Hz",
-                              o.name_, o.width_, o.height_, o.refresh_hz_);
-                auto name_lbl = std::make_shared<TextWidget>(hdr, 11.0f);
-                name_lbl->setColor(shellTheme().textSecondary);
-                disp_col->addChild(name_lbl);
-
-                // Scale buttons
-                auto make_scale_btn = [&o](float sc, const std::string& lbl) {
-                    bool active = (std::abs(o.scale_ - sc) < 0.05f);
-                    auto btn = std::make_shared<ButtonWidget>(lbl);
-                    btn->setFixedSize(64, 28);
-                    btn->setFontSize(11.0f);
-                    btn->setBackgroundColor(active
-                        ? Color{0.25f, 0.50f, 0.85f, 1.0f}
-                        : shellTheme().surfaceRaised);
-                    uint32_t oi = o.index_;
-                    btn->onClick([sc, oi]() {
-                        if (!g_shell_xbus) return;
-                        DisplayScaleRequest req{};
-                        req.output_idx_ = oi;
-                        req.scale_       = sc;
-                        g_shell_xbus->Call("com.freebsdx.Display",
-                            static_cast<uint32_t>(DisplayOpcode::SetOutputScale),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-                    });
-                    return btn;
-                };
-                auto scale_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                    make_scale_btn(1.0f, "1×"),
-                    std::make_shared<Spacer>(4, 1),
-                    make_scale_btn(1.5f, "1.5×"),
-                    std::make_shared<Spacer>(4, 1),
-                    make_scale_btn(2.0f, "2×"),
-                });
-                disp_col->addChild(std::make_shared<Spacer>(1, 4));
-                disp_col->addChild(scale_row);
-
-                // VRR (only if capable)
-                if (o.vrr_capable_) {
-                    auto vrr_sw = std::make_shared<SwitchWidget>(o.vrr_enabled_ != 0);
-                    uint32_t oi2 = o.index_;
-                    vrr_sw->setOnChanged([oi2](bool on) {
-                        if (!g_shell_xbus) return;
-                        DisplayVrrRequest req{};
-                        req.output_idx_ = oi2;
-                        req.enabled_     = on ? 1u : 0u;
-                        g_shell_xbus->Call("com.freebsdx.Display",
-                            static_cast<uint32_t>(DisplayOpcode::SetVrrEnabled),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-                    });
-                    auto vrr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                        std::make_shared<TextWidget>("VRR (FreeSync)", 11.0f),
-                        std::make_shared<Spacer>(1, 1, true),
-                        vrr_sw
-                    });
-                    disp_col->addChild(std::make_shared<Spacer>(1, 4));
-                    disp_col->addChild(vrr_row);
-                }
-
-                // HDR (only if capable)
-                if (o.hdr_capable_) {
-                    auto hdr_sw = std::make_shared<SwitchWidget>(o.hdr_enabled_ != 0);
-                    uint32_t oi3 = o.index_;
-                    hdr_sw->setOnChanged([oi3](bool on) {
-                        if (!g_shell_xbus) return;
-                        DisplayHdrRequest req{};
-                        req.output_idx_    = oi3;
-                        req.enabled_       = on ? 1u : 0u;
-                        req.max_luminance_ = 1000u;
-                        g_shell_xbus->Call("com.freebsdx.Display",
-                            static_cast<uint32_t>(DisplayOpcode::SetHdrEnabled),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-                    });
-                    auto hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                        std::make_shared<TextWidget>("HDR", 11.0f),
-                        std::make_shared<Spacer>(1, 1, true),
-                        hdr_sw
-                    });
-                    disp_col->addChild(std::make_shared<Spacer>(1, 4));
-                    disp_col->addChild(hdr_row);
-                }
-
-                if (i + 1 < list.count_)
-                    disp_col->addChild(std::make_shared<DividerWidget>(0.25f));
-            }
-            if (list.count_ == 0) {
-                auto lbl = std::make_shared<TextWidget>("No outputs detected", 12.0f);
-                lbl->setColor(shellTheme().textSecondary);
-                disp_col->addChild(lbl);
-            }
-        };
-
-        xbus.Call("com.freebsdx.Display",
-            static_cast<uint32_t>(DisplayOpcode::QueryOutputs), {},
-            [rebuild_disp, qs_hdr_switch, qs_vrr_switch,
-             qs_hdr_lbl, qs_vrr_lbl, qs_disp_row](const XBusMessage& r) {
-                DisplayOutputList list{};
-                std::memcpy(&list, r.payload_, sizeof(list));
-                rebuild_disp(list);
-                // Wire QS HDR/VRR quick row for primary output (index 0)
-                if (list.count_ == 0) return;
-                const auto& o = list.outputs_[0];
-                bool has_hdr = o.hdr_capable_ != 0;
-                bool has_vrr = o.vrr_capable_ != 0;
-                if (!has_hdr && !has_vrr) return;
-                qs_disp_row->setVisibility(true);
-                if (has_hdr) {
-                    qs_hdr_switch->setValue(o.hdr_enabled_ != 0);
-                    uint32_t oi = o.index_;
-                    qs_hdr_switch->setOnChanged([oi](bool on) {
-                        if (!g_shell_xbus) return;
-                        DisplayHdrRequest req{};
-                        req.output_idx_    = oi;
-                        req.enabled_       = on ? 1u : 0u;
-                        req.max_luminance_ = 1000u;
-                        g_shell_xbus->Call("com.freebsdx.Display",
-                            static_cast<uint32_t>(DisplayOpcode::SetHdrEnabled),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-                    });
-                } else {
-                    qs_hdr_lbl->setColor({0.35f, 0.35f, 0.40f, 1.0f});
-                    qs_hdr_switch->setValue(false);
-                }
-                if (has_vrr) {
-                    qs_vrr_switch->setValue(o.vrr_enabled_ != 0);
-                    uint32_t oi = o.index_;
-                    qs_vrr_switch->setOnChanged([oi](bool on) {
-                        if (!g_shell_xbus) return;
-                        DisplayVrrRequest req{};
-                        req.output_idx_ = oi;
-                        req.enabled_     = on ? 1u : 0u;
-                        g_shell_xbus->Call("com.freebsdx.Display",
-                            static_cast<uint32_t>(DisplayOpcode::SetVrrEnabled),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-                    });
-                } else {
-                    qs_vrr_lbl->setColor({0.35f, 0.35f, 0.40f, 1.0f});
-                    qs_vrr_switch->setValue(false);
-                }
-            });
 
         // Audio player for notification chime (kept alive for the session)
         auto audio = std::make_shared<AudioPlayer>(xbus);
 
         if (load_tray && *load_tray) (*load_tray)(0);
-
-        // ── Wallpaper: restore persisted path + fit mode ─────────────────────
-        xbus.Call("com.freebsdx.Wallpaper",
-            static_cast<uint32_t>(WallpaperOpcode::GetWallpaper), {},
-            [wallpaper_img_slot](const XBusMessage& resp) {
-                WallpaperSetRequest r{};
-                std::memcpy(&r, resp.payload_, sizeof(r));
-                if (r.path_[0]) {
-                    static const ImageFitMode kFitMap[] = {
-                        ImageFitMode::Cover, ImageFitMode::Contain,
-                        ImageFitMode::Stretch, ImageFitMode::Center
-                    };
-                    auto fit = kFitMap[r.fit_mode_ < 4 ? r.fit_mode_ : 0];
-                    auto img = std::make_shared<ImageWidget>(std::string(r.path_));
-                    img->setFixedSize(10000.0f, 10000.0f);
-                    img->setFitMode(fit);
-                    wallpaper_img_slot->addChild(img);
-                }
-            });
 
         // ── Updates: check once on connect ───────────────────────────────────
         xbus.Call("com.freebsdx.Update",
@@ -9674,10 +2641,10 @@ int main() {
         // ── Lock: fetch initial timeout to sync auto-lock toggle ──────────────
         xbus.Call("com.freebsdx.Lock",
             static_cast<uint32_t>(LockOpcode::GetTimeout), {},
-            [qs_autolock_switch](const XBusMessage& r) {
+            [](const XBusMessage& r) {
                 LockTimeoutRequest rep{};
                 std::memcpy(&rep, r.payload_, sizeof(rep));
-                qs_autolock_switch->setValue(rep.seconds_ > 0);
+                g_idle_lock_secs.store(rep.seconds_);        // (what Battery Saver puts back)
             });
 
         // ── Battery: fetch initial state ─────────────────────────────────────
@@ -9692,40 +2659,9 @@ int main() {
         // ── Notifications: those there are, and the muted apps ───────────────
         loadNotices();
 
-        // ── Notes: load first page for action center mini-grid ───────────────
-        {
-            loadNotesMini(rebuild_notes_mini);
-        }
-
-        // ── Night Shift: fetch initial state ─────────────────────────────────
-        xbus.Call("com.freebsdx.NightShift",
-            static_cast<uint32_t>(NightShiftOpcode::GetState), {},
-            [qs_ns_switch, qs_ns_slider, qs_ns_val](const XBusMessage& r) {
-                NightShiftState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                qs_ns_switch->setValue(st.enabled_ != 0);
-                qs_ns_slider->setValue(static_cast<float>(st.intensity_));
-                qs_ns_val->setText(std::to_string(st.intensity_) + "%");
-            });
-
-        // ── Weather: fetch initial state + wire button ────────────────────────
-        xbus.Call("com.freebsdx.Weather",
-            static_cast<uint32_t>(WeatherOpcode::GetCurrent), {},
-            [weather_btn](const XBusMessage& r) {
-                const auto* w = reinterpret_cast<const WeatherCondition*>(r.payload_);
-                if (w->temp_c_ != 0 || w->condition_[0] != '\0') {
-                    char buf[24];
-                    std::snprintf(buf, sizeof(buf), "%s %d°", w->icon_, w->temp_c_);
-                    weather_btn->setText(buf);
-                }
-            });
-        weather_btn->onClick([]() {
-            launchApp("com.freebsdx.weather");
-        });
-
         // ── Clipboard history: load initial entries ──────────────────────────
         auto rebuild_ch = std::make_shared<std::function<void()>>();
-        *rebuild_ch = [ch_entries, ch_list_col_ptr, ch_overlay, rebuild_clip_ac,
+        *rebuild_ch = [ch_entries, ch_list_col_ptr, ch_overlay,
                        ch_selected_text, ch_xform_status, &xbus]() {
             auto lc_base = *ch_list_col_ptr;
             if (!lc_base) return;
@@ -9805,47 +2741,6 @@ int main() {
                 }
             }
             // Keep the action-center clipboard panel in sync
-            if (*rebuild_clip_ac) (*rebuild_clip_ac)();
-        };
-
-        // Wire rebuild_clip_ac — compact view of the first 10 ch_entries
-        *rebuild_clip_ac = [clip_ac_col, ch_entries, action_center, &xbus]() {
-            clip_ac_col->clearChildren();
-            if (ch_entries->empty()) {
-                auto lbl = std::make_shared<TextWidget>("No clipboard history", 12.0f);
-                lbl->setColor(shellTheme().textSecondary);
-                lbl->setPadding(8);
-                clip_ac_col->addChild(lbl);
-                return;
-            }
-            int shown = 0;
-            for (const auto& [id, text] : *ch_entries) {
-                if (shown >= 10) break;
-                std::string entry_text = text;
-                std::string preview;
-                size_t count = 0;
-                for (char c : entry_text) {
-                    if (count >= 35) { preview += "\u2026"; break; }
-                    preview += (c == '\n') ? ' ' : c;
-                    ++count;
-                }
-                auto btn = std::make_shared<ButtonWidget>(preview,
-                    [id, action_center, &xbus]() {
-                        // By its number: the list only has the start of a long text.
-                        ClipHistoryIdRequest req{};
-                        req.id_ = id;
-                        xbus.Call("com.freebsdx.ClipboardHistory",
-                            static_cast<uint32_t>(ClipboardHistoryOpcode::Copy),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                            [](const XBusMessage&){});
-                        action_center->setVisibility(false);
-                    });
-                btn->setFixedSize(0, 36);
-                btn->setPadding(10);
-                btn->setFontSize(12.0f);
-                clip_ac_col->addChild(btn);
-                ++shown;
-            }
         };
 
         // Wire Clear All button now that xbus is available
@@ -9887,106 +2782,6 @@ int main() {
             ch_entries->clear();
             if (*load_ch_page) (*load_ch_page)(0);
         };
-
-        // Wire rebuild_screen_time — per-app usage rows from g_app_usage_secs
-        *rebuild_screen_time = [screen_time_col]() {
-            screen_time_col->clearChildren();
-            std::map<std::string, uint32_t> snapshot;
-            {
-                std::lock_guard<std::mutex> ul(g_usage_mtx);
-                snapshot = g_app_usage_secs;
-                // Add running-app elapsed time
-                std::lock_guard<std::mutex> lk(g_child_pids_mtx);
-                std::time_t now = std::time(nullptr);
-                for (const auto& [pid, name] : g_child_pids) {
-                    auto lt = g_child_launch_times.find(pid);
-                    if (lt != g_child_launch_times.end())
-                        snapshot[name] += static_cast<uint32_t>(now - lt->second);
-                }
-            }
-            if (snapshot.empty()) {
-                auto lbl = std::make_shared<TextWidget>("No usage recorded yet", 12.0f);
-                lbl->setColor(shellTheme().textSecondary);
-                lbl->setPadding(8);
-                screen_time_col->addChild(lbl);
-                return;
-            }
-            // Sort descending by usage
-            std::vector<std::pair<std::string,uint32_t>> sorted(snapshot.begin(), snapshot.end());
-            std::sort(sorted.begin(), sorted.end(),
-                [](const auto& a, const auto& b){ return a.second > b.second; });
-            for (const auto& [name, secs] : sorted) {
-                auto name_lbl = std::make_shared<TextWidget>(name, 12.0f);
-                auto time_lbl = std::make_shared<TextWidget>(fmtUsage(secs), 12.0f);
-                time_lbl->setColor(shellTheme().success);
-                auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                    name_lbl,
-                    std::make_shared<Spacer>(1, 1, true),
-                    time_lbl
-                });
-                row->setPadding(3);
-                screen_time_col->addChild(row);
-            }
-        };
-        (*rebuild_screen_time)();
-
-        // Wire rebuild_audio_vol — one slider row per active audio stream
-        *rebuild_audio_vol = [audio_vol_col]() {
-            if (!g_shell_xbus) return;
-            uint32_t page = 0;
-            g_shell_xbus->Call("com.freebsdx.Audio",
-                static_cast<uint32_t>(AudioOpcode::ListStreams),
-                {reinterpret_cast<const uint8_t*>(&page), sizeof(page)},
-                [audio_vol_col](const XBusMessage& r) {
-                    AudioStreamPage pg{};
-                    std::memcpy(&pg, r.payload_, sizeof(pg));
-                    audio_vol_col->clearChildren();
-                    if (!pg.valid_) {
-                        auto lbl = std::make_shared<TextWidget>("No active streams", 12.0f);
-                        lbl->setColor(shellTheme().textSecondary);
-                        lbl->setPadding(8);
-                        audio_vol_col->addChild(lbl);
-                        return;
-                    }
-                    // Iterate through all pages to collect streams
-                    // For simplicity, add this stream and request next page if more
-                    auto add_stream = [audio_vol_col](const AudioStreamInfo& s) {
-                        std::string name = s.app_name_[0]
-                            ? std::string(s.app_name_) : "Unknown";
-                        uint32_t sid = s.stream_id_;
-                        auto vol_lbl = std::make_shared<TextWidget>(
-                            std::format("{}%", s.volume_), 11.0f);
-                        vol_lbl->setColor(shellTheme().textSecondary);
-                        auto slider = std::make_shared<SliderWidget>(
-                            static_cast<float>(s.volume_), 0.0f, 100.0f);
-                        slider->setFixedSize(140, 20);
-                        slider->setOnChanged([sid, vol_lbl](float v) {
-                            int iv = static_cast<int>(v);
-                            vol_lbl->setText(std::format("{}%", iv));
-                            if (!g_shell_xbus) return;
-                            AudioAppVolumeRequest req{};
-                            req.stream_id_ = sid;
-                            req.volume_    = static_cast<uint32_t>(iv);
-                            g_shell_xbus->Call("com.freebsdx.Audio",
-                                static_cast<uint32_t>(AudioOpcode::SetAppVolume),
-                                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                                nullptr);
-                        });
-                        auto name_lbl = std::make_shared<TextWidget>(name, 12.0f);
-                        auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                            name_lbl,
-                            std::make_shared<Spacer>(1, 1, true),
-                            slider,
-                            std::make_shared<Spacer>(4, 1),
-                            vol_lbl
-                        });
-                        row->setPadding(3);
-                        audio_vol_col->addChild(row);
-                    };
-                    add_stream(pg.stream_);
-                });
-        };
-        (*rebuild_audio_vol)();
 
         // ── Color picker: HSV→RGB helper and update lambda ────────────────────
         auto hsv_to_rgb = [](float h, float s, float v,
@@ -10093,30 +2888,17 @@ int main() {
         ctx.reload_ch = reload_ch;
         ctx.cp_overlay = cp_overlay;
         ctx.search_portal = search_portal;
-        ctx.start_menu = start_menu;
         ctx.action_center = action_center;
         ctx.ws_pips = ws_pips;
         ctx.bar = bar;
+        ctx.snap = snap;
         ctx.apps = apps;
         ctx.net_btn = net_btn;
-        ctx.update_rd_ui = update_rd_ui;
-        ctx.update_hs_ui = update_hs_ui;
-        ctx.rebuild_pkg = rebuild_pkg;
-        ctx.update_ab_ui = update_ab_ui;
-        ctx.update_a11y_ui = update_a11y_ui;
-        ctx.rebuild_dl = rebuild_dl;
-        ctx.update_scroll_dir_ui = update_scroll_dir_ui;
-        ctx.update_touchpad_ui = update_touchpad_ui;
         ctx.update_reduce_motion_ui = update_reduce_motion_ui;
-        ctx.rebuild_perms = rebuild_perms;
-        ctx.rebuild_im = rebuild_im;
-        ctx.update_fw_ui = update_fw_ui;
         ctx.qs_wifi_switch = qs_wifi_switch;
-        ctx.qs_wifi_sub = qs_wifi_sub;
         ctx.qs_bt_switch = qs_bt_switch;
         ctx.bt_btn = bt_btn;
         ctx.qs_dark_switch = qs_dark_switch;
-        ctx.weather_btn = weather_btn;
         ctx.fc_overlay = fc_overlay;
         ctx.fc_request_id = fc_request_id;
         ctx.fc_current_path = fc_current_path;
@@ -10128,873 +2910,139 @@ int main() {
         ctx.fc_sel_w = fc_sel_w;
         ctx.fc_selected = fc_selected;
         ctx.rebuild_fc = rebuild_fc;
-        ctx.wallpaper_img_slot = wallpaper_img_slot;
         ctx.audio = audio;
         ctx.shortcuts_overlay = shortcuts_overlay;
-        ctx.known_apps = known_apps;
-        ctx.muted_apps = muted_apps;
-        ctx.rebuild_app_list = rebuild_app_list;
-        ctx.rebuild_disp = rebuild_disp;
         ctx.qs_dnd_switch = qs_dnd_switch;
         ctx.notes_overlay = notes_overlay;
-        ctx.win_rules_col = win_rules_col;
-        ctx.rebuild_win_rules = rebuild_win_rules;
-        ctx.update_dns_cfg_ui = update_dns_cfg_ui;
-        ctx.update_sndfx_ui = update_sndfx_ui;
-        ctx.update_silence_ui = update_silence_ui;
-        ctx.update_ostore_ui = update_ostore_ui;
         ctx.update_monoaud_ui = update_monoaud_ui;
-        ctx.iapps_prog_lbl = iapps_prog_lbl;
-        ctx.rebuild_disp_arr = rebuild_disp_arr;
-        ctx.rebuild_fonts = rebuild_fonts;
-        ctx.rebuild_iapps = rebuild_iapps;
-        ctx.rebuild_store = rebuild_store;
-        ctx.rebuild_term_sess = rebuild_term_sess;
-        ctx.update_a11y_ui_c = update_a11y_ui_c;
-        ctx.store_search_input = store_search_input;
         xbus.OnBroadcast([&ctx](const XBusMessage& msg) { dispatchShellBroadcast(ctx, msg); });
 
-        auto prev_rx = std::make_shared<uint64_t>(0);
-        auto prev_tx = std::make_shared<uint64_t>(0);
+        // Once a second, on the UI thread (a widget changed from another one, while it's
+        // being drawn, crashed the shell).
+        const auto every_second = [&xbus, clock_w, net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, qs_wifi_switch, qs_bright_slider, qs_bright_val,
+                                   qs_vol_slider, qs_vol_val, vol_btn, qs_bt_switch, bt_btn, qs_dark_switch, update_upd_btn, update_battery, update_wl_ui](uint32_t tick) {
+            const auto ask = [&xbus](const char* service, auto op, std::function<void(const XBusMessage&)> then) { xbus.Call(service, static_cast<uint32_t>(op), {}, std::move(then)); };
+            const std::time_t now = std::time(nullptr);
+            std::tm at{};
+            ::localtime_r(&now, &at);
+            char ts[16];
+            std::strftime(ts, sizeof(ts), XApplication::hour12() ? "%I:%M %p" : "%H:%M", &at);
+            clock_w->setText(ts);
+            shellSettingsSecond();
 
-        // Once a second, on the UI thread: it changes widgets, which are drawn there. (It ran
-        // on a thread of its own, and now and then the shell crashed.)
-        auto every_second = std::make_shared<std::function<void()>>([&xbus, clock_w, cpu_w, mem_w,
-                     net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_bw_w, qp_disc_btn,
-                     qs_wifi_switch, qs_wifi_sub,
-                     qs_bright_slider, qs_bright_val,
-                     qs_vol_slider, qs_vol_val, vol_btn,
-                     qs_bt_switch, bt_btn,
-                     prev_rx, prev_tx,
-                     pomo_phase_lbl, pomo_cd_lbl, pomo_tbar_w, pomo_start_lbl,
-                     qs_dnd_switch,
-                     update_upd_btn,
-                     bar, apps,
-                     qs_dark_switch,
-                     update_battery,
-                     qs_ns_switch,
-                     rebuild_screen_time,
-                     rebuild_audio_vol,
-                     spark_cpu_lbl, spark_ram_lbl,
-                     rebuild_conn, rebuild_proc, rebuild_diskio,
-                     rebuild_vol, rebuild_netconn, rebuild_usb,
-                     rebuild_dl, update_gpu_ui, update_mem_ui,
-                     rebuild_print_queue,
-                     rebuild_pkg_upd,
-                     rebuild_zfs,
-                     rebuild_jails,
-                     update_ft_ui,
-                     rebuild_perms,
-                     rebuild_im,
-                     rebuild_captures,
-                     rebuild_be,
-                     rebuild_kmod,
-                     update_ntp_ui,
-                     rebuild_audio_routes,
-                     update_tz_ui,
-                     rebuild_energy,
-                     update_rl_ui,
-                     update_wl_ui,
-                     rebuild_shares,
-                     rebuild_vms,
-                     rebuild_containers,
+            ask("com.freebsdx.Network", NetworkOpcode::GetStatus, [net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, qs_wifi_switch](const XBusMessage& r) {
+                NetworkStatus n{};
+                std::memcpy(&n, r.payload_, sizeof(n));
+                const bool wifi = n.is_connected_ && n.current_ssid_[0];
+                const std::string name = wifi ? n.current_ssid_ : "Ethernet", bars = wifi ? signalBars(n.signal_strength_) : ICON_NETWORK;
+                net_btn->setText(!n.is_connected_ ? ICON_BLOCK : bars.empty() ? name : wifi ? bars + " " + name : bars);
+                net_btn->setAccessibilityLabel(!n.is_connected_ ? "Not connected" : "Connected: " + name);
+                qp_conn_w->setText(n.is_connected_ ? ICON_DOT " " + name : ICON_RING " Not connected");
+                qp_ip_w->setText(n.is_connected_ ? n.ip_address_ : "");
+                qp_signal_w->setText(wifi && n.signal_strength_ < 0 ? std::format("{}  {} dBm", signalBars(n.signal_strength_), n.signal_strength_) : "");
+                qp_disc_btn->setVisibility(wifi);
+                qs_wifi_switch->setValue(wifi);
+            });
+            ask("com.freebsdx.Theme", ThemeOpcode::GetTheme, [qs_dark_switch](const XBusMessage& r) {
+                ThemeState s{};
+                std::memcpy(&s, r.payload_, sizeof(s));
+                g_accent_idx = s.accent_idx_;
+                g_shell_dark = s.dark_mode_ != 0;
+                qs_dark_switch->setValue(g_shell_dark);
+            });
+            ask("com.freebsdx.Backlight", BacklightOpcode::GetBrightness, [qs_bright_slider, qs_bright_val](const XBusMessage& r) {
+                BacklightState s{};
+                std::memcpy(&s, r.payload_, sizeof(s));
+                qs_bright_slider->setValue(static_cast<float>(s.level_));
+                qs_bright_val->setText(std::format("{}%", s.level_));
+            });
+            ask("com.freebsdx.Audio", AudioOpcode::GetVolume, [qs_vol_slider, qs_vol_val, vol_btn](const XBusMessage& r) {
+                AudioVolumeState s{};
+                std::memcpy(&s, r.payload_, sizeof(s));
+                qs_vol_slider->setValue(static_cast<float>(s.volume_));
+                qs_vol_val->setText(std::format("{}%", s.volume_));
+                vol_btn->setText(s.muted_ ? ICON_MUTE : ICON_VOLUME);
+            });
+            ask("com.freebsdx.Bluetooth", BluetoothOpcode::GetState, [qs_bt_switch, bt_btn](const XBusMessage& r) {
+                BluetoothState s{};
+                std::memcpy(&s, r.payload_, sizeof(s));
+                qs_bt_switch->setValue(s.enabled_ != 0);
+                bt_btn->setVisibility(s.enabled_ != 0);          // (off: nothing to show)
+            });
 
-                     du_col, du_status_lbl, rebuild_disk_usage,
-                     locale_cur, locale_btns, locale_sub_lbl, update_locale_ui,
-                     fs_col, fs_count_lbl, rebuild_file_sync,
-                     kc_col, kc_count_lbl, kc_lock_btn, rebuild_keychain,
-                     xwl_running, xwl_switch, xwl_info_lbl, update_xwl_ui,
-                     iapps_col, iapps_count_lbl, iapps_prog_lbl, rebuild_iapps,
-                     term_sess_col, term_sess_count_lbl, rebuild_term_sess,
-                     fonts_col, fonts_count_lbl, rebuild_fonts,
-                     pkgsign_req_switch, pkgsign_unk_switch, pkgsign_cur, update_pkgsign_ui,
-                     store_col, store_status_lbl, store_search_input, rebuild_store,
-                     cam_dev_col, cam_dev_count_lbl, rebuild_cam_dev,
-                     bm_col, bm_count_lbl, rebuild_bm,
-                     seat_count_lbl, seat_col, rebuild_seats,
-                     unlock_locked, unlock_inputs_row, unlock_status_lbl,
-                     uev_col, uev_count_lbl, rebuild_uev,
-                     update_dns_cfg_ui,
-                     rebuild_ns,
-                     wol_col, wol_count_lbl, rebuild_wol,
-                     slog_col, slog_level_mask, rebuild_slog,
-                     a11y_cfg, update_a11y_ui,
-
-                     gest_cfg, update_gest_ui,
-                     indev_col, indev_count_lbl, rebuild_indev,
-                     disp_arr_col, disp_arr_count_lbl, rebuild_disp_arr,
-                     clip_col, clip_count_lbl, rebuild_clip,
-                     update_gpu_ui_b,
-                     scap_col, scap_count_lbl, rebuild_scap,
-                     qp_data_w,
-                     dnd_countdown_lbl,
-                     rebuild_pomo_log,
-                     net_rx_spark_lbl, net_tx_spark_lbl,
-                     timer_cd_lbl, rebuild_storage,
-                     rebuild_tz, rebuild_usbdev,
-                     rebuild_sandbox, rebuild_btaudio,
-                     rebuild_loc, rebuild_totp,
-                     update_eq_ui, rebuild_bkp,
-                     update_ptr_ui, rebuild_rem,
-                     rebuild_xfr, loop_tick = uint32_t{0}]() mutable {
-            // Initial state fetch (once at startup)
-            if (loop_tick == 0)
-            xbus.Call("com.freebsdx.Network",
-                static_cast<uint32_t>(NetworkOpcode::GetStatus), {},
-                [qs_wifi_switch, qs_wifi_sub](const XBusMessage& r) {
-                    NetworkStatus n{};
-                    std::memcpy(&n, r.payload_, sizeof(n));
-                    qs_wifi_switch->setValue(n.is_connected_);
-                    qs_wifi_sub->setText(n.is_connected_ && n.current_ssid_[0]
-                        ? std::string(n.current_ssid_) : (n.is_connected_ ? std::string(n.ip_address_) : "Not connected"));
+            if (tick % 30 == 0) {
+                ask("com.freebsdx.WakeLock", WakeLockOpcode::GetState, [update_wl_ui](const XBusMessage& r) {
+                    WakeLockState s{};
+                    std::memcpy(&s, r.payload_, sizeof(s));
+                    update_wl_ui(s);
                 });
-
-            {
-                ++loop_tick;
-                auto t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-                char ts[16];
-                std::tm at{};
-                ::localtime_r(&t, &at);
-                std::strftime(ts, sizeof(ts), XApplication::hour12() ? "%I:%M %p" : "%H:%M", &at);
-                clock_w->setText(ts);
-
-                // CPU / MEM taskbar indicators were removed; no System poll needed.
-
-                xbus.Call("com.freebsdx.Network",
-                    static_cast<uint32_t>(NetworkOpcode::GetStatus), {},
-                    [net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_bw_w, qp_disc_btn,
-                     qs_wifi_switch, qs_wifi_sub,
-                     prev_rx, prev_tx, qp_data_w,
-                     net_rx_spark_lbl, net_tx_spark_lbl](const XBusMessage& r) {
-                        NetworkStatus n{};
-                        std::memcpy(&n, r.payload_, sizeof(n));
-
-                        // Bandwidth delta (bytes since last poll ≈ bytes/sec)
-                        uint64_t rx_d = (n.rx_bytes_ >= *prev_rx) ? n.rx_bytes_ - *prev_rx : 0;
-                        uint64_t tx_d = (n.tx_bytes_ >= *prev_tx) ? n.tx_bytes_ - *prev_tx : 0;
-                        *prev_rx = n.rx_bytes_;
-                        *prev_tx = n.tx_bytes_;
-
-                        // Update speed sparklines
-                        g_net_rx_hist[static_cast<size_t>(g_net_spark_idx)] = rx_d;
-                        g_net_tx_hist[static_cast<size_t>(g_net_spark_idx)] = tx_d;
-                        g_net_spark_idx = (g_net_spark_idx + 1) % kNetSparkLen;
-                        net_rx_spark_lbl->setText("↓ " + fmtNetSpark(g_net_rx_hist, g_net_spark_idx - 1));
-                        net_tx_spark_lbl->setText("↑ " + fmtNetSpark(g_net_tx_hist, g_net_spark_idx - 1));
-
-                        // Accumulate daily data usage
-                        uint64_t delta = rx_d + tx_d;
-                        if (delta > 0) {
-                            uint64_t total = g_data_today_bytes.fetch_add(delta) + delta;
-                            double mb = static_cast<double>(total) / (1024.0 * 1024.0);
-                            std::string label = mb >= 1024.0
-                                ? std::format("Today: {:.2f} GB", mb / 1024.0)
-                                : std::format("Today: {:.1f} MB", mb);
-                            qp_data_w->setText(label);
-                        }
-
-                        if (!n.is_connected_) {
-                            net_btn->setText("✕");
-                            qp_conn_w->setText("○ Not connected");
-                            qp_ip_w->setText("");
-                            qp_signal_w->setText("");
-                            qp_bw_w->setText("");
-                            qp_disc_btn->setVisibility(false);
-                        } else {
-                            std::string bars = n.current_ssid_[0]
-                                ? signalBars(n.signal_strength_) : "⇄";
-                            std::string name = n.current_ssid_[0]
-                                ? std::string(n.current_ssid_) : "Ethernet";
-                            net_btn->setText(bars.empty() ? name : bars + " " + name);
-                            qp_conn_w->setText("● " + name);
-                            qp_ip_w->setText(std::string(n.ip_address_));
-                            if (n.current_ssid_[0] && n.signal_strength_ < 0)
-                                qp_signal_w->setText(
-                                    signalBars(n.signal_strength_) +
-                                    std::format("  {} dBm", n.signal_strength_));
-                            qp_bw_w->setText(std::format("↓ {}  ↑ {}",
-                                fmtBps(rx_d), fmtBps(tx_d)));
-                            qp_disc_btn->setVisibility(true);
-                        }
-                        // Update Wi-Fi switch and sub-label each poll cycle
-                        qs_wifi_switch->setValue(n.is_connected_);
-                        qs_wifi_sub->setText(n.is_connected_ ? std::string(n.ip_address_) : "Not connected");
-                    });
-
-                // Fetch current theme (dark mode + accent)
-                xbus.Call("com.freebsdx.Theme",
-                    static_cast<uint32_t>(ThemeOpcode::GetTheme), {},
-                    [qs_dark_switch](const XBusMessage& r) {
-                        ThemeState ts{};
-                        std::memcpy(&ts, r.payload_, sizeof(ts));
-                        g_accent_idx = ts.accent_idx_;
-                        g_shell_dark = ts.dark_mode_ != 0;
-                        qs_dark_switch->setValue(ts.dark_mode_ != 0);
-                    });
-
-                // Fetch brightness
-                xbus.Call("com.freebsdx.Backlight",
-                    static_cast<uint32_t>(BacklightOpcode::GetBrightness), {},
-                    [qs_bright_slider, qs_bright_val](const XBusMessage& r) {
-                        BacklightState st{};
-                        std::memcpy(&st, r.payload_, sizeof(st));
-                        float v = static_cast<float>(st.level_);
-                        qs_bright_slider->setValue(v);
-                        qs_bright_val->setText(std::format("{}%", st.level_));
-                    });
-
-                // Fetch volume
-                xbus.Call("com.freebsdx.Audio",
-                    static_cast<uint32_t>(AudioOpcode::GetVolume), {},
-                    [qs_vol_slider, qs_vol_val, vol_btn](const XBusMessage& r) {
-                        AudioVolumeState st{};
-                        std::memcpy(&st, r.payload_, sizeof(st));
-                        float v = static_cast<float>(st.volume_);
-                        qs_vol_slider->setValue(v);
-                        qs_vol_val->setText(std::format("{}%", st.volume_));
-                        vol_btn->setText(st.muted_ ? "🔇" : "🔊");
-                    });
-
-                // Fetch BT state
-                xbus.Call("com.freebsdx.Bluetooth",
-                    static_cast<uint32_t>(BluetoothOpcode::GetState), {},
-                    [qs_bt_switch, bt_btn](const XBusMessage& r) {
-                        BluetoothState st{};
-                        std::memcpy(&st, r.payload_, sizeof(st));
-                        qs_bt_switch->setValue(st.enabled_ != 0);
-                        bt_btn->setText(st.enabled_ ? "🔵" : "BT");
-                    });
-
-                // Per-app volume — refresh every 30 seconds
-                if (loop_tick % 30 == 0 && *rebuild_audio_vol)
-                    (*rebuild_audio_vol)();
-
-                // CPU/RAM sparklines — sample every 10 seconds
-                if (loop_tick % 10 == 0 && g_shell_xbus) {
-                    g_shell_xbus->Call("com.freebsdx.System",
-                        static_cast<uint32_t>(SystemOpcode::GetStats), {},
-                        [spark_cpu_lbl, spark_ram_lbl](const XBusMessage& r) {
-                            SystemInfo si{};
-                            std::memcpy(&si, r.payload_, sizeof(si));
-                            const int cpu = std::clamp(static_cast<int>(si.cpu_usage_), 0, 100);
-                            const int ram = si.mem_total_mb_
-                                ? std::clamp(static_cast<int>(si.mem_used_mb_ * 100ull / si.mem_total_mb_), 0, 100)
-                                : 0;
-                            g_cpu_history[g_spark_idx] = cpu;
-                            g_ram_history[g_spark_idx] = ram;
-                            g_spark_idx = (g_spark_idx + 1) % kSparkLen;
-                            const int ci = (g_spark_idx + kSparkLen - 1) % kSparkLen;
-                            spark_cpu_lbl->setText(std::format("CPU  {}  {}%",
-                                fmtSparkBar(g_cpu_history, g_spark_idx), g_cpu_history[ci]));
-                            spark_ram_lbl->setText(std::format("RAM  {}  {}%",
-                                fmtSparkBar(g_ram_history, g_spark_idx), g_ram_history[ci]));
-                        });
-                }
-
-                // Energy impact — refresh every 5 seconds (alongside thermal)
-                if (loop_tick % 5 == 0 && g_shell_xbus) {
-                    if (rebuild_energy && *rebuild_energy) (*rebuild_energy)();
-                }
-
-                // Downloads + GPU stats — refresh every 2 seconds
-                if (loop_tick % 2 == 0 && g_shell_xbus) {
-                    if (rebuild_dl && *rebuild_dl) (*rebuild_dl)();
-                    xbus.Call("com.freebsdx.GpuStats",
-                        static_cast<uint32_t>(GpuOpcode::GetStats), {},
-                        [update_gpu_ui_b](const XBusMessage& r) {
-                            GpuStats st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_gpu_ui_b(st);
-                        });
-                    xbus.Call("com.freebsdx.FramePerf",
-                        static_cast<uint32_t>(FramePerfOpcode::GetStats), {},
-                        [update_ft_ui](const XBusMessage& r) {
-                            FramePerfState st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_ft_ui(st);
-                        });
-                }
-
-                // Thermal readings, connections, processes, disk I/O — refresh every 5 seconds
-                if (loop_tick % 5 == 0 && g_shell_xbus) {
-                    if (rebuild_conn    && *rebuild_conn)    (*rebuild_conn)();
-                    if (rebuild_proc    && *rebuild_proc)    (*rebuild_proc)();
-                    if (rebuild_diskio  && *rebuild_diskio)  (*rebuild_diskio)();
-                    if (rebuild_vol     && *rebuild_vol)     (*rebuild_vol)();
-                    if (rebuild_netconn && *rebuild_netconn) (*rebuild_netconn)();
-                    if (rebuild_usb           && *rebuild_usb)           (*rebuild_usb)();
-                    if (rebuild_print_queue   && *rebuild_print_queue)   (*rebuild_print_queue)();
-                    if (rebuild_jails         && *rebuild_jails)         (*rebuild_jails)();
-                    // Audio routing — refresh when apps start/stop audio
-                    if (rebuild_audio_routes && *rebuild_audio_routes)   (*rebuild_audio_routes)();
-                    // Network shares — refresh mount states
-                    if (rebuild_shares && *rebuild_shares)               (*rebuild_shares)();
-                    // VM list — refresh running state
-                    if (rebuild_vms && *rebuild_vms)                     (*rebuild_vms)();
-                    // Container list — refresh running state
-                    if (rebuild_containers && *rebuild_containers)       (*rebuild_containers)();
-                    // File sync job progress — refresh every 5 seconds
-                    if (rebuild_file_sync && *rebuild_file_sync)         (*rebuild_file_sync)();
-                    // Memory pressure — polled at same 5-second cadence
-                    xbus.Call("com.freebsdx.MemPressure",
-                        static_cast<uint32_t>(MemPressureOpcode::GetPressure), {},
-                        [update_mem_ui](const XBusMessage& r) {
-                            MemPressureState st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_mem_ui(st);
-                        });
-                }
-
-                // Package update list — poll every 30 seconds alongside battery
-                if (loop_tick % 30 == 0 && rebuild_pkg_upd && *rebuild_pkg_upd)
-                    (*rebuild_pkg_upd)();
-
-                // Keychain — poll every 30 seconds (lock state / item count can change)
-                if (loop_tick % 30 == 0 && rebuild_keychain && *rebuild_keychain)
-                    (*rebuild_keychain)();
-
-                // Installed apps — poll every 30 seconds (installs happen in bg)
-                if (loop_tick % 30 == 0 && rebuild_iapps && *rebuild_iapps)
-                    (*rebuild_iapps)();
-
-                // Terminal sessions — poll every 5 seconds (sessions come and go quickly)
-                if (loop_tick % 5 == 0 && rebuild_term_sess && *rebuild_term_sess)
-                    (*rebuild_term_sess)();
-
-                // Font list — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_fonts && *rebuild_fonts)
-                    (*rebuild_fonts)();
-
-                // App store catalog — refresh installed flags every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_store && *rebuild_store)
-                    (*rebuild_store)(store_search_input->getText());
-
-                // Camera device list — poll every 30 seconds (hotplug supplement)
-                if (loop_tick % 30 == 0 && rebuild_cam_dev && *rebuild_cam_dev)
-                    (*rebuild_cam_dev)();
-
-                // Bookmarks — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_bm && *rebuild_bm)
-                    (*rebuild_bm)();
-
-                // Seat list — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_seats && *rebuild_seats)
-                    (*rebuild_seats)();
-
-                // Upcoming events — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_uev && *rebuild_uev)
-                    (*rebuild_uev)();
-
-                // Screenshot gallery — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_scap && *rebuild_scap)
-                    (*rebuild_scap)();
-
-                // Wake-on-LAN targets — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_wol && *rebuild_wol)
-                    (*rebuild_wol)();
-
-                // System log — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_slog && *rebuild_slog)
-                    (*rebuild_slog)();
-
-                // Thermal zones — poll every 10 seconds
-                if (loop_tick % 10 == 0 && rebuild_tz && *rebuild_tz)
-                    (*rebuild_tz)();
-
-                // USB devices — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_usbdev && *rebuild_usbdev)
-                    (*rebuild_usbdev)();
-
-                // App sandbox permissions — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_sandbox && *rebuild_sandbox)
-                    (*rebuild_sandbox)();
-
-                // BT audio devices — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_btaudio && *rebuild_btaudio)
-                    (*rebuild_btaudio)();
-
-                // Location app list — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_loc && *rebuild_loc)
-                    (*rebuild_loc)();
-
-                // TOTP codes — refresh every 5 seconds to keep countdown current
-                if (loop_tick % 10 == 0 && rebuild_totp && *rebuild_totp)
-                    (*rebuild_totp)();
-
-                // Backup jobs — poll every 60 seconds
-                if (loop_tick % 120 == 0 && rebuild_bkp && *rebuild_bkp)
-                    (*rebuild_bkp)();
-
-                // Reminders — poll every 30 seconds
-                if (loop_tick % 60 == 0 && rebuild_rem && *rebuild_rem)
-                    (*rebuild_rem)();
-
-                // Active transfers — poll every 5 seconds for live progress
-                if (loop_tick % 10 == 0 && rebuild_xfr && *rebuild_xfr)
-                    (*rebuild_xfr)();
-
-                // Network shares — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_ns && *rebuild_ns)
-                    (*rebuild_ns)();
-
-                // Input devices — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_indev && *rebuild_indev)
-                    (*rebuild_indev)();
-
-                // Display layout — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_disp_arr && *rebuild_disp_arr)
-                    (*rebuild_disp_arr)();
-
-                // Clipboard history — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_clip && *rebuild_clip)
-                    (*rebuild_clip)();
-
-                // ZFS pool health — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_zfs && *rebuild_zfs)
-                    (*rebuild_zfs)();
-
-                // Screenshot & recording list — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_captures && *rebuild_captures)
-                    (*rebuild_captures)();
-
-                // Boot environments — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_be && *rebuild_be)
-                    (*rebuild_be)();
-
-                // Kernel module list — poll every 30 seconds
-                if (loop_tick % 30 == 0 && rebuild_kmod && *rebuild_kmod)
-                    (*rebuild_kmod)();
-
-                // Time zone local-time sub-label — refresh every 30 seconds
-                if (loop_tick % 30 == 0) {
-                    xbus.Call("com.freebsdx.Timezone",
-                        static_cast<uint32_t>(TimezoneOpcode::GetTZ), {},
-                        [update_tz_ui](const XBusMessage& r) {
-                            TimezoneState st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_tz_ui(st);
-                        });
-                }
-
-                // Remote login session count — refresh every 30 seconds
-                if (loop_tick % 30 == 0) {
-                    xbus.Call("com.freebsdx.RemoteLogin",
-                        static_cast<uint32_t>(RemoteLoginOpcode::GetState), {},
-                        [update_rl_ui](const XBusMessage& r) {
-                            RemoteLoginState st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_rl_ui(st);
-                        });
-                }
-
-                // Wake lock remaining time — tick every 30 seconds
-                if (loop_tick % 30 == 0) {
-                    xbus.Call("com.freebsdx.WakeLock",
-                        static_cast<uint32_t>(WakeLockOpcode::GetState), {},
-                        [update_wl_ui](const XBusMessage& r) {
-                            WakeLockState st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_wl_ui(st);
-                        });
-                }
-
-                // NTP sync state — poll every 30 seconds
-                if (loop_tick % 30 == 0) {
-                    xbus.Call("com.freebsdx.NTP",
-                        static_cast<uint32_t>(NtpOpcode::GetState), {},
-                        [update_ntp_ui](const XBusMessage& r) {
-                            NtpState st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_ntp_ui(st);
-                        });
-                }
-
-                // Low-battery notifications — poll every 30 seconds
-                if (loop_tick % 30 == 0) {
-                    xbus.Call("com.freebsdx.Power",
-                        static_cast<uint32_t>(PowerOpcode::GetPowerState), {},
-                        [update_battery](const XBusMessage& r) {
-                            PowerState ps{};
-                            std::memcpy(&ps, r.payload_, sizeof(ps));
-                            (*update_battery)(ps);
-                            if (ps.battery_state_ == 1) {
-                                // Charging — reset warning threshold
-                                g_last_batt_warned.store(100);
-                                return;
-                            }
-                            if (ps.battery_state_ != 0) return; // not discharging
-                            int pct  = static_cast<int>(ps.battery_life_);
-                            int prev = g_last_batt_warned.load();
-                            int threshold = 0;
-                            if      (pct <= 5  && prev > 5 ) threshold = 5;
-                            else if (pct <= 10 && prev > 10) threshold = 10;
-                            else if (pct <= 20 && prev > 20) threshold = 20;
-                            if (threshold == 0 || !g_shell_xbus) return;
-                            g_last_batt_warned.store(pct);
-                            NotificationPayload notif{};
-                            notif.timeout_ms_ = 8000;
-                            std::snprintf(notif.title_,   sizeof(notif.title_),
-                                "Battery Low: %d%%", pct);
-                            std::snprintf(notif.message_, sizeof(notif.message_), "%s",
-                                pct <= 5 ? "Plug in now to avoid shutdown."
-                                         : "Consider plugging in soon.");
-                            std::strncpy(notif.app_name_, "Battery",
-                                sizeof(notif.app_name_) - 1);
-                            g_shell_xbus->Call("com.freebsdx.Notification",
-                                static_cast<uint32_t>(NotificationOpcode::Post),
-                                {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)},
-                                nullptr);
-                        });
-                }
-
-                // DND + Night Shift schedule auto-toggle — check every 60 seconds
-                if (loop_tick % 60 == 0) {
-                    std::time_t tnow = std::time(nullptr);
-                    std::tm* ltnow = std::localtime(&tnow);
-                    if (ltnow) {
-                        // Screen time — reset daily, refresh panel
-                        if (ltnow->tm_mday != g_usage_day) {
-                            g_usage_day = ltnow->tm_mday;
-                            std::lock_guard<std::mutex> ul(g_usage_mtx);
-                            g_app_usage_secs.clear();
-                        }
-                        if (*rebuild_screen_time) (*rebuild_screen_time)();
-
-                        // Network data usage — reset daily, warn at 1 GB and 5 GB
-                        if (ltnow->tm_mday != g_data_day) {
-                            g_data_day = ltnow->tm_mday;
-                            g_data_today_bytes.store(0);
-                            g_data_warned_gb = 0;
-                            qp_data_w->setText("");
-                        }
-                        if (g_shell_xbus) {
-                            uint64_t total = g_data_today_bytes.load();
-                            auto check_gb = [&](int gb, int bit) {
-                                uint64_t threshold = static_cast<uint64_t>(gb) * 1024 * 1024 * 1024;
-                                if (total >= threshold && !(g_data_warned_gb & bit)) {
-                                    g_data_warned_gb |= bit;
-                                    NotificationPayload notif{};
-                                    notif.timeout_ms_ = 8000;
-                                    std::strncpy(notif.app_name_, "Network",
-                                        sizeof(notif.app_name_) - 1);
-                                    std::snprintf(notif.title_, sizeof(notif.title_),
-                                        "Data usage: %d GB used today", gb);
-                                    std::strncpy(notif.message_,
-                                        "You may be on a metered connection.",
-                                        sizeof(notif.message_) - 1);
-                                    g_shell_xbus->Call("com.freebsdx.Notification",
-                                        static_cast<uint32_t>(NotificationOpcode::Post),
-                                        {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)},
-                                        nullptr);
-                                }
-                            };
-                            check_gb(1, 1);
-                            check_gb(5, 2);
-                        }
-
-                        // DND schedule
-                        bool should_dnd = dndSchedActive(ltnow->tm_hour);
-                        // Only as it begins and ends: in between, the switch is the
-                        // user's (it was turned back off within a minute).
-                        static bool dnd_was_due = false;
-                        if (should_dnd != dnd_was_due) {
-                            dnd_was_due = should_dnd;
-                            g_dnd = should_dnd;
-                            qs_dnd_switch->setValue(g_dnd);
-                        }
-
-                        // DND digest — post when DND transitions from on → off
-                        if (!g_dnd) {
-                            uint32_t cnt = g_dnd_suppressed_count.exchange(0);
-                            if (cnt > 0 && g_shell_xbus) {
-                                std::map<std::string, uint32_t> apps_snap;
-                                { std::lock_guard<std::mutex> dlk(g_dnd_digest_mtx);
-                                  apps_snap = std::move(g_dnd_suppressed_apps); }
-                                std::string msg_str;
-                                for (const auto& [aname, _] : apps_snap) {
-                                    if (!msg_str.empty()) msg_str += ", ";
-                                    msg_str += aname;
-                                }
-                                noticeHere("System", std::to_string(cnt) + (cnt == 1 ? " notification" : " notifications") + " while Do Not Disturb was on",
-                                           msg_str.empty() ? "They're in the list." : "From " + msg_str);
-                            }
-                        }
-
-                        // Night Shift schedule
-                        bool should_ns = nsSchedActive(ltnow->tm_hour);
-                        static int ns_was_due = -1;   // -1: the schedule hasn't been followed yet
-                        if (!g_ns_sched_on) ns_was_due = -1;
-                        if (g_ns_sched_on && g_shell_xbus && ns_was_due != static_cast<int>(should_ns)) {
-                            ns_was_due = should_ns;
-                            NightShiftConfig cfg{};
-                            cfg.enabled_   = should_ns ? 1u : 0u;
-                            cfg.intensity_ = should_ns
-                                ? static_cast<uint32_t>(g_ns_sched_intensity) : 0u;
-                            cfg.auto_mode_ = 0u;
-                            g_shell_xbus->Call("com.freebsdx.NightShift",
-                                static_cast<uint32_t>(NightShiftOpcode::SetConfig),
-                                {reinterpret_cast<const uint8_t*>(&cfg), sizeof(cfg)},
-                                nullptr);
-                            qs_ns_switch->setValue(should_ns);
-                        }
-
-                        // DND countdown label
-                        dnd_countdown_lbl->setText(dndCountdownText());
-                    }
-                }
-
-                // Reap child processes — notify on crash (non-zero exit or signal)
-                {
-                    std::vector<std::string> crashed;
-                    {
-                        std::lock_guard<std::mutex> lk(g_child_pids_mtx);
-                        // Apps exit as children of the launcher, which reports them;
-                        // login items (started before the sandbox) are our own.
-                        std::vector<std::pair<pid_t, int>> gone = fbx::xshell::sandbox::exited();
-                        {
-                            int ws = 0;
-                            pid_t p;
-                            while ((p = waitpid(-1, &ws, WNOHANG)) > 0) gone.emplace_back(p, ws);
-                        }
-                        for (const auto& [done, wstatus] : gone) {
-                            auto it = g_child_pids.find(done);
-                            if (it != g_child_pids.end()) {
-                                bool ok = WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0;
-                                if (!ok) crashed.push_back(it->second);
-                                // Accumulate screen time for completed session
-                                auto lt = g_child_launch_times.find(done);
-                                if (lt != g_child_launch_times.end()) {
-                                    uint32_t elapsed = static_cast<uint32_t>(
-                                        std::time(nullptr) - lt->second);
-                                    std::lock_guard<std::mutex> ul(g_usage_mtx);
-                                    g_app_usage_secs[it->second] += elapsed;
-                                    g_child_launch_times.erase(lt);
-                                }
-                                g_child_pids.erase(it);
-                            }
-                        }
-                    }
-                    for (const auto& name : crashed) {
-                        if (!g_shell_xbus) continue;
-                        NotificationPayload notif{};
-                        notif.timeout_ms_ = 6000;
-                        std::strncpy(notif.app_name_, "System",
-                            sizeof(notif.app_name_) - 1);
-                        std::snprintf(notif.title_, sizeof(notif.title_),
-                            "App crashed: %s", name.c_str());
-                        std::strncpy(notif.message_,
-                            "The application exited unexpectedly.",
-                            sizeof(notif.message_) - 1);
-                        g_shell_xbus->Call("com.freebsdx.Notification",
-                            static_cast<uint32_t>(NotificationOpcode::Post),
-                            {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)},
-                            nullptr);
-                    }
-                }
-
-                // Storage quick-view refresh — every 5 minutes
-                if (loop_tick % 300 == 0) {
-                    if (rebuild_storage && *rebuild_storage) (*rebuild_storage)();
-                }
-
-                // Disk space check — warn when any ZFS pool >= 90% full (hourly)
-                if (loop_tick % 3600 == 0) {
-                    xbus.Call("com.freebsdx.Disk",
-                        static_cast<uint32_t>(DiskOpcode::ListZpools), {},
-                        [](const XBusMessage& r) {
-                            ZpoolListPage pg{};
-                            std::memcpy(&pg, r.payload_, sizeof(pg));
-                            if (!pg.count_) return;
-                            const auto& pool = pg.pool_;
-                            uint64_t total = pool.used_bytes_ + pool.free_bytes_;
-                            if (total == 0) return;
-                            int pct = static_cast<int>(pool.used_bytes_ * 100u / total);
-                            std::string pname(pool.name_,
-                                std::strlen(pool.name_) < sizeof(pool.name_)
-                                    ? std::strlen(pool.name_) : sizeof(pool.name_) - 1);
-                            if (pct >= 90 &&
-                                g_warned_disks.find(pname) == g_warned_disks.end()) {
-                                g_warned_disks.insert(pname);
-                                if (!g_shell_xbus) return;
-                                NotificationPayload notif{};
-                                notif.timeout_ms_ = 8000;
-                                std::strncpy(notif.app_name_, "Storage",
-                                    sizeof(notif.app_name_) - 1);
-                                std::snprintf(notif.title_, sizeof(notif.title_),
-                                    "Low Disk Space: %s", pname.c_str());
-                                std::snprintf(notif.message_, sizeof(notif.message_),
-                                    "%d%% used — consider freeing space.", pct);
-                                g_shell_xbus->Call("com.freebsdx.Notification",
-                                    static_cast<uint32_t>(NotificationOpcode::Post),
-                                    {reinterpret_cast<const uint8_t*>(&notif), sizeof(notif)},
-                                    nullptr);
-                            } else if (pct < 85) {
-                                g_warned_disks.erase(pname);
-                            }
-                        });
-                }
-
-                // Check for pkg updates every 60 minutes (3600 loop ticks × 1 s sleep)
-                if (loop_tick % 3600 == 0) {
-                    xbus.Call("com.freebsdx.Update",
-                        static_cast<uint32_t>(UpdateOpcode::CheckForUpdates), {},
-                        [update_upd_btn](const XBusMessage& r) {
-                            UpdateAvailableState st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_upd_btn(st.count_);
-                        });
-                }
-
-                // ── Pomodoro tick ─────────────────────────────────────────
-                if (g_pomo_running.load()) {
-                    int secs = g_pomo_secs.fetch_sub(1) - 1;
-                    if (secs < 0) secs = 0;
-                    std::string cd = pomoFmt(secs);
-                    pomo_cd_lbl->setText(cd);
-                    pomo_tbar_w->setText("🍅 " + cd);
-
-                    if (secs == 0) {
-                        g_pomo_running.store(false);
-                        pomo_start_lbl->setText("▶ Start");
-
-                        int phase = g_pomo_phase.load();
-                        NotificationPayload pn{};
-                        pn.timeout_ms_ = 8000;
-                        std::strncpy(pn.app_name_, "Focus Timer",
-                                     sizeof(pn.app_name_) - 1);
-
-                        if (phase == 0) {
-                            // Work session complete
-                            int done = g_pomo_cycles.fetch_add(1) + 1;
-                            bool long_break = (done % 4 == 0);
-                            std::strncpy(pn.title_, "Focus Session Complete",
-                                         sizeof(pn.title_) - 1);
-                            std::strncpy(pn.message_,
-                                long_break ? "Time for a long break! (15 min)"
-                                           : "Time for a short break! (5 min)",
-                                sizeof(pn.message_) - 1);
-                            if (long_break) {
-                                g_pomo_phase.store(2);
-                                g_pomo_secs.store(kPomoLong);
-                                pomo_phase_lbl->setText("Long Break");
-                                pomo_phase_lbl->setColor({0.55f, 0.70f, 1.0f, 1.0f});
-                                pomo_cd_lbl->setText("15:00");
-                                pomo_tbar_w->setText("🍅 15:00");
-                            } else {
-                                g_pomo_phase.store(1);
-                                g_pomo_secs.store(kPomoShort);
-                                pomo_phase_lbl->setText("Short Break");
-                                pomo_phase_lbl->setColor({0.55f, 0.70f, 1.0f, 1.0f});
-                                pomo_cd_lbl->setText("05:00");
-                                pomo_tbar_w->setText("🍅 05:00");
-                            }
-                        } else {
-                            // Break over — back to work
-                            std::strncpy(pn.title_, "Break Over",
-                                         sizeof(pn.title_) - 1);
-                            std::strncpy(pn.message_,
-                                "Ready for another focus session?",
-                                sizeof(pn.message_) - 1);
-                            g_pomo_phase.store(0);
-                            g_pomo_secs.store(kPomoWork);
-                            pomo_phase_lbl->setText("Work");
-                            pomo_phase_lbl->setColor(shellTheme().success);
-                            pomo_cd_lbl->setText("25:00");
-                            pomo_tbar_w->setText("🍅 25:00");
-                        }
-
-                        // Record to session log
-                        {
-                            PomoLogEntry le{};
-                            le.ts = std::time(nullptr);
-                            le.phase = phase;
-                            le.duration = (phase == 0) ? kPomoWork
-                                        : (phase == 2) ? kPomoLong : kPomoShort;
-                            { std::lock_guard<std::mutex> lk(g_pomo_log_mtx);
-                              g_pomo_log.push_back(le);
-                              if (g_pomo_log.size() > 200) g_pomo_log.erase(g_pomo_log.begin()); }
-                            savePomoLog();
-                            if (*rebuild_pomo_log) (*rebuild_pomo_log)();
-                        }
-
-                        if (g_shell_xbus)
-                            g_shell_xbus->Call("com.freebsdx.Notification",
-                                static_cast<uint32_t>(NotificationOpcode::Post),
-                                {reinterpret_cast<const uint8_t*>(&pn), sizeof(pn)},
-                                nullptr);
-                    }
-                }
-
-                // Idle auto-lock — increment counter; lock when threshold reached
-                {
-                    uint32_t lock_secs = g_idle_lock_secs.load();
-                    if (lock_secs > 0) {
-                        uint32_t ticks = g_idle_ticks.fetch_add(1) + 1;
-                        if (ticks >= lock_secs && g_shell_xbus) {
-                            g_idle_ticks.store(0);
-                            g_shell_xbus->Call("com.freebsdx.Lock",
-                                static_cast<uint32_t>(LockOpcode::Lock), {}, nullptr);
-                        }
-                    }
-                }
-
-                // Quick countdown timer tick
-                {
-                    std::lock_guard<std::mutex> lk(g_countdown_mtx);
-                    if (g_countdown.active) {
-                        std::time_t now = std::time(nullptr);
-                        int remain = static_cast<int>(g_countdown.end_at - now);
-                        if (remain <= 0) {
-                            g_countdown.active = false;
-                            timer_cd_lbl->setText("✓ Done");
-                            if (g_shell_xbus) {
-                                NotificationPayload pn{};
-                                pn.timeout_ms_ = 10000;
-                                std::strncpy(pn.app_name_, "Timer",
-                                             sizeof(pn.app_name_) - 1);
-                                std::strncpy(pn.title_, g_countdown.label.c_str(),
-                                             sizeof(pn.title_) - 1);
-                                std::strncpy(pn.message_, "Time is up!",
-                                             sizeof(pn.message_) - 1);
-                                g_shell_xbus->Call("com.freebsdx.Notification",
-                                    static_cast<uint32_t>(NotificationOpcode::Post),
-                                    {reinterpret_cast<const uint8_t*>(&pn), sizeof(pn)},
-                                    nullptr);
-                            }
-                        } else {
-                            timer_cd_lbl->setText(fmtCountdown(remain));
-                        }
-                    }
-                }
-
-                // Wallpaper rotation — advance when countdown reaches zero
-                if (g_wp_rotate_on && g_wp_files.size() > 1 && g_shell_xbus) {
-                    if (g_wp_rotate_countdown > 0) {
-                        --g_wp_rotate_countdown;
-                    } else {
-                        g_wp_rotate_countdown = g_wp_rotate_interval - 1;
-                        g_wp_rotate_idx = (g_wp_rotate_idx + 1) % g_wp_files.size();
-                        saveWpRotate();
-                        WallpaperSetRequest req{};
-                        std::strncpy(req.path_, g_wp_files[g_wp_rotate_idx].c_str(),
-                            sizeof(req.path_) - 1);
-                        req.fit_mode_ = 0u; // Cover
-                        g_shell_xbus->Call("com.freebsdx.Wallpaper",
-                            static_cast<uint32_t>(WallpaperOpcode::SetWallpaper),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                            nullptr);
-                    }
-                }
-
+                ask("com.freebsdx.Power", PowerOpcode::GetPowerState, [update_battery](const XBusMessage& r) {
+                    PowerState s{};
+                    std::memcpy(&s, r.payload_, sizeof(s));
+                    (*update_battery)(s);
+                    if (s.battery_state_ == 1) g_last_batt_warned.store(100);      // charging: warned anew
+                    if (s.battery_state_ != 0) return;
+                    const int left = static_cast<int>(s.battery_life_), warned = g_last_batt_warned.load();
+                    if (!((left <= 5 && warned > 5) || (left <= 10 && warned > 10) || (left <= 20 && warned > 20))) return;
+                    g_last_batt_warned.store(left);
+                    postNotice("Battery", std::format("Battery low: {}%", left), left <= 5 ? "Plug in now, or the computer shuts down." : "Plug in soon.");
+                });
             }
-        });
-        std::thread([every_second]() {
+            if (g_dnd_suppressed_count && !g_dnd) {                  // Do Not Disturb is over
+                const uint32_t count = g_dnd_suppressed_count.exchange(0);
+                std::string from;
+                {
+                    std::lock_guard<std::mutex> lk(g_dnd_digest_mtx);
+                    for (const auto& [app, _] : g_dnd_suppressed_apps) from += (from.empty() ? "From " : ", ") + app;
+                    g_dnd_suppressed_apps.clear();
+                }
+                noticeHere("System", std::to_string(count) + (count == 1 ? " notification" : " notifications") + " while Do Not Disturb was on",
+                           from.empty() ? "They're in the list." : from);
+            }
+
+            // Programs that ended, and how.
+            std::vector<std::string> crashed;
+            {
+                std::lock_guard<std::mutex> lk(g_child_pids_mtx);
+                // Apps exit as children of the launcher, which reports them; login items
+                // (started before the sandbox) are our own.
+                std::vector<std::pair<pid_t, int>> gone = fbx::xshell::sandbox::exited();
+                int how = 0;
+                for (pid_t p; (p = waitpid(-1, &how, WNOHANG)) > 0;) gone.emplace_back(p, how);
+                for (const auto& [pid, status] : gone) {
+                    const auto it = g_child_pids.find(pid);
+                    if (it == g_child_pids.end()) continue;
+                    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) crashed.push_back(it->second);
+                    g_child_pids.erase(it);
+                }
+            }
+            for (const auto& name : crashed) postNotice("System", "App crashed: " + name, "The application exited unexpectedly.");
+
+            if (tick % 3600 == 0) {
+                ask("com.freebsdx.Disk", DiskOpcode::ListZpools, [](const XBusMessage& r) {
+                    ZpoolListPage pg{};
+                    std::memcpy(&pg, r.payload_, sizeof(pg));
+                    const uint64_t total = pg.pool_.used_bytes_ + pg.pool_.free_bytes_;
+                    if (!pg.count_ || !total) return;
+                    const int used = static_cast<int>(pg.pool_.used_bytes_ / (total / 100 + 1));
+                    const std::string name(pg.pool_.name_, ::strnlen(pg.pool_.name_, sizeof(pg.pool_.name_)));
+                    if (used < 85) g_warned_disks.erase(name);
+                    else if (used >= 90 && g_warned_disks.insert(name).second) postNotice("Storage", "Little room left on " + name, std::format("{}% of it is used.", used));
+                });
+                ask("com.freebsdx.Update", UpdateOpcode::CheckForUpdates, [update_upd_btn](const XBusMessage& r) {
+                    UpdateAvailableState s{};
+                    std::memcpy(&s, r.payload_, sizeof(s));
+                    update_upd_btn(s.count_);
+                });
+            }
+        };
+        std::thread([every_second] {
             auto waiting = std::make_shared<std::atomic<bool>>(false);   // one at a time, if the UI is busy
-            while (true) {
+            for (uint32_t tick = 1;; ++tick) {
                 if (g_freeze_for_test.exchange(false))
                     XApplication::post([] { std::cerr << "[xshell] Frozen, for a test\n"; for (;;) ::pause(); });
                 if (!waiting->exchange(true))
-                    XApplication::post([every_second, waiting]() { waiting->store(false); (*every_second)(); });
+                    XApplication::post([every_second, waiting, tick] { waiting->store(false); every_second(tick); });
                 std::this_thread::sleep_for(std::chrono::seconds(1));
             }
         }).detach();

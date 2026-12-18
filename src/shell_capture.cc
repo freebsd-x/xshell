@@ -11,6 +11,7 @@
 #include "xkit/theme.h"
 #include "xserver/unique_fd.h"
 #include "xshell/shell_sandbox.h"
+#include "shared/icons.h"
 
 #include <chrono>
 #include <thread>
@@ -388,7 +389,7 @@ struct Capture {
             button("Open", kPlain, act([this] { openPath(path); })),
             button("Mark Up", kGo, act([this] { launchApp("com.freebsdx.imageviewer", "markup:" + path); })),
             button("Delete", kPlain, act([this] { remove(); })), std::make_shared<Spacer>(1, 1, true),
-            button("✕", kPlain, act([] {}))});
+            button(ICON_CLOSE, kPlain, act([] {}))});
         row->children().back()->setAccessibilityLabel("Close");
         row->setGap(8);
         row->setFixedSize(0, 32);
@@ -432,7 +433,7 @@ struct Capture {
     void clock(Clock::time_point now) {
         if (!stop_button) return;
         const auto s = static_cast<uint32_t>(std::max<long long>(0, std::chrono::duration_cast<std::chrono::seconds>(now - began).count()));
-        stop_button->setText(state == ScreenshotRecordingState::Finishing ? "Saving the video…" : "●  " + fbx::xshell::capture::lasted(s) + "   Stop");
+        stop_button->setText(state == ScreenshotRecordingState::Finishing ? "Saving the video…" : ICON_DOT "  " + fbx::xshell::capture::lasted(s) + "   Stop");
         XApplication::wakeIn(1000.0 - static_cast<double>(std::chrono::duration_cast<milliseconds>(now - began).count() % 1000) + 5);
     }
 

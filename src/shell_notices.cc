@@ -9,6 +9,7 @@
 #include <cstring>
 #include <ctime>
 #include <thread>
+#include "shared/icons.h"
 
 namespace personal = fbx::shared::personal;
 
@@ -175,7 +176,7 @@ struct Notices {
         body->setFlexGrow(1.0f);
         body->setAccessibilityLabel(n.title + ". " + n.message);
 
-        auto top = std::make_shared<FlexRow>(Widgets{body, small("✕", "Clear: " + n.title, [this, id = n.id] { clear(id); })});
+        auto top = std::make_shared<FlexRow>(Widgets{body, small(ICON_CLOSE, "Clear: " + n.title, [this, id = n.id] { clear(id); })});
         top->setGap(6);
         auto later = std::make_shared<FlexRow>(Widgets{label(clock(n.when), 11.0f, kDim), std::make_shared<Spacer>(1, 1, true), label("Later:", 11.0f, kDim)});
         later->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -217,7 +218,7 @@ struct Notices {
         body->setFlexGrow(1.0f);
         body->setAccessibilityLabel(title + ". " + message);
         // Away from the corner, not from the list.
-        auto row = std::make_shared<FlexRow>(Widgets{body, small("✕", "Hide", [this, number] { take(number); })});
+        auto row = std::make_shared<FlexRow>(Widgets{body, small(ICON_CLOSE, "Hide", [this, number] { take(number); })});
         row->setGap(8);
         auto all = std::make_shared<FlexColumn>(Widgets{row});
         all->setCrossAxisAlignment(CrossAxisAlignment::Stretch);

@@ -1,0 +1,163 @@
+// The month under the notifications, and what's on the day chosen in it.
+#include "shared/icons.h"
+#include "shared/personal_data.h"
+#include "shell_panels.h"
+#include "shell_windows.h"
+#include "xkit/application.h"
+#include "xkit/text_call.h"
+
+#include <ctime>
+#include <format>
+#include <set>
+
+using personal::dateOf;
+using personal::dayOf;
+
+namespace {
+
+using Widgets = std::vector<std::shared_ptr<Widget>>;
+constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.62f, 0.65f, 0.72f, 1}, kFar{0.42f, 0.44f, 0.52f, 1},
+                kToday{0.22f, 0.44f, 0.84f, 1}, kChosen{1, 1, 1, 0.14f}, kMark{0.45f, 0.65f, 0.95f, 1};
+constexpr const char* kMonths[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
+constexpr const char* kDays[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+constexpr float kCell = 45;
+constexpr size_t kMost = 8;                          // events shown of a day
+
+int today() {
+    const std::time_t now = std::time(nullptr);
+    std::tm t{};
+    ::localtime_r(&now, &t);
+    return dayOf(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday);
+}
+
+struct Month {
+    struct OnDay { int day; personal::Event event; };
+    int day = today();                               // the one chosen, in the month shown
+    std::vector<OnDay> events;
+    std::shared_ptr<FlexColumn> all = std::make_shared<FlexColumn>(), grid = std::make_shared<FlexColumn>(), list = std::make_shared<FlexColumn>();
+    std::shared_ptr<TextWidget> title = text("", 14, kWhite), which = text("", 13, kWhite);
+
+    static std::shared_ptr<TextWidget> text(const std::string& s, float size, Color c) {
+        auto t = std::make_shared<TextWidget>(s, size);
+        t->setColor(c);
+        return t;
+    }
+
+    void opened() { go(today()); }
+    void go(int to) {
+        const auto was = dateOf(day), now = dateOf(to);
+        day = to;
+        if (was.month != now.month || was.year != now.year) events.clear();
+        show();
+        ask();
+    }
+    void turn(int by) {
+        const auto d = dateOf(day);
+        const int m = d.year * 12 + d.month - 1 + by, year = m / 12, month = m % 12 + 1;
+        go(dayOf(year, month, std::min(d.day, personal::daysIn(year, month))));
+    }
+    void ask() {
+        const auto d = dateOf(day);
+        const int first = dayOf(d.year, d.month, 1), last = first + personal::daysIn(d.year, d.month) - 1;
+        callWithText<CalendarSaved>("com.freebsdx.Calendar", CalendarOpcode::EventsIn, CalendarDays{first, last, {}}, "", [this, first](const CalendarSaved&, const std::string& said) {
+            const auto now = dateOf(day);
+            if (dayOf(now.year, now.month, 1) != first) return;                      // (another month by now)
+            events.clear();
+            for (const auto& f : personal::readRecords(said)) {
+                OnDay o{personal::kNoDay, personal::eventFrom(f)};
+                for (const auto& [k, v] : f) if (k == "on") o.day = personal::dayFrom(v);
+                if (o.day != personal::kNoDay) events.push_back(std::move(o));
+            }
+            show();
+        });
+    }
+
+    void show() {
+        const auto d = dateOf(day);
+        const int first = dayOf(d.year, d.month, 1), count = personal::daysIn(d.year, d.month), before = personal::weekdayOf(first), now = today();
+        std::set<int> busy;
+        for (const auto& e : events) busy.insert(e.day);
+        title->setText(std::format("{} {}", kMonths[d.month - 1], d.year));
+        grid->clearChildren();
+        auto row = std::make_shared<FlexRow>();
+        for (const char* name : kDays) {
+            auto t = text(std::string(name, 2), 11, kDim);
+            t->setAlignment(Alignment::Center);
+            t->setFixedSize(kCell, 20);
+            row->addChild(t);
+        }
+        grid->addChild(row);
+        row = std::make_shared<FlexRow>();
+        for (int i = 0; i < before; ++i) row->addChild(std::make_shared<ContainerWidget>(kCell, 34.0f));
+        for (int i = 0; i < count; ++i) {
+            const int one = first + i;
+            auto number = text(std::to_string(i + 1), 13, kWhite);
+            number->setAlignment(Alignment::Center);
+            auto mark = std::make_shared<ContainerWidget>(4.0f, 4.0f);       // something's on
+            mark->setBorderRadius(2);
+            mark->setBackgroundColor(busy.contains(one) ? (one == now ? kWhite : kMark) : kNone);
+            auto c = std::make_shared<FlexColumn>(Widgets{number, mark});
+            c->setGap(2);
+            c->setCrossAxisAlignment(CrossAxisAlignment::Center);
+            auto b = std::make_shared<ButtonWidget>(c, [this, one] { day = one; show(); });
+            b->setFixedSize(kCell, 34);
+            b->setPadding(3);
+            b->setBorderRadius(8);
+            b->setBackgroundColor(one == now ? kToday : one == day ? kChosen : kNone);
+            b->setAccessibilityLabel(std::format("{}, {} {}{}", kDays[personal::weekdayOf(one)], kMonths[d.month - 1], i + 1, busy.contains(one) ? ", something's on" : ""));
+            row->addChild(b);
+            if ((before + i) % 7 == 6) { grid->addChild(row); row = std::make_shared<FlexRow>(); }
+        }
+        if (!row->children().empty()) grid->addChild(row);
+
+        which->setText(day == now ? "Today" : std::format("{}, {} {}", kDays[personal::weekdayOf(day)], kMonths[d.month - 1], d.day));
+        list->clearChildren();
+        std::vector<const personal::Event*> on;
+        for (const auto& e : events) if (e.day == day) on.push_back(&e.event);
+        std::ranges::stable_sort(on, {}, [](const personal::Event* e) { return e->all_day ? -1 : e->start; });
+        for (size_t i = 0; i < std::min(on.size(), kMost); ++i) {
+            const auto& e = *on[i];
+            auto when = text(e.all_day ? "All day" : std::format("{:02}:{:02}", e.start / 60, e.start % 60), 12, kMark);
+            when->setFixedSize(54, 20);
+            auto what = text(e.title.empty() ? "(no name)" : personal::cut(e.title, 38), 13, kWhite);
+            what->setFlexGrow(1.0f);
+            auto r = std::make_shared<FlexRow>(Widgets{when, what});
+            r->setGap(8);
+            auto b = std::make_shared<ButtonWidget>(r, [] { if (g_close_notices) g_close_notices(); openIn("com.freebsdx.calendar", ""); });
+            b->setPadding(5);
+            b->setBorderRadius(7);
+            b->setBackgroundColor(kNone);
+            b->setAccessibilityLabel(when->text() + " " + what->text());
+            list->addChild(b);
+        }
+        if (on.size() > kMost) list->addChild(text(std::format("and {} more", on.size() - kMost), 12, kDim));
+        if (on.empty()) list->addChild(text("Nothing on", 13, kFar));
+        XApplication::requestFrame();
+    }
+};
+
+}  // namespace
+
+CalendarWidgets buildCalendar() {
+    auto* m = new Month;                             // (as long as the desktop runs)
+    const auto button = [](const char* icon, const char* says, std::function<void()> go) {
+        auto b = std::make_shared<ButtonWidget>(icon, std::move(go));
+        b->setPadding(6);
+        b->setFontSize(14);
+        b->setBorderRadius(7);
+        b->setBackgroundColor({1, 1, 1, 0.06f});
+        b->setAccessibilityLabel(says);
+        return b;
+    };
+    auto head = std::make_shared<FlexRow>(Widgets{m->title, std::make_shared<Spacer>(1, 1, true), button(ICON_RING_DOT, "Today", [m] { m->go(today()); }),
+                                                  button(ICON_CHEVRON_LEFT, "The month before", [m] { m->turn(-1); }), button(ICON_CHEVRON_RIGHT, "The month after", [m] { m->turn(1); })});
+    head->setGap(6);
+    head->setCrossAxisAlignment(CrossAxisAlignment::Center);
+    m->grid->setGap(2);
+    m->list->setGap(2);
+    m->list->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+    for (const auto& w : Widgets{head, m->grid, m->which, m->list}) m->all->addChild(w);
+    m->all->setGap(8);
+    m->all->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+    return {m->all, [m] { m->opened(); }, [m] { m->ask(); }};
+}

@@ -1,4 +1,5 @@
 #pragma once
+#include "shared/icons.h"
 // Pure, stateless helper functions for xshell.
 // No globals, no I/O, no OS calls — safe to include in unit tests.
 
@@ -149,38 +150,6 @@ inline bool parseCalInput(const std::string& raw,
     while (!pre.empty() && pre.front() == ' ') pre.erase(0, 1);
     out_title = pre.empty() ? "Event" : pre;
     return true;
-}
-
-// ── App heatmap formatter ─────────────────────────────────────────────────────
-// Renders 24 hourly counts as a sparkline using block characters ▁▂▃▄▅▆▇█
-inline std::string fmtHeatmap(const std::array<uint32_t, 24>& h) noexcept {
-    static constexpr const char* kBlocks[] = {"▁","▂","▃","▄","▅","▆","▇","█"};
-    uint32_t mx = *std::max_element(h.begin(), h.end());
-    std::string s;
-    s.reserve(24 * 4);
-    for (int i = 0; i < 24; ++i) {
-        int idx = mx > 0 ? static_cast<int>(h[i] * 7u / mx) : 0;
-        s += kBlocks[idx];
-    }
-    return s;
-}
-
-// ── Network sparkline formatter ───────────────────────────────────────────────
-static constexpr int kNetSparkLen = 10;
-
-// Renders kNetSparkLen samples from a ring buffer h[] with write head at tail.
-// Oldest sample is at index (tail - kNetSparkLen + 1) % kNetSparkLen.
-inline std::string fmtNetSpark(const std::array<uint64_t, kNetSparkLen>& h, int tail) noexcept {
-    static constexpr const char* kBlocks[] = {"▁","▂","▃","▄","▅","▆","▇","█"};
-    uint64_t mx = *std::max_element(h.begin(), h.end());
-    std::string s;
-    s.reserve(kNetSparkLen * 4);
-    for (int i = 0; i < kNetSparkLen; ++i) {
-        int idx_i = (tail - kNetSparkLen + 1 + i + kNetSparkLen) % kNetSparkLen;
-        int b = mx > 0 ? static_cast<int>(h[static_cast<size_t>(idx_i)] * 7u / mx) : 0;
-        s += kBlocks[b];
-    }
-    return s;
 }
 
 // ── DND countdown formatter ───────────────────────────────────────────────────

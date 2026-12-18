@@ -10,6 +10,7 @@
 #include <format>
 #include <mutex>
 #include <thread>
+#include "shared/icons.h"
 
 namespace personal = fbx::shared::personal;
 
@@ -221,11 +222,11 @@ struct Search {
 
     void showRecent() {
         if (!g_recent_files.empty()) head("RECENT FILES");
-        for (const auto& [name, path] : g_recent_files) add({1, "📄", cutTo(name, 60), "", [path] { openPath(path); }, {}});
+        for (const auto& [name, path] : g_recent_files) add({1, ICON_FILE, cutTo(name, 60), "", [path] { openPath(path); }, {}});
         if (g_recent_queries.empty()) return;
         head("RECENT SEARCHES");
         for (const std::string& q : g_recent_queries)
-            add({1, "🔍", cutTo(q, 60), "", [this, q] { input->setText(q); changed(q); XApplication::focusWidget(input); }, {}}, false);
+            add({1, ICON_SEARCH, cutTo(q, 60), "", [this, q] { input->setText(q); changed(q); XApplication::focusWidget(input); }, {}}, false);
     }
 
     void showFound(const std::string& want) {
@@ -236,11 +237,11 @@ struct Search {
         });
         best(setting, 4, find::kSettings, [&](const find::Setting& s) {
             // (An app and a setting alike: the app.)
-            return Hit{find::match(want, s) - 3, "⚙", s.label, "Settings", [&s] { openIn(s.app, s.section); }, {}};
+            return Hit{find::match(want, s) - 3, ICON_SETTINGS, s.label, "Settings", [&s] { openIn(s.app, s.section); }, {}};
         });
         best(note, 4, notes, [&](const personal::Note& n) {
             const int in_title = find::match(want, find::folded(n.title)), in_body = in_title ? 0 : find::match(want, find::folded(n.body));
-            return Hit{in_title ? in_title - 5 : in_body ? 35 : 0, "📝", cutTo(n.title.empty() ? n.body : n.title, 50), n.title.empty() ? "Note" : cutTo(n.body, 40),
+            return Hit{in_title ? in_title - 5 : in_body ? 35 : 0, ICON_NOTE, cutTo(n.title.empty() ? n.body : n.title, 50), n.title.empty() ? "Note" : cutTo(n.body, 40),
                        [id = n.id] { openIn("com.freebsdx.notes", "note:" + std::to_string(id)); }, {}};
         });
         best(person, 4, people, [&](const personal::Contact& c) {
@@ -254,7 +255,7 @@ struct Search {
                 for (const char ch : p) if (ch >= '0' && ch <= '9') only += ch;
                 if (!m && digits.size() > 2 && only.find(digits) != std::string::npos) m = 45;
             }
-            return Hit{m ? m - 2 : 0, "👤", cutTo(c.name(), 50), cutTo(!c.phones.empty() ? c.phones[0].second : !c.emails.empty() ? c.emails[0].second : "", 40),
+            return Hit{m ? m - 2 : 0, ICON_PERSON, cutTo(c.name(), 50), cutTo(!c.phones.empty() ? c.phones[0].second : !c.emails.empty() ? c.emails[0].second : "", 40),
                        [id = c.id] { openIn("com.freebsdx.contacts", "contact:" + std::to_string(id)); }, {}};
         });
         // One that repeats: the next time, or else the last.
@@ -268,7 +269,7 @@ struct Search {
         best(event, 4, days, [&](const auto& d) {
             const personal::Event& e = *d.second;
             const int m = std::max(find::match(want, find::folded(e.title)), find::match(want, find::folded(e.place)) ? 40 : 0);
-            return Hit{m ? m - 5 - (d.first < now ? 10 : 0) : 0, "📅", cutTo(e.title.empty() ? "Event" : e.title, 50), dayName(d.first, now) + (e.all_day ? "" : std::format(" {:02}:{:02}", e.start / 60, e.start % 60)),
+            return Hit{m ? m - 5 - (d.first < now ? 10 : 0) : 0, ICON_CALENDAR, cutTo(e.title.empty() ? "Event" : e.title, 50), dayName(d.first, now) + (e.all_day ? "" : std::format(" {:02}:{:02}", e.start / 60, e.start % 60)),
                        [id = e.id, day = d.first] { openIn("com.freebsdx.calendar", "event:" + std::to_string(id) + "@" + personal::dayText(day)); }, {}};
         });
         const char* home = std::getenv("HOME");
@@ -277,12 +278,12 @@ struct Search {
             const size_t slash = f.path.rfind('/');
             std::string in = f.path.substr(0, slash);
             if (!root.empty() && in.starts_with(root)) in = in.size() == root.size() ? "Home" : in.substr(root.size() + 1);
-            file.push_back({1, f.folder ? "📁" : "📄", cutTo(f.path.substr(slash + 1), 50), cutTo(in, 40), [path = f.path, folder = f.folder] { if (!folder) rememberFile(path); openPath(path); }, {}});
+            file.push_back({1, f.folder ? ICON_FOLDER : ICON_FILE, cutTo(f.path.substr(slash + 1), 50), cutTo(in, 40), [path = f.path, folder = f.folder] { if (!folder) rememberFile(path); openPath(path); }, {}});
         }
 
         if (const auto s = sum::of(typed)) {
             head("CALCULATOR");
-            add({100, "🧮", cutTo(s->shown, 70), "Enter copies it", [v = s->value] {
+            add({100, ICON_CALCULATOR, cutTo(s->shown, 70), "Enter copies it", [v = s->value] {
                 struct { char text[252]; uint8_t pad[4]; } r{};
                 personal::put(r.text, v);
                 if (g_shell_xbus) g_shell_xbus->Call("com.freebsdx.Clipboard", 0x01, {reinterpret_cast<const uint8_t*>(&r), sizeof(r)}, nullptr);
@@ -308,7 +309,7 @@ struct Search {
         section("EVENTS", event);
         section("FILES", file);
         head("WEB");
-        add({1, "🌐", "Search DuckDuckGo for “" + cutTo(std::string(sum::trimmed(typed)), 40) + "”", "", [q = typed] {
+        add({1, ICON_GLOBE, "Search DuckDuckGo for “" + cutTo(std::string(sum::trimmed(typed)), 40) + "”", "", [q = typed] {
             std::string url = "https://duckduckgo.com/?q=";
             for (const char c : q) {
                 if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' || c == '~') url += c;
@@ -365,7 +366,7 @@ struct Search {
         if (h.pin.empty()) { results->addChild(b); return; }
         b->setFlexGrow(1.0f);
         const bool on = pinned(h.pin);
-        auto p = std::make_shared<ButtonWidget>(on ? "📌" : "○", [this, id = h.pin] {
+        auto p = std::make_shared<ButtonWidget>(on ? ICON_PIN : ICON_RING, [this, id = h.pin] {
             for (const SearchApp& a : apps) if (a.id == id) pin(a);
             show();
         });
@@ -385,7 +386,7 @@ SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const 
     s->apps = std::move(apps);
     s->pinned = std::move(pinned);
     s->pin = std::move(pin);
-    s->input->setPlaceholder("🔍  Search apps, files, notes, people, settings…");
+    s->input->setPlaceholder(ICON_SEARCH "  Search apps, files, notes, people, settings…");
     s->input->setFixedSize(0, 40);
     s->input->setFontSize(16.0f);
     s->input->setOnChanged([s](const std::string& t) { s->changed(t); });
