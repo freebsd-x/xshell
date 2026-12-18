@@ -637,14 +637,16 @@ inline void prune(DesignMap& design) {   // rebuilt items leave expired entries
         it = it->first.expired() ? design.erase(it) : std::next(it);
 }
 
-// The FreeBSD-X logo on the Apps button: the X (two round-capped strokes, the geometry
-// of Branding/logo_x.svg) in white on a blue rounded square, anti-aliased. A bare X
-// alone at the corner of the bar read as a close button; as a badge it reads as the
-// way to the apps. The same on the dark and the light bar, so v is unused.
-inline std::shared_ptr<ImageWidget> logo(uint8_t /*v*/) {
+// The FreeBSD-X logo on the Apps button: the X alone (two round-capped strokes, the
+// geometry of Branding/logo_x.svg), anti-aliased, in v (white on the dark bar, near
+// black on the light one), like the bar's other icons. It used to sit on a solid
+// blue square, which kept the old accent whatever the theme's. So that the bare X
+// doesn't read as a close button, the button behind it lights like an app icon's
+// under the pointer and takes the accent while the start menu is open
+// (startLit).
+inline std::shared_ptr<ImageWidget> logo(uint8_t v) {
     constexpr int N = 48;
-    constexpr float r = N * 0.22f;                                    // the square's corners
-    constexpr float a = N * 0.32f, b = N * 0.68f, half = N * 0.055f;  // the X, inset
+    constexpr float a = N * 0.30f, b = N * 0.70f, half = N * 0.06f;   // the X
     std::vector<uint8_t> px(N * N * 4, 0);
     auto segDist = [](float x, float y, float x0, float y0, float x1, float y1) {
         float dx = x1 - x0, dy = y1 - y0;
@@ -655,22 +657,62 @@ inline std::shared_ptr<ImageWidget> logo(uint8_t /*v*/) {
     for (int y = 0; y < N; ++y)
         for (int x = 0; x < N; ++x) {
             float fx = x + 0.5f, fy = y + 0.5f;
-            // Inside the rounded square: distance past the inner rectangle's edge.
-            float qx = std::max(std::abs(fx - N / 2.0f) - (N / 2.0f - r), 0.0f);
-            float qy = std::max(std::abs(fy - N / 2.0f) - (N / 2.0f - r), 0.0f);
-            float box = std::clamp(r + 0.5f - std::sqrt(qx * qx + qy * qy), 0.0f, 1.0f);
             float d = std::min(segDist(fx, fy, a, a, b, b), segDist(fx, fy, b, a, a, b));
             float x_cov = std::clamp(half + 0.5f - d, 0.0f, 1.0f);
             uint8_t* p = &px[(y * N + x) * 4];
-            // Blue (#0A84FF, the default accent), white where the X is.
-            p[0] = static_cast<uint8_t>(10 + (255 - 10) * x_cov);
-            p[1] = static_cast<uint8_t>(132 + (255 - 132) * x_cov);
-            p[2] = 255;
-            p[3] = static_cast<uint8_t>(box * 255.0f + 0.5f);
+            p[0] = p[1] = p[2] = v;
+            p[3] = static_cast<uint8_t>(x_cov * 255.0f + 0.5f);
         }
     auto img = std::make_shared<ImageWidget>(std::move(px), N, N);
     img->setFixedSize(28, 28);
     return img;
+}
+
+// The start button's fill: the accent's tint while the menu is open, an app icon's
+// hover wash under the pointer (shell_taskbar.cc's `lit`), else none.
+enum class StartLit { None, Hover, Open };
+inline StartLit startLit(bool menu_open, bool hovered) noexcept {
+    return menu_open ? StartLit::Open : hovered ? StartLit::Hover : StartLit::None;
+}
+
+// Wraps a widget and keeps its render node, to ask where it is on screen.
+class PlaceWidget : public Widget {
+public:
+    explicit PlaceWidget(std::shared_ptr<Widget> child) : child(std::move(child)) {}
+    [[nodiscard]] std::shared_ptr<Element> createElement() noexcept override;
+    // The pointer is over it.
+    [[nodiscard]] bool under(float x, float y) const noexcept {
+        const auto n = node->lock();
+        if (!n) return false;
+        const Offset o = n->getAbsoluteOffset();
+        const ::fbx::xkit::Size s = n->getSize();
+        return x >= o.x_ && y >= o.y_ && x < o.x_ + s.width_ && y < o.y_ + s.height_;
+    }
+    std::shared_ptr<Widget> child;
+    std::shared_ptr<std::weak_ptr<RenderNode>> node = std::make_shared<std::weak_ptr<RenderNode>>();
+};
+class PlaceElement : public Element {
+public:
+    explicit PlaceElement(std::shared_ptr<PlaceWidget> w) { widget_ = std::move(w); renderNode_ = std::make_shared<RenderFlexRow>(); }
+    void mount(std::shared_ptr<Element> p) noexcept override {
+        parent_ = p;
+        renderNode_->setOwnerElement(shared_from_this());
+        *me().node = renderNode_;
+        child_ = me().child->createElement();
+        child_->mount(shared_from_this());
+        renderNode_->addChild(child_->getRenderNode());
+    }
+    void update(std::shared_ptr<Widget> w) noexcept override { widget_ = std::move(w); *me().node = renderNode_; }
+    void unmount() noexcept override { if (child_) child_->unmount(); renderNode_->clearChildren(); parent_.reset(); }
+    void onThemeChanged(const Theme& t) noexcept override { if (child_) child_->onThemeChanged(t); }
+    void syncState() noexcept override { if (child_) child_->syncState(); }
+    [[nodiscard]] bool handleEvent(const InputMessage& e) noexcept override { return child_ && child_->handleEvent(e); }
+private:
+    PlaceWidget& me() const { return static_cast<PlaceWidget&>(*widget_); }
+    std::shared_ptr<Element> child_;
+};
+inline std::shared_ptr<Element> PlaceWidget::createElement() noexcept {
+    return std::make_shared<PlaceElement>(std::static_pointer_cast<PlaceWidget>(shared_from_this()));
 }
 
 }  // namespace taskbar_theme
@@ -749,6 +791,8 @@ int main() {
     // Square-ish box just wide enough for the 28px badge plus padding.
     start_btn->setFixedSize(48, 40);
     start_btn->setAccessibilityLabel("Start");
+    start_btn->setBorderRadius(8.0f);
+    auto start_place = std::make_shared<taskbar_theme::PlaceWidget>(start_btn);
 
     auto clock_w = std::make_shared<TextWidget>("--:--", 16.0f);
     clock_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
@@ -1152,7 +1196,7 @@ int main() {
     }
     auto taskbar = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         ctx.widgets.button, std::make_shared<Spacer>(10, 1),
-        start_btn, std::make_shared<Spacer>(20, 1),
+        start_place, std::make_shared<Spacer>(20, 1),
         bar.icons, std::make_shared<Spacer>(1, 1, true),
         capture.mark,
         tray_row,  std::make_shared<Spacer>(8, 1),
@@ -2372,7 +2416,7 @@ int main() {
         auto open_panel = std::make_shared<std::shared_ptr<Widget>>();
         XApplication::setOnFrame([quick = ctx.quick, calendar = ctx.calendar, start, behind, open_panel, qs_panel, search_for, kb_popups, grabbed, emoji, emoji_was_open, search_was_open, search_portal, search_input, search, action_center,
                                   fc_was_open, fc_overlay, fc_save_mode, fc_save_field, fc_back_btn,
-                                  taskbar, start_row, logo_on_dark, logo_on_light, bar, capture,
+                                  taskbar, start_row, start_btn, start_place, start_lit = std::make_shared<int>(-1), logo_on_dark, logo_on_light, bar, capture,
                                   tb_design, tb_applied_dark, snap, board = ctx.widgets]() {
             bar.frame();
             board.frame();
@@ -2408,6 +2452,19 @@ int main() {
                 start_row->clearChildren();
                 start_row->addChild(dark ? logo_on_dark : logo_on_light);
                 *tb_applied_dark = static_cast<int>(dark);
+            }
+            {   // The start button lit (taskbar_theme::startLit); after the theme pass, which
+                // would take its fill for a design colour.
+                float px = 0, py = 0;
+                XApplication::cursorPosition(px, py);
+                const auto lit = taskbar_theme::startLit(start.window->isVisible(), start_place->under(px, py));
+                if (static_cast<int>(lit) != *start_lit || !dark) {
+                    if (lit == taskbar_theme::StartLit::Open) start_btn->setBackgroundColor(ThemeRole::AccentSubtle);
+                    else start_btn->setBackgroundColor(lit == taskbar_theme::StartLit::None ? Color{0, 0, 0, 0}
+                                                       : dark ? Color{1, 1, 1, 0.14f} : Color{0, 0, 0, 0.10f});
+                    if (static_cast<int>(lit) != *start_lit) XApplication::requestFrame();
+                    *start_lit = static_cast<int>(lit);
+                }
             }
 
             const bool want = std::any_of(kb_popups.begin(), kb_popups.end(),
