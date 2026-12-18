@@ -29,6 +29,14 @@
 #include <cstdint>
 #include <iterator>
 #include <set>
+#include "xkit/theme.h"
+
+// The shell is drawn dark in both modes for now: its panels are built once and
+// don't follow a switch to light. So its colours are the dark theme's roles
+// (sdk/xkit/docs/DESIGN.md), taken by name rather than typed in.
+inline const fbx::xkit::Theme& shellTheme() noexcept {
+    return fbx::xkit::ThemeManager::getInstance().theme(/*dark=*/true);
+}
 
 using namespace fbx::xkit;
 using namespace fbx::xshell;

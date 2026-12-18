@@ -842,9 +842,9 @@ buildSwitchTile(const char* service, uint32_t set_opcode,
     SwitchTileHandles<State> h;
     h.sw = std::make_shared<SwitchWidget>(false);
     h.detail_lbl = std::make_shared<TextWidget>("", 10.0f);
-    h.detail_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    h.detail_lbl->setColor(shellTheme().textSecondary);
     h.status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    h.status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    h.status_lbl->setColor(shellTheme().success);
 
     auto        sw         = h.sw;
     auto        status_lbl = h.status_lbl;
@@ -948,12 +948,12 @@ buildSliderTile(const char* service, uint32_t set_opcode, bool initial_on,
     h.slider = std::make_shared<SliderWidget>(sinit, smin, smax);
     h.slider->setFixedSize(140, 18);
     h.value_lbl = std::make_shared<TextWidget>(value_fmt(static_cast<uint32_t>(sinit)), 11.0f);
-    h.value_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+    h.value_lbl->setColor(shellTheme().textSecondary);
     h.status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    h.status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    h.status_lbl->setColor(shellTheme().success);
     if (info_fmt) {
         h.info_lbl = std::make_shared<TextWidget>("", 10.0f);
-        h.info_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+        h.info_lbl->setColor(shellTheme().textSecondary);
     }
 
     auto        sw         = h.sw;
@@ -1021,10 +1021,10 @@ buildButtonRowTile(const char* service, uint32_t set_opcode, bool initial_on,
     ButtonRowTileHandles<State> h;
     h.sw = std::make_shared<SwitchWidget>(initial_on);
     h.status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    h.status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    h.status_lbl->setColor(shellTheme().success);
     if (detail_initial) {
         h.detail_lbl = std::make_shared<TextWidget>(detail_initial, 10.0f);
-        h.detail_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+        h.detail_lbl->setColor(shellTheme().textSecondary);
     }
     h.btns = std::make_shared<std::vector<std::shared_ptr<ButtonWidget>>>();
     for (const char* lbl : labels) {
@@ -1356,9 +1356,9 @@ int main() {
     clock_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
     clock_btn->setPadding(6);
     auto cpu_w   = std::make_shared<TextWidget>("CPU: --%", 13.0f);
-    cpu_w->setColor({0.85f, 0.85f, 0.85f, 1.0f});
+    cpu_w->setColor(shellTheme().text);
     auto mem_w   = std::make_shared<TextWidget>("MEM: --MB", 13.0f);
-    mem_w->setColor({0.85f, 0.85f, 0.85f, 1.0f});
+    mem_w->setColor(shellTheme().text);
 
     // ── Network + Wi-Fi ── (carved into buildNetworkWifiPanel; status widgets +
     // sparklines + scan list + connect col + scan loader + disconnect btn escape —
@@ -1541,7 +1541,7 @@ int main() {
     // DNS Ad-Blocker (Enable/Disable button-pair; status = blocked-domain count,
     // plus a "list updated" detail line via the extra_update hook)
     auto ab_detail_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ab_detail_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+    ab_detail_lbl->setColor(shellTheme().textSecondary);
     ab_detail_lbl->setVisibility(false);
 
     auto ab = buildEnableDisableTile<AdBlockStatus>(
@@ -1631,7 +1631,7 @@ int main() {
 
     // Cursor scale slider 1×–3×
     auto a11y_cursor_val = std::make_shared<TextWidget>("1.0×", 11.0f);
-    a11y_cursor_val->setColor({0.72f, 0.72f, 0.72f, 1.0f});
+    a11y_cursor_val->setColor(shellTheme().textSecondary);
     auto a11y_cursor_slider = std::make_shared<SliderWidget>(1.0f, 1.0f, 3.0f);
     a11y_cursor_slider->setOnChanged([a11y_cursor_val](float v) {
         a11y_cursor_val->setText(std::format("{:.1f}×", v));
@@ -1725,7 +1725,7 @@ int main() {
     // ── Quick Settings Panel ─────────────────────────────────────────────────
     auto qs_wifi_switch = std::make_shared<SwitchWidget>(false);
     auto qs_wifi_sub    = std::make_shared<TextWidget>("Not connected", 11.0f);
-    qs_wifi_sub->setColor({0.55f, 0.55f, 0.55f, 1.0f});
+    qs_wifi_sub->setColor(shellTheme().textSecondary);
     qs_wifi_switch->setOnChanged([](bool on) {
         if (!g_shell_xbus || on) return;  // on=true means reconnect (handled by Network service)
         g_shell_xbus->Call("com.freebsdx.Network",
@@ -1901,7 +1901,7 @@ int main() {
     auto& sndfx_vol_val_lbl = sndfx.value_lbl;
     auto& sndfx_status_lbl = sndfx.status_lbl;
     auto& update_sndfx_ui = sndfx.update;
-    sndfx_vol_val_lbl->setColor({0.72f, 0.72f, 0.72f, 1.0f});  // this tile's lighter grey
+    sndfx_vol_val_lbl->setColor(shellTheme().textSecondary);  // this tile's lighter grey
 
     // ── Do Not Disturb ───────────────────────────────────────────────────────
     // Do Not Disturb (switch + duration button row, no detail line)
@@ -2054,7 +2054,7 @@ int main() {
             static_cast<uint32_t>(DnsConfigOpcode::SetConfig), payload,
             [dns_status_lbl](const XBusMessage&) {
                 dns_status_lbl->setText("Applied \xe2\x9c\x93");
-                dns_status_lbl->setColor({0.30f, 0.85f, 0.45f, 1.0f});
+                dns_status_lbl->setColor(shellTheme().success);
             });
     };
 
@@ -2078,7 +2078,7 @@ int main() {
                 static_cast<uint32_t>(DnsConfigOpcode::Flush), {},
                 [dns_status_lbl](const XBusMessage&) {
                     dns_status_lbl->setText("Cache flushed \xe2\x9c\x93");
-                    dns_status_lbl->setColor({0.30f, 0.85f, 0.45f, 1.0f});
+                    dns_status_lbl->setColor(shellTheme().success);
                 });
         });
     dns_flush_btn->setBackgroundColor({0.35f, 0.35f, 0.38f, 1.0f});
@@ -2088,7 +2088,7 @@ int main() {
     auto wol_col        = std::make_shared<FlexColumn>();
     wol_col->setGap(4);
     auto wol_count_lbl  = std::make_shared<TextWidget>("No targets", 10.0f);
-    wol_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    wol_count_lbl->setColor(shellTheme().textSecondary);
 
     // Add-target form
     auto wol_name_input = std::make_shared<TextInputWidget>();
@@ -2164,12 +2164,12 @@ int main() {
                     if (wp.valid_) {
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(wp.name_), 11.0f);
-                        name_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
 
                         auto mac_lbl = std::make_shared<TextWidget>(
                             std::string(wp.mac_), 10.0f);
-                        mac_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        mac_lbl->setColor(shellTheme().textSecondary);
 
                         std::string captured_mac(wp.mac_);
                         auto wake_btn = std::make_shared<ButtonWidget>("Wake",
@@ -2218,7 +2218,7 @@ int main() {
                     }
                     if (!wp.valid_ && page == 0) {
                         auto empty = std::make_shared<TextWidget>("No saved targets", 10.0f);
-                        empty->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                     } else if (wp.has_more_) {
                         if (auto p = pf_weak.lock()) p->fetch(page + 1);
@@ -2235,7 +2235,7 @@ int main() {
     auto a11y_magnifier_sw  = std::make_shared<SwitchWidget>(false);
     auto a11y_mag_slider    = std::make_shared<SliderWidget>(200.0f, 100.0f, 500.0f);
     auto a11y_mag_val_lbl   = std::make_shared<TextWidget>("200%", 10.0f);
-    a11y_mag_val_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    a11y_mag_val_lbl->setColor(shellTheme().textSecondary);
     auto a11y_mag_row       = std::make_shared<FlexRow>(
         std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("Scale", 11.0f),
@@ -2316,7 +2316,7 @@ int main() {
     auto disp_arr_col     = std::make_shared<FlexColumn>();
     disp_arr_col->setGap(5);
     auto disp_arr_count_lbl = std::make_shared<TextWidget>("", 10.0f);
-    disp_arr_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    disp_arr_count_lbl->setColor(shellTheme().textSecondary);
 
     auto rebuild_disp_arr = std::make_shared<std::function<void()>>();
     *rebuild_disp_arr = [disp_arr_col, disp_arr_count_lbl,
@@ -2349,12 +2349,12 @@ int main() {
                         // Name + resolution label
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(op.name_), 11.0f);
-                        name_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
 
                         auto res_lbl = std::make_shared<TextWidget>(
                             std::format("{}×{}", op.width_, op.height_), 10.0f);
-                        res_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        res_lbl->setColor(shellTheme().textSecondary);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -2409,7 +2409,7 @@ int main() {
 
     // ── Terminal Sessions ─────────────────────────────────────────────────────
     auto term_sess_count_lbl = std::make_shared<TextWidget>("No sessions", 10.0f);
-    term_sess_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    term_sess_count_lbl->setColor(shellTheme().textSecondary);
     auto term_sess_col = std::make_shared<FlexColumn>();
     term_sess_col->setGap(4);
 
@@ -2443,12 +2443,12 @@ int main() {
                     if (page == 0) pf->total = pg.total_;
                     if (page == 0 && pg.total_ == 0) {
                         pf->count->setText("No sessions");
-                        pf->count->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                        pf->count->setColor(shellTheme().textSecondary);
                         return;
                     }
                     if (page == 0) {
                         pf->count->setText(std::format("{} session(s)", pf->total));
-                        pf->count->setColor({0.35f, 0.80f, 0.50f, 1.0f});
+                        pf->count->setColor(shellTheme().success);
                     }
                     for (uint32_t i = 0; i < pg.count_; ++i) {
                         const auto& e = pg.entries_[i];
@@ -2456,12 +2456,12 @@ int main() {
                         auto dot = std::make_shared<TextWidget>(
                             e.attached_ ? "\xe2\x97\x8f" : "\xe2\x97\x8b", 11.0f);
                         dot->setColor(e.attached_
-                            ? Color{0.35f, 0.80f, 0.50f, 1.0f}
-                            : Color{0.45f, 0.45f, 0.50f, 1.0f});
+                            ? shellTheme().success
+                            : shellTheme().textSecondary);
 
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(e.name_), 11.0f);
-                        name_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
 
                         uint32_t sid = e.id_;
@@ -2581,7 +2581,7 @@ int main() {
     // Brightness
     auto qs_bright_val    = std::make_shared<TextWidget>("100%", 11.0f);
     auto qs_bright_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
-    qs_bright_val->setColor({0.72f, 0.72f, 0.72f, 1.0f});
+    qs_bright_val->setColor(shellTheme().textSecondary);
     qs_bright_slider->setOnChanged([qs_bright_val](float v) {
         qs_bright_val->setText(std::format("{}%", static_cast<int>(v)));
         if (!g_shell_xbus) return;
@@ -2595,7 +2595,7 @@ int main() {
     // Volume
     auto qs_vol_val    = std::make_shared<TextWidget>("75%", 11.0f);
     auto qs_vol_slider = std::make_shared<SliderWidget>(75.0f, 0.0f, 100.0f);
-    qs_vol_val->setColor({0.72f, 0.72f, 0.72f, 1.0f});
+    qs_vol_val->setColor(shellTheme().textSecondary);
     qs_vol_slider->setOnChanged([qs_vol_val](float v) {
         qs_vol_val->setText(std::format("{}%", static_cast<int>(v)));
         if (!g_shell_xbus) return;
@@ -2625,7 +2625,7 @@ int main() {
     {
         auto icon_w = std::make_shared<TextWidget>(icon, 22.0f);
         auto lbl_w  = std::make_shared<TextWidget>(label, 12.0f);
-        lbl_w->setColor({0.9f, 0.9f, 0.9f, 1.0f});
+        lbl_w->setColor(shellTheme().text);
         std::vector<std::shared_ptr<Widget>> children = {icon_w, std::make_shared<Spacer>(1,4), lbl_w};
         if (sub) children.push_back(sub);
         children.push_back(std::make_shared<Spacer>(1,6));
@@ -2681,8 +2681,8 @@ int main() {
     auto qs_vrr_switch = std::make_shared<SwitchWidget>(false);
     auto qs_hdr_lbl    = std::make_shared<TextWidget>("HDR", 11.0f);
     auto qs_vrr_lbl    = std::make_shared<TextWidget>("VRR", 11.0f);
-    qs_hdr_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
-    qs_vrr_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+    qs_hdr_lbl->setColor(shellTheme().textSecondary);
+    qs_vrr_lbl->setColor(shellTheme().textSecondary);
     auto qs_disp_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<TextWidget>("🖥", 14.0f),
         std::make_shared<Spacer>(8, 1),
@@ -3679,7 +3679,7 @@ int main() {
                 col->addChild(std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                     [&]() -> std::shared_ptr<TextWidget> {
                         auto lbl = std::make_shared<TextWidget>(kEqBandNames[b], 10.0f);
-                        lbl->setColor({0.60f, 0.60f, 0.65f, 1.0f});
+                        lbl->setColor(shellTheme().textSecondary);
                         lbl->setFixedSize(46, 1);
                         return lbl;
                     }(),
@@ -3938,7 +3938,7 @@ int main() {
     tbar_widgets.reserve(kMaxTaskbarWindows * 2 - 1);
     for (int i = 0; i < kMaxTaskbarWindows; ++i) {
         auto lbl = std::make_shared<TextWidget>("", 12.0f);
-        lbl->setColor({0.9f, 0.9f, 0.9f, 1.0f});
+        lbl->setColor(shellTheme().text);
         lbl->setAlignment(Alignment::Center);
         auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{lbl});
         card->setBackgroundColor({0.15f, 0.15f, 0.22f, 0.9f});
@@ -4031,7 +4031,7 @@ int main() {
         pinned_row->clearChildren();
         for (const auto& entry : *pinned_data) {
             auto lbl = std::make_shared<TextWidget>(entry.name, 11.0f);
-            lbl->setColor({0.85f, 0.85f, 0.85f, 1.0f});
+            lbl->setColor(shellTheme().text);
             lbl->setAlignment(Alignment::Center);
             auto card = std::make_shared<FlexColumn>(
                 std::vector<std::shared_ptr<Widget>>{lbl});
@@ -4212,11 +4212,11 @@ int main() {
     {
         auto icon_w  = std::make_shared<TextWidget>(icon, 16.0f);
         auto label_w = std::make_shared<TextWidget>(label, 13.0f);
-        label_w->setColor({0.92f, 0.92f, 0.92f, 1.0f});
+        label_w->setColor(shellTheme().text);
         std::vector<std::shared_ptr<Widget>> row_ch = {icon_w, std::make_shared<Spacer>(10,1), label_w};
         if (!sub.empty()) {
             auto sub_w = std::make_shared<TextWidget>(sub, 10.0f);
-            sub_w->setColor({0.5f, 0.5f, 0.5f, 1.0f});
+            sub_w->setColor(shellTheme().textSecondary);
             row_ch.push_back(std::make_shared<Spacer>(8,1));
             row_ch.push_back(sub_w);
         }
@@ -4479,7 +4479,7 @@ int main() {
     // Forward-declare scroll list and empty label for circular capture in lambdas
     auto notif_list_col  = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
     auto notif_empty_lbl = std::make_shared<TextWidget>("No notifications", 14.0f);
-    notif_empty_lbl->setColor({0.45f, 0.45f, 0.5f, 1.0f});
+    notif_empty_lbl->setColor(shellTheme().textSecondary);
     notif_empty_lbl->setAlignment(Alignment::Center);
 
     auto make_notif_card = [notif_history, notif_list_col, notif_empty_lbl](
@@ -4492,10 +4492,10 @@ int main() {
         title_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
 
         auto msg_w = std::make_shared<TextWidget>(message, 11.0f);
-        msg_w->setColor({0.75f, 0.75f, 0.75f, 1.0f});
+        msg_w->setColor(shellTheme().text);
 
         auto ts_w = std::make_shared<TextWidget>(ts, 10.0f);
-        ts_w->setColor({0.45f, 0.45f, 0.5f, 1.0f});
+        ts_w->setColor(shellTheme().textSecondary);
         ts_w->setAlignment(Alignment::End);
 
         // Helper: dismiss this card from history + notify service
@@ -4604,7 +4604,7 @@ int main() {
         app_notif_col->clearChildren();
         if (known_apps->empty()) {
             auto lbl = std::make_shared<TextWidget>("No apps yet", 12.0f);
-            lbl->setColor(0.4f, 0.4f, 0.45f, 1.0f);
+            lbl->setColor(shellTheme().textSecondary);
             lbl->setPadding(8);
             app_notif_col->addChild(lbl);
             return;
@@ -4612,7 +4612,7 @@ int main() {
         for (const auto& app : *known_apps) {
             bool is_muted = muted_apps->count(app) > 0;
             auto name_lbl = std::make_shared<TextWidget>(app, 13.0f);
-            name_lbl->setColor(0.88f, 0.88f, 0.88f, 1.0f);
+            name_lbl->setColor(shellTheme().text);
 
             auto sw = std::make_shared<SwitchWidget>(!is_muted);
             std::string app_copy = app;
@@ -4644,7 +4644,7 @@ int main() {
     };
 
     auto app_notif_hdr = std::make_shared<TextWidget>("App Notifications", 14.0f);
-    app_notif_hdr->setColor(0.6f, 0.6f, 0.65f, 1.0f);
+    app_notif_hdr->setColor(shellTheme().textSecondary);
 
     // ── Quick Notes mini-grid + Clipboard history mini-panel (action center) ──
     // (carved into buildNotesMiniPanel / buildClipboardMiniPanel; *rebuild_clip_ac
@@ -4672,9 +4672,9 @@ int main() {
 
     // ── App Store ─────────────────────────────────────────────────────────────
     auto store_hdr_lbl    = std::make_shared<TextWidget>("\xf0\x9f\x9b\x8d App Store", 14.0f);
-    store_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    store_hdr_lbl->setColor(shellTheme().text);
     auto store_status_lbl = std::make_shared<TextWidget>("", 11.0f);
-    store_status_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    store_status_lbl->setColor(shellTheme().textSecondary);
     auto store_col        = std::make_shared<FlexColumn>();
     store_col->setGap(5);
 
@@ -4689,7 +4689,7 @@ int main() {
         if (!g_shell_xbus) return;
         store_col->clearChildren();
         store_status_lbl->setText("Searching\xe2\x80\xa6");
-        store_status_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+        store_status_lbl->setColor(shellTheme().textSecondary);
 
         struct StoreFetcher {
             std::shared_ptr<FlexColumn>         col;
@@ -4727,7 +4727,7 @@ int main() {
                         if (pg.valid_) {
                             auto name_lbl = std::make_shared<TextWidget>(
                                 std::string(pg.name_), 12.0f);
-                            name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                            name_lbl->setColor(shellTheme().text);
                             name_lbl->setFlexGrow(1.0f);
 
                             auto cat_lbl = std::make_shared<TextWidget>(
@@ -4736,7 +4736,7 @@ int main() {
 
                             auto ver_lbl = std::make_shared<TextWidget>(
                                 std::string(pg.version_), 10.0f);
-                            ver_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                            ver_lbl->setColor(shellTheme().textSecondary);
 
                             std::string app_id = std::string(pg.identifier_);
                             bool already = (pg.installed_ != 0);
@@ -4792,7 +4792,7 @@ int main() {
                         if (pg.valid_) {
                             auto name_lbl = std::make_shared<TextWidget>(
                                 std::string(pg.name_), 12.0f);
-                            name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                            name_lbl->setColor(shellTheme().text);
                             name_lbl->setFlexGrow(1.0f);
 
                             auto cat_lbl = std::make_shared<TextWidget>(
@@ -4801,7 +4801,7 @@ int main() {
 
                             auto ver_lbl = std::make_shared<TextWidget>(
                                 std::string(pg.version_), 10.0f);
-                            ver_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                            ver_lbl->setColor(shellTheme().textSecondary);
 
                             std::string app_id = std::string(pg.identifier_);
                             bool already = (pg.installed_ != 0);
@@ -4852,7 +4852,7 @@ int main() {
         [store_status_lbl]() {
             if (!g_shell_xbus) return;
             store_status_lbl->setText("Updating catalog\xe2\x80\xa6");
-            store_status_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+            store_status_lbl->setColor(shellTheme().textSecondary);
             g_shell_xbus->Call("com.freebsdx.AppManager",
                 static_cast<uint32_t>(AppManagerCatalogOpcode::UpdateCatalog),
                 {}, nullptr);
@@ -4865,9 +4865,9 @@ int main() {
 
     // ── Installed Apps ────────────────────────────────────────────────────────
     auto iapps_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\xb1 Installed Apps", 14.0f);
-    iapps_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    iapps_hdr_lbl->setColor(shellTheme().text);
     auto iapps_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    iapps_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    iapps_count_lbl->setColor(shellTheme().textSecondary);
     auto iapps_prog_lbl  = std::make_shared<TextWidget>("", 11.0f);
     iapps_prog_lbl->setColor({0.35f, 0.70f, 0.95f, 1.0f});
     iapps_prog_lbl->setVisibility(false);
@@ -4912,12 +4912,12 @@ int main() {
                     if (pg.count_ > 0) {
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(pg.app_.name_), 12.0f);
-                        name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
 
                         auto ver_lbl = std::make_shared<TextWidget>(
                             std::string(pg.app_.version_), 10.0f);
-                        ver_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        ver_lbl->setColor(shellTheme().textSecondary);
 
                         std::string app_id = std::string(pg.app_.identifier_);
                         auto uninst_btn = std::make_shared<ButtonWidget>("Remove",
@@ -4951,9 +4951,9 @@ int main() {
 
     // ── Font Manager ──────────────────────────────────────────────────────────
     auto fonts_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\xa4 Fonts", 14.0f);
-    fonts_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    fonts_hdr_lbl->setColor(shellTheme().text);
     auto fonts_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    fonts_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    fonts_count_lbl->setColor(shellTheme().textSecondary);
     auto fonts_col = std::make_shared<FlexColumn>();
     fonts_col->setGap(4);
 
@@ -4996,16 +4996,16 @@ int main() {
 
                         auto family_lbl = std::make_shared<TextWidget>(
                             std::string(f.family_), 11.0f);
-                        family_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                        family_lbl->setColor(shellTheme().text);
                         family_lbl->setFlexGrow(1.0f);
 
                         auto style_lbl = std::make_shared<TextWidget>(
                             std::string(f.style_), 10.0f);
-                        style_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                        style_lbl->setColor(shellTheme().textSecondary);
 
                         auto fmt_lbl = std::make_shared<TextWidget>(
                             std::string(f.format_), 10.0f);
-                        fmt_lbl->setColor({0.40f, 0.65f, 0.40f, 1.0f});
+                        fmt_lbl->setColor(shellTheme().success);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -5058,7 +5058,7 @@ int main() {
 
     // ── Window rules section ──────────────────────────────────────────────────
     auto win_rules_hdr_lbl = std::make_shared<TextWidget>("📐 Window Rules", 14.0f);
-    win_rules_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    win_rules_hdr_lbl->setColor(shellTheme().text);
     auto win_rules_col = std::make_shared<FlexColumn>();
     win_rules_col->setGap(4);
     auto rebuild_win_rules = std::make_shared<std::function<void()>>();
@@ -5092,7 +5092,7 @@ int main() {
 
             // Title keyword label
             auto kw_lbl = std::make_shared<TextWidget>(rule.title_match, 11.0f);
-            kw_lbl->setColor({0.88f, 0.88f, 0.88f, 1.0f});
+            kw_lbl->setColor(shellTheme().text);
 
             // Max toggle
             auto max_sw = std::make_shared<SwitchWidget>(rule.maximize);
@@ -5125,7 +5125,7 @@ int main() {
                     win_rules_col->clearChildren();
                     for (int ri2 = 0; ri2 < static_cast<int>(g_win_rules.size()); ++ri2) {
                         auto lbl2 = std::make_shared<TextWidget>(g_win_rules[ri2].title_match, 11.0f);
-                        lbl2->setColor({0.88f, 0.88f, 0.88f, 1.0f});
+                        lbl2->setColor(shellTheme().text);
                         win_rules_col->addChild(lbl2);
                     }
                 });
@@ -5146,7 +5146,7 @@ int main() {
         }
         if (g_win_rules.empty()) {
             auto lbl = std::make_shared<TextWidget>("No rules — add one below", 11.0f);
-            lbl->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+            lbl->setColor(shellTheme().textSecondary);
             lbl->setPadding(4);
             win_rules_col->addChild(lbl);
         }
@@ -5171,7 +5171,7 @@ int main() {
 
     // ── Downloads manager ─────────────────────────────────────────────────────
     auto dl_hdr_lbl = std::make_shared<TextWidget>("⬇ Downloads", 14.0f);
-    dl_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    dl_hdr_lbl->setColor(shellTheme().text);
     auto dl_col = std::make_shared<FlexColumn>();
     dl_col->setGap(6);
 
@@ -5201,7 +5201,7 @@ int main() {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No downloads", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         df->col->addChild(empty);
                         return;
                     }
@@ -5210,7 +5210,7 @@ int main() {
                         // Filename row
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(e.filename_), 12.0f);
-                        name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         // Progress / status row
                         std::shared_ptr<Widget> status_w;
@@ -5232,7 +5232,7 @@ int main() {
                             float mb = e.total_bytes_ / (1024.0f * 1024.0f);
                             auto done_lbl = std::make_shared<TextWidget>(
                                 std::format("Done  {:.1f} MB", mb), 10.0f);
-                            done_lbl->setColor({0.40f, 0.75f, 0.45f, 1.0f});
+                            done_lbl->setColor(shellTheme().success);
                             // Open ~/Downloads/<file> with its default app (the
                             // shell launches apps; the compositor can't).
                             std::string fname(e.filename_, strnlen(e.filename_, sizeof(e.filename_)));
@@ -5263,7 +5263,7 @@ int main() {
                         } else {
                             // Failed
                             auto fail_lbl = std::make_shared<TextWidget>("Failed", 10.0f);
-                            fail_lbl->setColor({0.90f, 0.40f, 0.35f, 1.0f});
+                            fail_lbl->setColor(shellTheme().danger);
                             status_w = fail_lbl;
                         }
 
@@ -5291,9 +5291,9 @@ int main() {
 
     // ── Package Updates ───────────────────────────────────────────────────────
     auto pkg_hdr_lbl = std::make_shared<TextWidget>("📦 Updates", 14.0f);
-    pkg_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    pkg_hdr_lbl->setColor(shellTheme().text);
     auto pkg_status_lbl = std::make_shared<TextWidget>("", 11.0f);
-    pkg_status_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    pkg_status_lbl->setColor(shellTheme().textSecondary);
     auto pkg_col = std::make_shared<FlexColumn>();
     pkg_col->setGap(6);
 
@@ -5327,17 +5327,17 @@ int main() {
                     if (page == 0) pf->total = pg.total_;
                     if (page == 0 && pg.total_ == 0) {
                         pf->status->setText("Up to date");
-                        pf->status->setColor({0.35f, 0.80f, 0.50f, 1.0f});
+                        pf->status->setColor(shellTheme().success);
                         auto empty = std::make_shared<TextWidget>(
                             "No pending updates", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         return;
                     }
                     if (page == 0) {
                         pf->status->setText(std::format("{} update(s) available",
                                                         pf->total));
-                        pf->status->setColor({0.95f, 0.75f, 0.25f, 1.0f});
+                        pf->status->setColor(shellTheme().warning);
                     }
                     for (uint32_t i = 0; i < pg.count_; ++i) {
                         const auto& e = pg.entries_[i];
@@ -5345,17 +5345,17 @@ int main() {
 
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(e.name_), 12.0f);
-                        name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
 
                         auto ver_lbl = std::make_shared<TextWidget>(
                             std::string(e.old_ver_) + " → " + std::string(e.new_ver_),
                             10.0f);
-                        ver_lbl->setColor({0.35f, 0.80f, 0.50f, 1.0f});
+                        ver_lbl->setColor(shellTheme().success);
 
                         auto size_lbl = std::make_shared<TextWidget>(
                             std::format("{:.1f} MB", mb), 10.0f);
-                        size_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        size_lbl->setColor(shellTheme().textSecondary);
 
                         auto info_col = std::make_shared<FlexColumn>(
                             std::vector<std::shared_ptr<Widget>>{ver_lbl, size_lbl});
@@ -5386,7 +5386,7 @@ int main() {
 
     // ── Active Connections ────────────────────────────────────────────────────
     auto conn_hdr_lbl = std::make_shared<TextWidget>("🔗 Active Connections", 14.0f);
-    conn_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    conn_hdr_lbl->setColor(shellTheme().text);
     auto conn_col = std::make_shared<FlexColumn>();
     conn_col->setGap(4);
 
@@ -5415,7 +5415,7 @@ int main() {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No active connections", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         return;
                     }
@@ -5427,12 +5427,12 @@ int main() {
 
                         auto app_lbl = std::make_shared<TextWidget>(
                             app_s + "  " + std::string(c.proto_), 12.0f);
-                        app_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                        app_lbl->setColor(shellTheme().text);
 
                         auto remote_lbl = std::make_shared<TextWidget>(remote_s, 10.0f);
                         remote_lbl->setColor(estab
-                            ? Color{0.35f, 0.80f, 0.50f, 1.0f}
-                            : Color{0.55f, 0.55f, 0.60f, 1.0f});
+                            ? shellTheme().success
+                            : shellTheme().textSecondary);
 
                         uint32_t conn_id = c.conn_id_;
                         auto kill_btn = std::make_shared<ButtonWidget>("✕ Kill",
@@ -5486,9 +5486,9 @@ int main() {
 
     // ── App Permissions ───────────────────────────────────────────────────────
     auto perm_hdr_lbl  = std::make_shared<TextWidget>("\xf0\x9f\x94\x92 App Permissions", 14.0f);
-    perm_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    perm_hdr_lbl->setColor(shellTheme().text);
     auto perm_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    perm_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    perm_count_lbl->setColor(shellTheme().textSecondary);
     auto perm_col      = std::make_shared<FlexColumn>();
     perm_col->setGap(8);
 
@@ -5544,7 +5544,7 @@ int main() {
                             auto make_perm_toggle = [&](const char* label, uint32_t cur_val,
                                                         uint32_t perm_idx) {
                                 auto lbl = std::make_shared<TextWidget>(label, 10.0f);
-                                lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                                lbl->setColor(shellTheme().textSecondary);
                                 auto sw = std::make_shared<SwitchWidget>(cur_val != 0);
                                 sw->setOnChanged([app_id, perm_idx, pf](bool on) {
                                     if (!g_shell_xbus) return;
@@ -5596,9 +5596,9 @@ int main() {
 
     // ── Input Methods ─────────────────────────────────────────────────────────
     auto im_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x8c\xa8 Input Methods", 14.0f);
-    im_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    im_hdr_lbl->setColor(shellTheme().text);
     auto im_active_lbl = std::make_shared<TextWidget>("", 11.0f);
-    im_active_lbl->setColor({0.40f, 0.75f, 0.55f, 1.0f});
+    im_active_lbl->setColor(shellTheme().success);
     auto im_col        = std::make_shared<FlexColumn>();
     im_col->setGap(6);
 
@@ -5646,16 +5646,16 @@ int main() {
                             auto name_lbl = std::make_shared<TextWidget>(im_name, 11.0f);
                             name_lbl->setColor(active
                                 ? Color{0.40f, 0.65f, 0.95f, 1.0f}
-                                : Color{0.75f, 0.75f, 0.80f, 1.0f});
+                                : shellTheme().text);
 
                             auto lang_lbl = std::make_shared<TextWidget>(lang, 10.0f);
-                            lang_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                            lang_lbl->setColor(shellTheme().textSecondary);
 
                             auto spacer = std::make_shared<Spacer>(1, 1, true);
 
                             if (active) {
                                 auto badge = std::make_shared<TextWidget>("Active", 10.0f);
-                                badge->setColor({0.35f, 0.80f, 0.45f, 1.0f});
+                                badge->setColor(shellTheme().success);
                                 row->addChild(name_lbl);
                                 row->addChild(lang_lbl);
                                 row->addChild(spacer);
@@ -5699,7 +5699,7 @@ int main() {
 
     // ── Process Manager ───────────────────────────────────────────────────────
     auto proc_hdr_lbl = std::make_shared<TextWidget>("⚙ Processes", 14.0f);
-    proc_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    proc_hdr_lbl->setColor(shellTheme().text);
     auto proc_col = std::make_shared<FlexColumn>();
     proc_col->setGap(3);
 
@@ -5728,7 +5728,7 @@ int main() {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No processes", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         return;
                     }
@@ -5742,7 +5742,7 @@ int main() {
 
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(e.name_[0] ? e.name_ : "?"), 12.0f);
-                        name_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         uint32_t rss_mb = e.rss_kb_ / 1024;
                         auto stats_lbl = std::make_shared<TextWidget>(
@@ -5791,9 +5791,9 @@ int main() {
 
     // ── Energy Impact ─────────────────────────────────────────────────────────
     auto energy_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x9a\xa1 Energy Impact", 14.0f);
-    energy_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    energy_hdr_lbl->setColor(shellTheme().text);
     auto energy_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    energy_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    energy_count_lbl->setColor(shellTheme().textSecondary);
     auto energy_col       = std::make_shared<FlexColumn>();
     energy_col->setGap(5);
 
@@ -5844,10 +5844,10 @@ int main() {
                         name_lbl->setColor({0.45f, 0.70f, 1.0f, 1.0f});
                         auto wake_lbl   = std::make_shared<TextWidget>(
                             std::format("{}/s", e.wakeups_sec_), 10.0f);
-                        wake_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                        wake_lbl->setColor(shellTheme().textSecondary);
                         auto cpu_lbl    = std::make_shared<TextWidget>(
                             std::format("{}%", e.cpu_avg_pct_), 10.0f);
-                        cpu_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+                        cpu_lbl->setColor(shellTheme().textSecondary);
                         auto impact_lbl = std::make_shared<TextWidget>(
                             kImpactLabels[impact], 10.0f);
                         impact_lbl->setColor(kImpactColors[impact]);
@@ -7759,7 +7759,7 @@ int main() {
     fc_list_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
 
     auto fc_sel_w = std::make_shared<TextWidget>("", 12.0f);
-    fc_sel_w->setColor({0.55f, 0.85f, 0.55f, 1.0f});
+    fc_sel_w->setColor(shellTheme().success);
 
     auto fc_save_field = std::make_shared<TextInputWidget>("");
 
@@ -7847,7 +7847,7 @@ int main() {
                     std::make_shared<TextWidget>(icon, 13.0f),
                     std::make_shared<Spacer>(6, 1),
                     [&]{ auto w = std::make_shared<TextWidget>(label, 12.0f);
-                         w->setColor({0.9f, 0.9f, 0.95f, 1.0f}); return w; }(),
+                         w->setColor(shellTheme().text); return w; }(),
                     std::make_shared<Spacer>(1, 1, true)   // names start at the left
                 });
                 std::string fp = full_path;
@@ -7860,7 +7860,7 @@ int main() {
                     std::make_shared<TextWidget>(icon, 13.0f),
                     std::make_shared<Spacer>(6, 1),
                     [&]{ auto w = std::make_shared<TextWidget>(label, 12.0f);
-                         w->setColor({0.9f, 0.9f, 0.95f, 1.0f}); return w; }(),
+                         w->setColor(shellTheme().text); return w; }(),
                     std::make_shared<Spacer>(1, 1, true)   // names start at the left
                 });
                 std::string fp = full_path;
@@ -7925,7 +7925,7 @@ int main() {
     // Transform toolbar — operates on the last-tapped clipboard entry
     auto ch_selected_text = std::make_shared<std::string>();
     auto ch_xform_status  = std::make_shared<TextWidget>("", 11.0f);
-    ch_xform_status->setColor({0.55f, 0.85f, 0.55f, 1.0f});
+    ch_xform_status->setColor(shellTheme().success);
 
     auto make_xform_btn = [&](const char* label,
                               std::function<std::string(std::string)> fn) {
@@ -8016,19 +8016,19 @@ int main() {
     cp_hex_lbl->setFontWeight(600); // SemiBold
 
     auto cp_rgb_lbl = std::make_shared<TextWidget>("rgb(51, 170, 218)", 11.0f);
-    cp_rgb_lbl->setColor(0.65f, 0.65f, 0.65f, 1.0f);
+    cp_rgb_lbl->setColor(shellTheme().textSecondary);
 
     // Slider value labels
     auto cp_h_lbl = std::make_shared<TextWidget>("H 200", 11.0f);
-    cp_h_lbl->setColor(0.65f, 0.65f, 0.65f, 1.0f);
+    cp_h_lbl->setColor(shellTheme().textSecondary);
     cp_h_lbl->setFixedSize(40, 16);
 
     auto cp_s_lbl = std::make_shared<TextWidget>("S  70%", 11.0f);
-    cp_s_lbl->setColor(0.65f, 0.65f, 0.65f, 1.0f);
+    cp_s_lbl->setColor(shellTheme().textSecondary);
     cp_s_lbl->setFixedSize(40, 16);
 
     auto cp_v_lbl = std::make_shared<TextWidget>("V  85%", 11.0f);
-    cp_v_lbl->setColor(0.65f, 0.65f, 0.65f, 1.0f);
+    cp_v_lbl->setColor(shellTheme().textSecondary);
     cp_v_lbl->setFixedSize(40, 16);
 
     // HSV sliders — callbacks forward to update_cp once it's populated in Run
@@ -8434,7 +8434,7 @@ int main() {
             if (is_today)
                 day_lbl->setColor({0.18f, 0.48f, 1.0f, 1.0f});
             else
-                day_lbl->setColor({0.85f, 0.85f, 0.85f, 1.0f});
+                day_lbl->setColor(shellTheme().text);
 
             auto day_cell = std::make_shared<ContainerWidget>(day_lbl);
             day_cell->setFixedSize(38, 32);
@@ -8482,7 +8482,7 @@ int main() {
         }
         if (!any) {
             auto no_ev = std::make_shared<TextWidget>("No events", 11.0f);
-            no_ev->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+            no_ev->setColor(shellTheme().textSecondary);
             cal_events_col->addChild(no_ev);
         }
         cal_events_hdr->setText(std::format("Events — {:02d}/{}", sel, *cal_month));
@@ -8591,7 +8591,7 @@ int main() {
         key_lbl->setColor({0.95f, 0.85f, 0.40f, 1.0f}); // amber for keys
         key_lbl->setFixedSize(180, 18);
         auto desc_lbl = std::make_shared<TextWidget>(desc, 12.0f);
-        desc_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+        desc_lbl->setColor(shellTheme().text);
         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             key_lbl, std::make_shared<Spacer>(12, 1), desc_lbl
         });
@@ -8741,7 +8741,7 @@ int main() {
     qn_btn_row->setGap(4);
 
     auto qn_hdr_lbl = std::make_shared<TextWidget>("Quick Note", 15.0f);
-    qn_hdr_lbl->setColor(0.90f, 0.90f, 0.95f, 1.0f);
+    qn_hdr_lbl->setColor(shellTheme().text);
 
     auto qn_close_btn = std::make_shared<ButtonWidget>(
         std::make_shared<TextWidget>("✕", 13.0f), [](){});
@@ -9826,7 +9826,7 @@ int main() {
             { std::lock_guard<std::mutex> lk(g_pomo_log_mtx); snap = g_pomo_log; }
             if (snap.empty()) {
                 auto empty = std::make_shared<TextWidget>("No sessions yet", 11.0f);
-                empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                empty->setColor(shellTheme().textSecondary);
                 pomo_log_col->addChild(empty);
                 return;
             }
@@ -9844,7 +9844,7 @@ int main() {
                     ? kPhaseNames[e.phase] : "?";
                 auto row_lbl = std::make_shared<TextWidget>(
                     std::format("{} {}  {}m{:02d}s", tbuf, ph, m, s), 11.0f);
-                row_lbl->setColor({0.70f, 0.70f, 0.75f, 1.0f});
+                row_lbl->setColor(shellTheme().textSecondary);
                 pomo_log_col->addChild(row_lbl);
             }
         };
@@ -9871,7 +9871,7 @@ int main() {
                     contact_results_col->clearChildren();
                     if (!pg.valid_ || !pg.entry_.first_name_[0]) {
                         auto lbl = std::make_shared<TextWidget>("No results", 11.0f);
-                        lbl->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        lbl->setColor(shellTheme().textSecondary);
                         contact_results_col->addChild(lbl);
                         return;
                     }
@@ -9881,10 +9881,10 @@ int main() {
                         if (e.last_name_[0]) name += " " + std::string(e.last_name_);
                         std::string phone(e.phone_);
                         auto name_lbl = std::make_shared<TextWidget>(name, 12.0f);
-                        name_lbl->setColor({0.90f, 0.90f, 0.95f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         auto phone_lbl = std::make_shared<TextWidget>(
                             phone.empty() ? "(no phone)" : phone, 11.0f);
-                        phone_lbl->setColor({0.55f, 0.80f, 0.55f, 1.0f});
+                        phone_lbl->setColor(shellTheme().success);
                         auto copy_btn = std::make_shared<ButtonWidget>("📋",
                             [phone]() {
                                 if (phone.empty() || !g_shell_xbus) return;
@@ -10021,7 +10021,7 @@ int main() {
             startup_apps_col->clearChildren();
             if (apps.empty()) {
                 auto lbl = std::make_shared<TextWidget>("No apps found", 12.0f);
-                lbl->setColor(0.4f, 0.4f, 0.4f, 1.0f);
+                lbl->setColor(shellTheme().textSecondary);
                 lbl->setPadding(8);
                 startup_apps_col->addChild(lbl);
                 return;
@@ -10066,7 +10066,7 @@ int main() {
             dnd_exc_col->clearChildren();
             if (known_apps->empty()) {
                 auto lbl = std::make_shared<TextWidget>("No apps seen yet", 12.0f);
-                lbl->setColor(0.4f, 0.4f, 0.4f, 1.0f);
+                lbl->setColor(shellTheme().textSecondary);
                 lbl->setPadding(8);
                 dnd_exc_col->addChild(lbl);
                 return;
@@ -10136,7 +10136,7 @@ int main() {
                 std::snprintf(hdr, sizeof(hdr), "%s  %u×%u @ %u Hz",
                               o.name_, o.width_, o.height_, o.refresh_hz_);
                 auto name_lbl = std::make_shared<TextWidget>(hdr, 11.0f);
-                name_lbl->setColor({0.6f, 0.6f, 0.65f, 1.0f});
+                name_lbl->setColor(shellTheme().textSecondary);
                 disp_col->addChild(name_lbl);
 
                 // Scale buttons
@@ -10220,7 +10220,7 @@ int main() {
             }
             if (list.count_ == 0) {
                 auto lbl = std::make_shared<TextWidget>("No outputs detected", 12.0f);
-                lbl->setColor({0.45f, 0.45f, 0.5f, 1.0f});
+                lbl->setColor(shellTheme().textSecondary);
                 disp_col->addChild(lbl);
             }
         };
@@ -10391,7 +10391,7 @@ int main() {
 
             if (ch_entries->empty()) {
                 auto empty_lbl = std::make_shared<TextWidget>("No clipboard history", 13.0f);
-                empty_lbl->setColor(0.4f, 0.4f, 0.4f, 1.0f);
+                empty_lbl->setColor(shellTheme().textSecondary);
                 empty_lbl->setPadding(16);
                 lc->addChild(empty_lbl);
                 return;
@@ -10434,7 +10434,7 @@ int main() {
 
                     auto path_lbl = std::make_shared<TextWidget>(
                         text.substr(text.rfind('/') + 1), 11.0f);
-                    path_lbl->setColor(0.55f, 0.55f, 0.6f, 1.0f);
+                    path_lbl->setColor(shellTheme().textSecondary);
                     path_lbl->setPadding(4);
 
                     auto card_col = std::make_shared<FlexColumn>(
@@ -10469,7 +10469,7 @@ int main() {
             clip_ac_col->clearChildren();
             if (ch_entries->empty()) {
                 auto lbl = std::make_shared<TextWidget>("No clipboard history", 12.0f);
-                lbl->setColor(0.4f, 0.4f, 0.4f, 1.0f);
+                lbl->setColor(shellTheme().textSecondary);
                 lbl->setPadding(8);
                 clip_ac_col->addChild(lbl);
                 return;
@@ -10562,7 +10562,7 @@ int main() {
             }
             if (snapshot.empty()) {
                 auto lbl = std::make_shared<TextWidget>("No usage recorded yet", 12.0f);
-                lbl->setColor(0.4f, 0.4f, 0.4f, 1.0f);
+                lbl->setColor(shellTheme().textSecondary);
                 lbl->setPadding(8);
                 screen_time_col->addChild(lbl);
                 return;
@@ -10574,7 +10574,7 @@ int main() {
             for (const auto& [name, secs] : sorted) {
                 auto name_lbl = std::make_shared<TextWidget>(name, 12.0f);
                 auto time_lbl = std::make_shared<TextWidget>(fmtUsage(secs), 12.0f);
-                time_lbl->setColor({0.5f, 0.8f, 0.5f, 1.0f});
+                time_lbl->setColor(shellTheme().success);
                 auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                     name_lbl,
                     std::make_shared<Spacer>(1, 1, true),
@@ -10599,7 +10599,7 @@ int main() {
                     audio_vol_col->clearChildren();
                     if (!pg.valid_) {
                         auto lbl = std::make_shared<TextWidget>("No active streams", 12.0f);
-                        lbl->setColor(0.4f, 0.4f, 0.4f, 1.0f);
+                        lbl->setColor(shellTheme().textSecondary);
                         lbl->setPadding(8);
                         audio_vol_col->addChild(lbl);
                         return;
@@ -10612,7 +10612,7 @@ int main() {
                         uint32_t sid = s.stream_id_;
                         auto vol_lbl = std::make_shared<TextWidget>(
                             std::format("{}%", s.volume_), 11.0f);
-                        vol_lbl->setColor({0.7f, 0.7f, 0.75f, 1.0f});
+                        vol_lbl->setColor(shellTheme().textSecondary);
                         auto slider = std::make_shared<SliderWidget>(
                             static_cast<float>(s.volume_), 0.0f, 100.0f);
                         slider->setFixedSize(140, 20);
@@ -11730,7 +11730,7 @@ int main() {
                             g_pomo_phase.store(0);
                             g_pomo_secs.store(kPomoWork);
                             pomo_phase_lbl->setText("Work");
-                            pomo_phase_lbl->setColor({0.55f, 0.90f, 0.55f, 1.0f});
+                            pomo_phase_lbl->setColor(shellTheme().success);
                             pomo_cd_lbl->setText("25:00");
                             pomo_tbar_w->setText("🍅 25:00");
                         }

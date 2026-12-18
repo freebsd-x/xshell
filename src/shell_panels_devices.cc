@@ -20,9 +20,9 @@
 // Behaviour identical to the former inline block.
 void buildUsbDevicesPanel(ShellContext& ctx) {
     ctx.usb_hdr_lbl  = std::make_shared<TextWidget>("\xf0\x9f\x94\x8c USB Devices", 14.0f);
-    ctx.usb_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.usb_hdr_lbl->setColor(shellTheme().text);
     ctx.usb_count_lbl = std::make_shared<TextWidget>("0 devices", 11.0f);
-    ctx.usb_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.usb_count_lbl->setColor(shellTheme().textSecondary);
     ctx.usb_col      = std::make_shared<FlexColumn>();
 
     ctx.rebuild_usb  = std::make_shared<std::function<void()>>();
@@ -64,11 +64,11 @@ void buildUsbDevicesPanel(ShellContext& ctx) {
 
                         auto name_lbl = std::make_shared<TextWidget>(
                             e.name_[0] ? std::string(e.name_) : "(unknown)", 11.0f);
-                        name_lbl->setColor({0.82f, 0.82f, 0.88f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         auto vid_pid_lbl = std::make_shared<TextWidget>(
                             std::format("{:04x}:{:04x}", e.vid_, e.pid_), 10.0f);
-                        vid_pid_lbl->setColor({0.42f, 0.42f, 0.48f, 1.0f});
+                        vid_pid_lbl->setColor(shellTheme().textSecondary);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -108,7 +108,7 @@ void buildUsbDevicesPanel(ShellContext& ctx) {
 // inline block.
 void buildBatteryDrainPanel(ShellContext& ctx) {
     ctx.bdrain_hdr_lbl = std::make_shared<TextWidget>("🔋 Battery Drain", 14.0f);
-    ctx.bdrain_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.bdrain_hdr_lbl->setColor(shellTheme().text);
 
     ctx.bdrain_col = std::make_shared<FlexColumn>();
 
@@ -127,7 +127,7 @@ void buildBatteryDrainPanel(ShellContext& ctx) {
                 if (!pg.count_) {
                     auto empty = std::make_shared<TextWidget>(
                         "No drain data available", 11.0f);
-                    empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                    empty->setColor(shellTheme().textSecondary);
                     bdrain_col->addChild(empty);
                     return;
                 }
@@ -138,12 +138,12 @@ void buildBatteryDrainPanel(ShellContext& ctx) {
                     std::string name(e.app_name_);
                     auto name_lbl = std::make_shared<TextWidget>(
                         badge + " " + name, 12.0f);
-                    name_lbl->setColor({0.90f, 0.90f, 0.95f, 1.0f});
+                    name_lbl->setColor(shellTheme().text);
                     auto pct_lbl = std::make_shared<TextWidget>(
                         std::format("{}%", e.energy_pct_), 11.0f);
                     pct_lbl->setColor(imp == 2
-                        ? Color{0.90f, 0.40f, 0.35f, 1.0f}
-                        : Color{0.55f, 0.55f, 0.60f, 1.0f});
+                        ? shellTheme().danger
+                        : shellTheme().textSecondary);
                     uint32_t pid = e.pid_;
                     auto quit_btn = std::make_shared<ButtonWidget>("⏏ Quit",
                         [pid]() {
@@ -213,9 +213,9 @@ void buildBatteryDrainPanel(ShellContext& ctx) {
 // stays inside the rebuild closure. Behaviour identical to the former inline block.
 void buildAudioRoutingPanel(ShellContext& ctx) {
     ctx.ar_hdr_lbl      = std::make_shared<TextWidget>("\xf0\x9f\x94\x8a Audio Routing", 14.0f);
-    ctx.ar_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.ar_hdr_lbl->setColor(shellTheme().text);
     ctx.ar_count_lbl    = std::make_shared<TextWidget>("No active audio", 11.0f);
-    ctx.ar_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.ar_count_lbl->setColor(shellTheme().textSecondary);
     ctx.audio_route_col = std::make_shared<FlexColumn>();
     ctx.audio_route_col->setGap(4);
 
@@ -259,7 +259,7 @@ void buildAudioRoutingPanel(ShellContext& ctx) {
                         auto name_lbl  = std::make_shared<TextWidget>(app_name, 11.0f);
                         name_lbl->setColor({0.45f, 0.70f, 1.0f, 1.0f});
                         auto dev_lbl   = std::make_shared<TextWidget>(dev_name, 10.0f);
-                        dev_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+                        dev_lbl->setColor(shellTheme().textSecondary);
                         auto cycle_btn = std::make_shared<ButtonWidget>("\xe2\x96\xb6");
                         cycle_btn->setFixedSize(28, 22);
                         cycle_btn->setBackgroundColor({0.22f, 0.22f, 0.26f, 1.0f});
@@ -293,7 +293,7 @@ void buildAudioRoutingPanel(ShellContext& ctx) {
                     } else {
                         if (arf->total_apps == 0) {
                             auto empty = std::make_shared<TextWidget>("No active audio", 11.0f);
-                            empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                            empty->setColor(shellTheme().textSecondary);
                             arf->col->addChild(empty);
                             arf->count_lbl->setText("No active audio");
                         } else {
@@ -317,9 +317,9 @@ void buildAudioRoutingPanel(ShellContext& ctx) {
 // so it stays a builder-local. Behaviour identical to the former inline block.
 void buildPrinterQueuePanel(ShellContext& ctx) {
     auto print_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x96\xa8 Printer Queue", 14.0f);
-    print_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    print_hdr_lbl->setColor(shellTheme().text);
     ctx.print_count_lbl = std::make_shared<TextWidget>("No jobs", 11.0f);
-    ctx.print_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.print_count_lbl->setColor(shellTheme().textSecondary);
     ctx.print_col       = std::make_shared<FlexColumn>();
     ctx.print_col->setGap(4);
 
@@ -371,14 +371,14 @@ void buildPrinterQueuePanel(ShellContext& ctx) {
                         printer_lbl->setColor({0.45f, 0.65f, 0.90f, 1.0f});
 
                         auto doc_lbl = std::make_shared<TextWidget>(doc_str, 11.0f);
-                        doc_lbl->setColor({0.78f, 0.78f, 0.82f, 1.0f});
+                        doc_lbl->setColor(shellTheme().text);
 
                         auto st_lbl = std::make_shared<TextWidget>(kStatusLabels[st_idx], 10.0f);
                         st_lbl->setColor(kStatusColors[st_idx]);
 
                         auto pages_lbl = std::make_shared<TextWidget>(
                             e.pages_ ? std::format("{} pg", e.pages_) : "? pg", 10.0f);
-                        pages_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                        pages_lbl->setColor(shellTheme().textSecondary);
 
                         auto cancel_btn = std::make_shared<ButtonWidget>("\xc3\x97");
                         cancel_btn->setFixedSize(26, 22);
@@ -436,7 +436,7 @@ void buildPrinterQueuePanel(ShellContext& ctx) {
 // former inline block.
 void buildPrintSpoolerPanel(ShellContext& ctx) {
     ctx.print_hdr_lbl_b = std::make_shared<TextWidget>("🖨 Printers", 14.0f);
-    ctx.print_hdr_lbl_b->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.print_hdr_lbl_b->setColor(shellTheme().text);
     ctx.print_col_b = std::make_shared<FlexColumn>();
     ctx.print_col_b->setGap(6);
 
@@ -465,7 +465,7 @@ void buildPrintSpoolerPanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No printers configured", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         return;
                     }
@@ -481,14 +481,14 @@ void buildPrintSpoolerPanel(ShellContext& ctx) {
 
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(pr.name_) + (pr.is_default_ ? "  ★" : ""), 12.0f);
-                        name_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         auto state_lbl = std::make_shared<TextWidget>(kStateStr[s], 11.0f);
                         state_lbl->setColor(kStateCol[s]);
 
                         const char* sub = pr.location_[0] ? pr.location_ : pr.description_;
                         auto sub_lbl = std::make_shared<TextWidget>(std::string(sub), 10.0f);
-                        sub_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        sub_lbl->setColor(shellTheme().textSecondary);
 
                         auto hdr_row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -554,7 +554,7 @@ static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
     const auto it = g_eject_notes.find(addr);
     if (it == g_eject_notes.end()) return nullptr;
     auto lbl = std::make_shared<TextWidget>(it->second, 10.0f);
-    lbl->setColor({0.95f, 0.65f, 0.35f, 1.0f});
+    lbl->setColor(shellTheme().warning);
     return lbl;
 }
 
@@ -566,7 +566,7 @@ static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
 // alive by the rebuild closure). Behaviour identical to the former inline block.
 void buildUsbMonitorPanel(ShellContext& ctx) {
     auto usb_hdr_lbl_b = std::make_shared<TextWidget>("🔌 USB Devices", 14.0f);
-    usb_hdr_lbl_b->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    usb_hdr_lbl_b->setColor(shellTheme().text);
     auto usb_col_b = std::make_shared<FlexColumn>();
     usb_col_b->setGap(6);
 
@@ -595,7 +595,7 @@ void buildUsbMonitorPanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No USB devices", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         return;
                     }
@@ -609,7 +609,7 @@ void buildUsbMonitorPanel(ShellContext& ctx) {
                         std::string label = icon + std::string(dev.name_[0] ? dev.name_ : "Unknown Device");
 
                         auto name_lbl = std::make_shared<TextWidget>(label, 12.0f);
-                        name_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         std::vector<std::shared_ptr<Widget>> row_ws{
                             name_lbl, std::make_shared<Spacer>(1, 1, true)};
@@ -622,7 +622,7 @@ void buildUsbMonitorPanel(ShellContext& ctx) {
                             else if (dev.capacity_mb_ > 0)
                                 cap_s = std::format("{} MB", dev.capacity_mb_);
                             auto cap_lbl = std::make_shared<TextWidget>(cap_s, 10.0f);
-                            cap_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                            cap_lbl->setColor(shellTheme().textSecondary);
 
                             uint32_t addr = dev.addr_;
                             auto eject_btn = std::make_shared<ButtonWidget>("⏏ Eject",
@@ -641,7 +641,7 @@ void buildUsbMonitorPanel(ShellContext& ctx) {
                         if (is_storage && dev.mount_[0]) {
                             auto mount_lbl = std::make_shared<TextWidget>(
                                 std::string("  ") + dev.mount_, 10.0f);
-                            mount_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                            mount_lbl->setColor(shellTheme().textSecondary);
                             auto entry = std::make_shared<FlexColumn>(
                                 std::vector<std::shared_ptr<Widget>>{entry_row, mount_lbl});
                             entry->setGap(2);
@@ -671,9 +671,9 @@ void buildUsbMonitorPanel(ShellContext& ctx) {
 // re-triggers the rebuild). Behaviour identical to the former inline block.
 void buildGameControllersPanel(ShellContext& ctx) {
     ctx.gc_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x8e\xae Game Controllers", 14.0f);
-    ctx.gc_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.gc_hdr_lbl->setColor(shellTheme().text);
     ctx.gc_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.gc_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.gc_count_lbl->setColor(shellTheme().textSecondary);
     ctx.gc_col       = std::make_shared<FlexColumn>();
     ctx.gc_col->setGap(8);
 
@@ -709,13 +709,13 @@ void buildGameControllersPanel(ShellContext& ctx) {
                 auto name_lbl = std::make_shared<TextWidget>(
                     std::string(conn_icon) + " " + (gp.name_[0] ? gp.name_ : "Unknown Controller"),
                     11.0f);
-                name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                name_lbl->setColor(shellTheme().text);
 
                 auto batt_lbl = std::make_shared<TextWidget>(
                     gp.battery_pct_ <= 100 ? std::format("{}% battery", gp.battery_pct_)
                                             : std::string("Wired"),
                     10.0f);
-                batt_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                batt_lbl->setColor(shellTheme().textSecondary);
 
                 uint32_t id_val = gp.controller_id_;
                 auto calib_btn = std::make_shared<ButtonWidget>("Calibrate");
@@ -782,9 +782,9 @@ void buildGameControllersPanel(ShellContext& ctx) {
 // Refreshed on loop_tick%30. Behaviour identical to the former inline block.
 void buildBtAudioPanel(ShellContext& ctx) {
     ctx.btaudio_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x8e\xa7 BT Audio", 14.0f);
-    ctx.btaudio_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.btaudio_hdr_lbl->setColor(shellTheme().text);
     ctx.btaudio_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.btaudio_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.btaudio_count_lbl->setColor(shellTheme().textSecondary);
     ctx.btaudio_col       = std::make_shared<FlexColumn>();
     ctx.btaudio_col->setGap(6);
 
@@ -814,7 +814,7 @@ void buildBtAudioPanel(ShellContext& ctx) {
                 if (page == 0) {
                     if (bp.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No paired BT audio", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         pf->count_lbl->setText("");
                         return;
@@ -833,7 +833,7 @@ void buildBtAudioPanel(ShellContext& ctx) {
                 bool conn = bp.connected_ != 0;
 
                 auto dev_lbl = std::make_shared<TextWidget>(name, 11.0f);
-                dev_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                dev_lbl->setColor(shellTheme().text);
 
                 // Codec badge
                 const char* codec_str = bp.codec_ < 5 ? kCodecs[bp.codec_] : "?";
@@ -908,13 +908,13 @@ void buildBtAudioPanel(ShellContext& ctx) {
 // Refreshed on loop_tick%30. Behaviour identical to the former inline block.
 void buildUsbDeviceDetailPanel(ShellContext& ctx) {
     ctx.usbdev_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x8c USB Devices", 14.0f);
-    ctx.usbdev_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.usbdev_hdr_lbl->setColor(shellTheme().text);
     ctx.usbdev_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.usbdev_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.usbdev_count_lbl->setColor(shellTheme().textSecondary);
     ctx.usbdev_col       = std::make_shared<FlexColumn>();
     ctx.usbdev_col->setGap(4);
     ctx.usbdev_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.usbdev_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    ctx.usbdev_status_lbl->setColor(shellTheme().success);
 
     ctx.rebuild_usbdev = std::make_shared<std::function<void()>>();
     struct UsbDevFetcher {
@@ -942,7 +942,7 @@ void buildUsbDeviceDetailPanel(ShellContext& ctx) {
                 if (page == 0) {
                     if (dp.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No USB devices", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         pf->count_lbl->setText("");
                         return;
@@ -971,7 +971,7 @@ void buildUsbDeviceDetailPanel(ShellContext& ctx) {
                 auto ud_cls_lbl  = std::make_shared<TextWidget>(cls_tag, 10.0f);
                 ud_cls_lbl->setColor(cls_color);
                 auto ud_name_lbl = std::make_shared<TextWidget>(prod, 11.0f);
-                ud_name_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                ud_name_lbl->setColor(shellTheme().text);
                 std::vector<std::shared_ptr<Widget>> ud_row_ws{
                     ud_cls_lbl,
                     std::make_shared<Spacer>(6, 1),
@@ -997,7 +997,7 @@ void buildUsbDeviceDetailPanel(ShellContext& ctx) {
                     if (auto note = ejectNote(dp.device_id_)) pf->col->addChild(note);
                 if (!mfr.empty()) {
                     auto ud_mfr_lbl = std::make_shared<TextWidget>(mfr, 10.0f);
-                    ud_mfr_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                    ud_mfr_lbl->setColor(shellTheme().textSecondary);
                     pf->col->addChild(ud_mfr_lbl);
                 }
                 pf->col->addChild(std::make_shared<Spacer>(1, 4));
@@ -1020,7 +1020,7 @@ void buildUsbDeviceDetailPanel(ShellContext& ctx) {
 void buildInputDevicesPanel(ShellContext& ctx) {
     ctx.indev_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x8c\xa8 Input Devices", 14.0f);
     ctx.indev_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.indev_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.indev_count_lbl->setColor(shellTheme().textSecondary);
     ctx.indev_col       = std::make_shared<FlexColumn>();
     ctx.indev_col->setGap(6);
 
@@ -1065,11 +1065,11 @@ void buildInputDevicesPanel(ShellContext& ctx) {
                         icon_lbl->setFixedSize(20, 16);
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(dp.name_), 11.0f);
-                        name_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
                         auto vendor_lbl = std::make_shared<TextWidget>(
                             std::string(dp.vendor_), 10.0f);
-                        vendor_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        vendor_lbl->setColor(shellTheme().textSecondary);
 
                         auto name_row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -1108,7 +1108,7 @@ void buildInputDevicesPanel(ShellContext& ctx) {
                     }
                     if (!dp.valid_ && page == 0) {
                         auto empty = std::make_shared<TextWidget>("No devices found", 10.0f);
-                        empty->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                     } else if (dp.has_more_) {
                         if (auto p = pf_weak.lock()) p->fetch(page + 1);
@@ -1126,7 +1126,7 @@ void buildInputDevicesPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildAudioOutputPanel(ShellContext& ctx) {
     ctx.aout_name_lbl  = std::make_shared<TextWidget>("—", 11.0f);
-    ctx.aout_name_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+    ctx.aout_name_lbl->setColor(shellTheme().textSecondary);
     ctx.aout_pills_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
 
     ctx.rebuild_aout = std::make_shared<std::function<void()>>();
@@ -1179,14 +1179,14 @@ void buildAudioOutputPanel(ShellContext& ctx) {
 void buildMousePointerPanel(ShellContext& ctx) {
     auto ptr_speed_cur    = std::make_shared<uint32_t>(5u);
     ctx.ptr_speed_lbl    = std::make_shared<TextWidget>("5", 11.0f);
-    ctx.ptr_speed_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+    ctx.ptr_speed_lbl->setColor(shellTheme().textSecondary);
     ctx.ptr_speed_slider = std::make_shared<SliderWidget>(5.0f, 1.0f, 10.0f);
     ctx.ptr_speed_slider->setFixedSize(140, 18);
     ctx.ptr_natural_sw   = std::make_shared<SwitchWidget>(false);
     ctx.ptr_accel_sw     = std::make_shared<SwitchWidget>(true);
     ctx.ptr_tap_sw       = std::make_shared<SwitchWidget>(true);
     ctx.ptr_status_lbl   = std::make_shared<TextWidget>("", 10.0f);
-    ctx.ptr_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    ctx.ptr_status_lbl->setColor(shellTheme().success);
 
     auto send_ptr = [ptr_speed_cur, ptr_natural_sw = ctx.ptr_natural_sw, ptr_accel_sw = ctx.ptr_accel_sw,
                      ptr_tap_sw = ctx.ptr_tap_sw, ptr_status_lbl = ctx.ptr_status_lbl]() {
@@ -1237,7 +1237,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
     ctx.bt_devices_col    = std::make_shared<FlexColumn>();
     ctx.bt_devices_col->setGap(4);
     ctx.bt_status_lbl     = std::make_shared<TextWidget>("", 11.0f);
-    ctx.bt_status_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+    ctx.bt_status_lbl->setColor(shellTheme().textSecondary);
 
     // Paged device list loader (1 device per page, same weak_ptr pattern as scan)
     ctx.rebuild_bt_devices = std::make_shared<std::function<void()>>();
@@ -1270,7 +1270,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                         pf->status->setText("");
                         if (pg.total_ == 0) {
                             auto empty = std::make_shared<TextWidget>("No paired devices", 11.0f);
-                            empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                            empty->setColor(shellTheme().textSecondary);
                             pf->col->addChild(empty);
                             return;
                         }
@@ -1284,8 +1284,8 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
 
                         auto name_lbl = std::make_shared<TextWidget>(name, 12.0f);
                         name_lbl->setColor(connected
-                            ? Color{0.3f, 0.9f, 0.5f, 1.0f}
-                            : Color{0.78f, 0.78f, 0.82f, 1.0f});
+                            ? shellTheme().success
+                            : shellTheme().text);
 
                         std::string addr_s(dev.addr_.str_);
                         auto action_btn = std::make_shared<ButtonWidget>(
@@ -1312,7 +1312,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                             ? std::make_shared<TextWidget>(
                                 std::format("{}%", dev.rssi_), 10.0f)
                             : std::make_shared<TextWidget>("", 10.0f);
-                        rssi_lbl->setColor({0.45f, 0.45f, 0.5f, 1.0f});
+                        rssi_lbl->setColor(shellTheme().textSecondary);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -1343,7 +1343,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
 
     // Bluetooth adapter on/off toggle
     ctx.bt_state_lbl = std::make_shared<TextWidget>("Off", 11.0f);
-    ctx.bt_state_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+    ctx.bt_state_lbl->setColor(shellTheme().textSecondary);
 
     ctx.bt_enable_btn = std::make_shared<ButtonWidget>("Enable", []() {
         if (!g_shell_xbus) return;
@@ -1377,13 +1377,13 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                         rebuild_bt_devices = ctx.rebuild_bt_devices](const BluetoothState& st) {
         if (st.enabled_) {
             bt_state_lbl->setText("On");
-            bt_state_lbl->setColor({0.3f, 0.9f, 0.5f, 1.0f});
+            bt_state_lbl->setColor(shellTheme().success);
             bt_enable_btn->setVisibility(false);
             bt_disable_btn->setVisibility(true);
             if (rebuild_bt_devices && *rebuild_bt_devices) (*rebuild_bt_devices)();
         } else {
             bt_state_lbl->setText("Off");
-            bt_state_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+            bt_state_lbl->setColor(shellTheme().textSecondary);
             bt_enable_btn->setVisibility(true);
             bt_disable_btn->setVisibility(false);
         }
@@ -1412,14 +1412,14 @@ void buildAudioEqPanel(ShellContext& ctx) {
     eq_gains->fill(0);
     auto eq_preset_cur = std::make_shared<uint8_t>(0u); // 0=Flat
     ctx.eq_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.eq_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    ctx.eq_status_lbl->setColor(shellTheme().success);
 
     // 5 band sliders
     for (int b = 0; b < 5; ++b) {
         ctx.eq_sliders[b] = std::make_shared<SliderWidget>(0.0f, -12.0f, 12.0f);
         ctx.eq_sliders[b]->setFixedSize(120, 18);
         ctx.eq_val_lbls[b] = std::make_shared<TextWidget>("0 dB", 10.0f);
-        ctx.eq_val_lbls[b]->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+        ctx.eq_val_lbls[b]->setColor(shellTheme().textSecondary);
     }
 
     // Preset pill buttons
@@ -1583,7 +1583,7 @@ void buildPowerMenuPanel(ShellContext& ctx) {
 // value). g_shell_xbus is the process-global XBus client.
 void buildGameModePanel(ShellContext& ctx) {
     ctx.gm_status_lbl = std::make_shared<TextWidget>("Off", 11.0f);
-    ctx.gm_status_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+    ctx.gm_status_lbl->setColor(shellTheme().textSecondary);
     ctx.gm_app_lbl = std::make_shared<TextWidget>("", 10.0f);
     ctx.gm_app_lbl->setColor({0.5f, 0.75f, 0.95f, 1.0f});
     ctx.gm_app_lbl->setVisibility(false);
@@ -1597,7 +1597,7 @@ void buildGameModePanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.gm_enable_btn->setFixedSize(72, 28);
-    ctx.gm_enable_btn->setColor({0.20f, 0.65f, 0.30f, 1.0f});
+    ctx.gm_enable_btn->setColor(shellTheme().success);
 
     ctx.gm_disable_btn = std::make_shared<ButtonWidget>("Disable", []() {
         if (!g_shell_xbus) return;
@@ -1625,7 +1625,7 @@ void buildGameModePanel(ShellContext& ctx) {
                 ? std::format("{} min", m)
                 : std::format("{} s",   s);
             gm_status_lbl->setText("● Active");
-            gm_status_lbl->setColor({0.30f, 0.90f, 0.50f, 1.0f});
+            gm_status_lbl->setColor(shellTheme().success);
             if (st.active_app_[0]) {
                 gm_app_lbl->setText(std::string(st.active_app_) + "  ·  " + elapsed);
                 gm_app_lbl->setVisibility(true);
@@ -1636,7 +1636,7 @@ void buildGameModePanel(ShellContext& ctx) {
             gm_disable_btn->setVisibility(true);
         } else {
             gm_status_lbl->setText("Off");
-            gm_status_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+            gm_status_lbl->setColor(shellTheme().textSecondary);
             gm_app_lbl->setVisibility(false);
             gm_enable_btn->setVisibility(true);
             gm_disable_btn->setVisibility(false);
@@ -1656,7 +1656,7 @@ void buildWakeLockPanel(ShellContext& ctx) {
     ctx.wl_dur_btns   = std::make_shared<std::array<std::shared_ptr<ButtonWidget>, kWakeLockDurCount>>();
     ctx.wl_switch     = std::make_shared<SwitchWidget>(false);
     ctx.wl_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.wl_status_lbl->setColor({0.90f, 0.80f, 0.35f, 1.0f});
+    ctx.wl_status_lbl->setColor(shellTheme().warning);
 
     auto wl_dur_hl = [wl_dur_btns = ctx.wl_dur_btns, wl_dur_cur = ctx.wl_dur_cur,
                       wl_active = ctx.wl_active]() {
@@ -1731,7 +1731,7 @@ void buildWakeLockPanel(ShellContext& ctx) {
 
 void buildBatteryHealthPanel(ShellContext& ctx) {
     ctx.bhealth_info_lbl   = std::make_shared<TextWidget>("", 10.0f);
-    ctx.bhealth_info_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.bhealth_info_lbl->setColor(shellTheme().textSecondary);
 
     // (There was a switch for "optimized charging": FreeBSD can't tell a battery when
     // to stop charging.)
@@ -1753,7 +1753,7 @@ void buildKeyboardBacklightPanel(ShellContext& ctx) {
     });
 
     ctx.kb_bl_val    = std::make_shared<TextWidget>("100%", 11.0f);
-    ctx.kb_bl_val->setColor({0.72f, 0.72f, 0.72f, 1.0f});
+    ctx.kb_bl_val->setColor(shellTheme().textSecondary);
     ctx.kb_bl_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
     ctx.kb_bl_slider->setOnChanged([kb_bl_val = ctx.kb_bl_val](float v) {
         kb_bl_val->setText(std::format("{}%", static_cast<int>(v)));
@@ -1789,7 +1789,7 @@ void buildPowerProfilePanel(ShellContext& ctx) {
     // Presentation Mode toggle
     ctx.pres_switch    = std::make_shared<SwitchWidget>(false);
     ctx.pres_status_lbl = std::make_shared<TextWidget>("Off", 11.0f);
-    ctx.pres_status_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.pres_status_lbl->setColor(shellTheme().textSecondary);
 
     ctx.update_pres_ui = [pres_switch = ctx.pres_switch,
                           pres_status_lbl = ctx.pres_status_lbl](const PresentationState& st) {
@@ -1797,15 +1797,15 @@ void buildPowerProfilePanel(ShellContext& ctx) {
         pres_switch->setValue(on);
         pres_status_lbl->setText(on ? "Presenting" : "Off");
         pres_status_lbl->setColor(on
-            ? Color{0.95f, 0.72f, 0.20f, 1.0f}   // amber when active
-            : Color{0.50f, 0.50f, 0.55f, 1.0f}); // dim when off
+            ? shellTheme().warning   // amber when active
+            : shellTheme().textSecondary); // dim when off
     };
 
     ctx.pres_switch->setOnChanged([pres_status_lbl = ctx.pres_status_lbl](bool on) {
         pres_status_lbl->setText(on ? "Presenting" : "Off");
         pres_status_lbl->setColor(on
-            ? Color{0.95f, 0.72f, 0.20f, 1.0f}
-            : Color{0.50f, 0.50f, 0.55f, 1.0f});
+            ? shellTheme().warning
+            : shellTheme().textSecondary);
         if (!g_shell_xbus) return;
         PresentationRequest req{};
         req.active_ = on ? 1u : 0u;
@@ -1870,7 +1870,7 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
     ctx.bat_btn->setPadding(6);
     ctx.bat_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
     ctx.bat_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-    ctx.bat_btn->setColor(0.85f, 0.85f, 0.85f, 1.0f);
+    ctx.bat_btn->setColor(shellTheme().text);
     ctx.bat_btn->setVisibility(false); // hidden until GetPowerState confirms battery present
 
     // Helper shared between connect-time init and broadcast handler
@@ -1891,9 +1891,9 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
         bat_btn->setText(std::format("{}{:d}%", icon, ps.battery_life_));
         // Tint red below 20 %
         if (ps.battery_state_ == 0 && ps.battery_life_ <= 20)
-            bat_btn->setColor(1.0f, 0.35f, 0.35f, 1.0f);
+            bat_btn->setColor(shellTheme().danger);
         else
-            bat_btn->setColor(0.85f, 0.85f, 0.85f, 1.0f);
+            bat_btn->setColor(shellTheme().text);
     };
 }
 
@@ -1999,7 +1999,7 @@ void buildCursorSizePanel(ShellContext& ctx) {
 void buildMicMutePanel(ShellContext& ctx) {
     ctx.mic_mute_switch  = std::make_shared<SwitchWidget>(false);
     ctx.mic_mute_status  = std::make_shared<TextWidget>("Live", 11.0f);
-    ctx.mic_mute_status->setColor({0.45f, 0.85f, 0.45f, 1.0f}); // green = live
+    ctx.mic_mute_status->setColor(shellTheme().success); // green = live
     ctx.mic_mute_switch->setOnChanged([mic_mute_status = ctx.mic_mute_status](bool on) {
         if (!g_shell_xbus) return;
         MicMuteRequest req{};
@@ -2009,16 +2009,16 @@ void buildMicMutePanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
         mic_mute_status->setText(on ? "MUTED" : "Live");
         mic_mute_status->setColor(on
-            ? Color{0.90f, 0.35f, 0.35f, 1.0f}   // red = muted
-            : Color{0.45f, 0.85f, 0.45f, 1.0f}); // green = live
+            ? shellTheme().danger   // red = muted
+            : shellTheme().success); // green = live
     });
     ctx.update_mic_mute_ui = [mic_mute_switch = ctx.mic_mute_switch, mic_mute_status = ctx.mic_mute_status](const MicMuteState& st) {
         bool muted = st.muted_ != 0;
         mic_mute_switch->setValue(muted);
         mic_mute_status->setText(muted ? "MUTED" : "Live");
         mic_mute_status->setColor(muted
-            ? Color{0.90f, 0.35f, 0.35f, 1.0f}
-            : Color{0.45f, 0.85f, 0.45f, 1.0f});
+            ? shellTheme().danger
+            : shellTheme().success);
     };
 }
 
@@ -2028,7 +2028,7 @@ void buildMicMutePanel(ShellContext& ctx) {
 // Behaviour is identical to the former inline block.
 void buildCameraDevicesPanel(ShellContext& ctx) {
     ctx.cam_dev_count_lbl = std::make_shared<TextWidget>("No cameras", 10.0f);
-    ctx.cam_dev_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.cam_dev_count_lbl->setColor(shellTheme().textSecondary);
     ctx.cam_dev_col = std::make_shared<FlexColumn>();
     ctx.cam_dev_col->setGap(4);
 
@@ -2062,22 +2062,22 @@ void buildCameraDevicesPanel(ShellContext& ctx) {
                     if (page == 0) pf->total = pg.total_;
                     if (page == 0 && pg.total_ == 0) {
                         pf->count->setText("No cameras");
-                        pf->count->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                        pf->count->setColor(shellTheme().textSecondary);
                         return;
                     }
                     if (page == 0) {
                         pf->count->setText(std::format("{} device(s)", pf->total));
-                        pf->count->setColor({0.35f, 0.80f, 0.50f, 1.0f});
+                        pf->count->setColor(shellTheme().success);
                     }
                     if (pg.valid_) {
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(pg.name_), 11.0f);
-                        name_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
 
                         auto res_lbl = std::make_shared<TextWidget>(
                             std::format("{}x{}", pg.width_, pg.height_), 10.0f);
-                        res_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        res_lbl->setColor(shellTheme().textSecondary);
 
                         std::string dev_path = std::string(pg.path_);
                         auto open_btn = std::make_shared<ButtonWidget>("Open",
@@ -2126,11 +2126,11 @@ void buildCameraDevicesPanel(ShellContext& ctx) {
 void buildBatterySaverPanel(ShellContext& ctx) {
     ctx.bat_saver_switch = std::make_shared<SwitchWidget>(false);
     ctx.bat_saver_lbl    = std::make_shared<TextWidget>("Battery Saver", 12.0f);
-    ctx.bat_saver_lbl->setColor({0.75f, 0.75f, 0.80f, 1.0f});
+    ctx.bat_saver_lbl->setColor(shellTheme().text);
     ctx.bat_saver_switch->setOnChanged([bat_saver_lbl = ctx.bat_saver_lbl](bool on) {
         g_bat_saver = on;
-        bat_saver_lbl->setColor(on ? Color{1.0f, 0.78f, 0.20f, 1.0f}
-                                   : Color{0.75f, 0.75f, 0.80f, 1.0f});
+        bat_saver_lbl->setColor(on ? shellTheme().warning
+                                   : shellTheme().text);
         if (!g_shell_xbus) return;
         if (on) {
             // Engage: record current state, apply saver settings

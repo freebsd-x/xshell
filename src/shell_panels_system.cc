@@ -19,7 +19,7 @@
 // a local closure. Behaviour is identical to the former inline block.
 void buildCronJobsPanel(ShellContext& ctx) {
     ctx.cron_hdr_lbl = std::make_shared<TextWidget>("⏰ Cron Jobs", 14.0f);
-    ctx.cron_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.cron_hdr_lbl->setColor(shellTheme().text);
 
     ctx.cron_col = std::make_shared<FlexColumn>();
 
@@ -37,7 +37,7 @@ void buildCronJobsPanel(ShellContext& ctx) {
                 cron_col->clearChildren();
                 if (!pg.count_) {
                     auto empty = std::make_shared<TextWidget>("No cron jobs", 11.0f);
-                    empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                    empty->setColor(shellTheme().textSecondary);
                     cron_col->addChild(empty);
                     return;
                 }
@@ -48,9 +48,9 @@ void buildCronJobsPanel(ShellContext& ctx) {
                     bool enabled = e.enabled_ != 0;
 
                     auto sched_lbl = std::make_shared<TextWidget>(sched, 10.0f);
-                    sched_lbl->setColor({0.55f, 0.80f, 0.55f, 1.0f});
+                    sched_lbl->setColor(shellTheme().success);
                     auto cmd_lbl = std::make_shared<TextWidget>(cmd, 11.0f);
-                    cmd_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                    cmd_lbl->setColor(shellTheme().text);
 
                     auto en_sw = std::make_shared<SwitchWidget>(enabled);
                     en_sw->setOnChanged([jid](bool on) {
@@ -133,7 +133,7 @@ void buildCronJobsPanel(ShellContext& ctx) {
 // Behaviour is identical to the former inline block.
 void buildStartupItemsPanel(ShellContext& ctx) {
     ctx.startup_hdr_lbl = std::make_shared<TextWidget>("🚀 Startup Items", 14.0f);
-    ctx.startup_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.startup_hdr_lbl->setColor(shellTheme().text);
     ctx.startup_col = std::make_shared<FlexColumn>();
 
     ctx.rebuild_startup = std::make_shared<std::function<void()>>();
@@ -158,7 +158,7 @@ void buildStartupItemsPanel(ShellContext& ctx) {
                             std::string(e.name_), 12.0f);
                         auto exec_lbl = std::make_shared<TextWidget>(
                             std::string(e.exec_), 10.0f);
-                        exec_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                        exec_lbl->setColor(shellTheme().textSecondary);
                         auto en_sw = std::make_shared<SwitchWidget>(e.enabled_ != 0);
                         uint32_t item_id = e.item_id_;
                         en_sw->setOnChanged([item_id, rs_weak](bool on) {
@@ -244,7 +244,7 @@ void buildStartupItemsPanel(ShellContext& ctx) {
 // stay inside the reply. Behaviour identical to the former inline block.
 void buildLoginSessionsPanel(ShellContext& ctx) {
     ctx.lsess_hdr_lbl = std::make_shared<TextWidget>("👤 Login Sessions", 14.0f);
-    ctx.lsess_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.lsess_hdr_lbl->setColor(shellTheme().text);
 
     ctx.lsess_col = std::make_shared<FlexColumn>();
 
@@ -262,7 +262,7 @@ void buildLoginSessionsPanel(ShellContext& ctx) {
                 lsess_col->clearChildren();
                 if (!pg.count_) {
                     auto empty = std::make_shared<TextWidget>("No active sessions", 11.0f);
-                    empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                    empty->setColor(shellTheme().textSecondary);
                     lsess_col->addChild(empty);
                     return;
                 }
@@ -286,10 +286,10 @@ void buildLoginSessionsPanel(ShellContext& ctx) {
                     std::string user(e.user_);
                     std::string src(e.source_);
                     auto icon_lbl = std::make_shared<TextWidget>(icon + " " + user, 12.0f);
-                    icon_lbl->setColor({0.90f, 0.90f, 0.95f, 1.0f});
+                    icon_lbl->setColor(shellTheme().text);
                     auto src_lbl = std::make_shared<TextWidget>(
                         src + "  " + age, 10.0f);
-                    src_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                    src_lbl->setColor(shellTheme().textSecondary);
                     uint32_t sid = e.session_id_;
                     auto logout_btn = std::make_shared<ButtonWidget>("⏏ Log Out",
                         [sid]() {
@@ -344,10 +344,10 @@ void buildLoginSessionsPanel(ShellContext& ctx) {
                                     std::string usr2(e2.user_), src2(e2.source_);
                                     auto lbl2 = std::make_shared<TextWidget>(
                                         icon2+" "+usr2, 12.0f);
-                                    lbl2->setColor({0.90f,0.90f,0.95f,1.0f});
+                                    lbl2->setColor(shellTheme().text);
                                     auto slbl2 = std::make_shared<TextWidget>(
                                         src2+"  "+age2, 10.0f);
-                                    slbl2->setColor({0.55f,0.55f,0.60f,1.0f});
+                                    slbl2->setColor(shellTheme().textSecondary);
                                     uint32_t sid2 = e2.session_id_;
                                     auto lb2 = std::make_shared<ButtonWidget>("⏏ Log Out",
                                         [sid2]() {
@@ -417,9 +417,9 @@ static void addLines(FlexColumn& to, const std::string& text, float size, Color 
 // inline block.
 void buildPackageUpdatesPanel(ShellContext& ctx) {
     ctx.pkg_upd_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\xa6 Package Updates", 14.0f);
-    ctx.pkg_upd_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.pkg_upd_hdr_lbl->setColor(shellTheme().text);
     ctx.pkg_upd_count_lbl = std::make_shared<TextWidget>("Checking…", 11.0f);
-    ctx.pkg_upd_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.pkg_upd_count_lbl->setColor(shellTheme().textSecondary);
     ctx.pkg_upd_col       = std::make_shared<FlexColumn>();
     ctx.pkg_upd_col->setGap(4);
 
@@ -510,10 +510,10 @@ void buildPackageUpdatesPanel(ShellContext& ctx) {
 
                         auto arrow_lbl = std::make_shared<TextWidget>(
                             old_v + " \xe2\x86\x92 ", 10.0f); // →
-                        arrow_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        arrow_lbl->setColor(shellTheme().textSecondary);
 
                         auto new_v_lbl = std::make_shared<TextWidget>(new_v, 10.0f);
-                        new_v_lbl->setColor({0.35f, 0.80f, 0.45f, 1.0f});
+                        new_v_lbl->setColor(shellTheme().success);
 
                         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                             name_lbl,
@@ -533,8 +533,8 @@ void buildPackageUpdatesPanel(ShellContext& ctx) {
                             n == 0 ? "Up to date"
                                    : std::format("{} pending", n));
                         pf->count_lbl->setColor(n == 0
-                            ? Color{0.35f, 0.80f, 0.45f, 1.0f}
-                            : Color{0.95f, 0.72f, 0.20f, 1.0f});
+                            ? shellTheme().success
+                            : shellTheme().warning);
                         // (Only as new as pkg's list, which root's "pkg update" fetches.)
                         std::string when = "No list of packages yet: run pkg update.";
                         if (const time_t t = static_cast<time_t>(pg.list_time_); t > 0) {
@@ -563,9 +563,9 @@ void buildPackageUpdatesPanel(ShellContext& ctx) {
 // closure. Behaviour identical to the former inline block.
 void buildActiveJailsPanel(ShellContext& ctx) {
     ctx.jail_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x92 Jails", 14.0f);
-    ctx.jail_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.jail_hdr_lbl->setColor(shellTheme().text);
     ctx.jail_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.jail_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.jail_count_lbl->setColor(shellTheme().textSecondary);
     ctx.jail_col       = std::make_shared<FlexColumn>();
     ctx.jail_col->setGap(4);
 
@@ -607,17 +607,17 @@ void buildActiveJailsPanel(ShellContext& ctx) {
 
                         auto jid_lbl = std::make_shared<TextWidget>(
                             std::format("JID {}", jid), 10.0f);
-                        jid_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        jid_lbl->setColor(shellTheme().textSecondary);
 
                         auto host_lbl = std::make_shared<TextWidget>(hostname_str, 11.0f);
                         host_lbl->setColor({0.45f, 0.65f, 0.90f, 1.0f});
 
                         auto ip_lbl = std::make_shared<TextWidget>(ip_str, 10.0f);
-                        ip_lbl->setColor({0.60f, 0.60f, 0.65f, 1.0f});
+                        ip_lbl->setColor(shellTheme().textSecondary);
 
                         auto dying_lbl = std::make_shared<TextWidget>(
                             e.running_ ? "" : "dying", 9.0f);
-                        dying_lbl->setColor({0.90f, 0.30f, 0.30f, 1.0f});
+                        dying_lbl->setColor(shellTheme().danger);
 
                         auto stop_btn = std::make_shared<ButtonWidget>("Stop");
                         stop_btn->setFixedSize(48, 22);
@@ -680,9 +680,9 @@ void buildActiveJailsPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildBootEnvPanel(ShellContext& ctx) {
     ctx.be_hdr_lbl     = std::make_shared<TextWidget>("\xf0\x9f\xa5\xbe Boot Environments", 14.0f);
-    ctx.be_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.be_hdr_lbl->setColor(shellTheme().text);
     ctx.be_count_lbl   = std::make_shared<TextWidget>("", 11.0f);
-    ctx.be_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.be_count_lbl->setColor(shellTheme().textSecondary);
     ctx.be_col         = std::make_shared<FlexColumn>();
     ctx.be_col->setGap(6);
 
@@ -744,7 +744,7 @@ void buildBootEnvPanel(ShellContext& ctx) {
 
                             if (active) {
                                 auto badge = std::make_shared<TextWidget>("Active", 10.0f);
-                                badge->setColor({0.35f, 0.80f, 0.45f, 1.0f});
+                                badge->setColor(shellTheme().success);
                                 name_row->addChild(badge);
                             } else if (next_boot) {
                                 auto badge = std::make_shared<TextWidget>("Next Boot", 10.0f);
@@ -755,7 +755,7 @@ void buildBootEnvPanel(ShellContext& ctx) {
 
                             // Created date
                             auto date_lbl = std::make_shared<TextWidget>(created, 10.0f);
-                            date_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                            date_lbl->setColor(shellTheme().textSecondary);
 
                             // Action buttons row
                             auto btn_row = std::make_shared<FlexRow>();
@@ -765,7 +765,7 @@ void buildBootEnvPanel(ShellContext& ctx) {
                             act_btn->setFixedSize(70, 22);
                             if (active || next_boot) {
                                 act_btn->setBackgroundColor({0.25f, 0.25f, 0.28f, 1.0f});
-                                act_btn->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                                act_btn->setColor(shellTheme().textSecondary);
                             } else {
                                 act_btn->setBackgroundColor({0.15f, 0.35f, 0.70f, 1.0f});
                                 act_btn->onClick([be_name, bf]() {
@@ -786,7 +786,7 @@ void buildBootEnvPanel(ShellContext& ctx) {
                             del_btn->setFixedSize(56, 22);
                             if (active) {
                                 del_btn->setBackgroundColor({0.25f, 0.25f, 0.28f, 1.0f});
-                                del_btn->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                                del_btn->setColor(shellTheme().textSecondary);
                             } else {
                                 del_btn->setBackgroundColor({0.55f, 0.18f, 0.18f, 1.0f});
                                 // Destroying a BE is irreversible: the first click
@@ -824,8 +824,8 @@ void buildBootEnvPanel(ShellContext& ctx) {
                         uint32_t n = bf->total_seen;
                         bf->count_lbl->setText(n == 0 ? "No BEs" : std::format("{} environment{}", n, n != 1 ? "s" : ""));
                         bf->count_lbl->setColor(n == 0
-                            ? Color{0.55f, 0.55f, 0.60f, 1.0f}
-                            : Color{0.40f, 0.75f, 0.55f, 1.0f});
+                            ? shellTheme().textSecondary
+                            : shellTheme().success);
 
                         if (bp.has_more_ && bf->fetch)
                             (*bf->fetch)(page + 1);
@@ -850,9 +850,9 @@ void buildBootEnvPanel(ShellContext& ctx) {
 // inline block.
 void buildContainersPanel(ShellContext& ctx) {
     ctx.ct_hdr_lbl      = std::make_shared<TextWidget>("\xf0\x9f\x90\xb3 Containers", 14.0f);
-    ctx.ct_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.ct_hdr_lbl->setColor(shellTheme().text);
     ctx.ct_count_lbl    = std::make_shared<TextWidget>("No containers", 11.0f);
-    ctx.ct_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.ct_count_lbl->setColor(shellTheme().textSecondary);
     ctx.ct_col          = std::make_shared<FlexColumn>();
     ctx.ct_col->setGap(6);
 
@@ -905,11 +905,11 @@ void buildContainersPanel(ShellContext& ctx) {
                         bool running   = (state == 1);
 
                         auto id_lbl    = std::make_shared<TextWidget>(id, 10.0f);
-                        id_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        id_lbl->setColor(shellTheme().textSecondary);
                         auto name_lbl  = std::make_shared<TextWidget>(name, 11.0f);
                         name_lbl->setColor({0.45f, 0.70f, 1.0f, 1.0f});
                         auto image_lbl = std::make_shared<TextWidget>(image, 10.0f);
-                        image_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                        image_lbl->setColor(shellTheme().textSecondary);
                         auto state_lbl = std::make_shared<TextWidget>(
                             kCtStateLabels[state], 10.0f);
                         state_lbl->setColor(kCtStateColors[state]);
@@ -955,7 +955,7 @@ void buildContainersPanel(ShellContext& ctx) {
                     } else {
                         if (cf->total == 0) {
                             auto empty = std::make_shared<TextWidget>("No containers", 11.0f);
-                            empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                            empty->setColor(shellTheme().textSecondary);
                             cf->col->addChild(empty);
                             cf->count_lbl->setText("No containers");
                         } else {
@@ -978,9 +978,9 @@ void buildContainersPanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildVirtualMachinesPanel(ShellContext& ctx) {
     ctx.vm_hdr_lbl    = std::make_shared<TextWidget>("\xf0\x9f\x96\xa5 Virtual Machines", 14.0f);
-    ctx.vm_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.vm_hdr_lbl->setColor(shellTheme().text);
     ctx.vm_count_lbl  = std::make_shared<TextWidget>("No VMs", 11.0f);
-    ctx.vm_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.vm_count_lbl->setColor(shellTheme().textSecondary);
     ctx.vm_col        = std::make_shared<FlexColumn>();
     ctx.vm_col->setGap(6);
 
@@ -1032,10 +1032,10 @@ void buildVirtualMachinesPanel(ShellContext& ctx) {
                         auto name_lbl  = std::make_shared<TextWidget>(name, 11.0f);
                         name_lbl->setColor({0.45f, 0.70f, 1.0f, 1.0f});
                         auto type_lbl  = std::make_shared<TextWidget>(type, 10.0f);
-                        type_lbl->setColor({0.60f, 0.60f, 0.65f, 1.0f});
+                        type_lbl->setColor(shellTheme().textSecondary);
                         auto spec_lbl  = std::make_shared<TextWidget>(
                             std::format("{}vCPU  {}MB", e.cpus_, e.ram_mb_), 10.0f);
-                        spec_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                        spec_lbl->setColor(shellTheme().textSecondary);
                         auto state_lbl = std::make_shared<TextWidget>(
                             kVmStateLabels[state], 10.0f);
                         state_lbl->setColor(kVmStateColors[state]);
@@ -1057,7 +1057,7 @@ void buildVirtualMachinesPanel(ShellContext& ctx) {
                     } else {
                         if (vf->total == 0) {
                             auto empty = std::make_shared<TextWidget>("No VMs configured", 11.0f);
-                            empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                            empty->setColor(shellTheme().textSecondary);
                             vf->col->addChild(empty);
                             vf->count_lbl->setText("No VMs");
                         } else {
@@ -1082,9 +1082,9 @@ void buildVirtualMachinesPanel(ShellContext& ctx) {
 // former inline block.
 void buildKernelModulesPanel(ShellContext& ctx) {
     ctx.kmod_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x9a\x99 Kernel Modules", 14.0f);
-    ctx.kmod_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.kmod_hdr_lbl->setColor(shellTheme().text);
     ctx.kmod_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.kmod_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.kmod_count_lbl->setColor(shellTheme().textSecondary);
     ctx.kmod_col       = std::make_shared<FlexColumn>();
     ctx.kmod_col->setGap(4);
 
@@ -1140,7 +1140,7 @@ void buildKernelModulesPanel(ShellContext& ctx) {
 
                             auto meta_lbl = std::make_shared<TextWidget>(
                                 std::format("{}KB  refs:{}", size_k, refs), 10.0f);
-                            meta_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                            meta_lbl->setColor(shellTheme().textSecondary);
 
                             auto spacer = std::make_shared<Spacer>(1, 1, true);
 
@@ -1162,7 +1162,7 @@ void buildKernelModulesPanel(ShellContext& ctx) {
                                 });
                             } else {
                                 unload_btn->setBackgroundColor({0.25f, 0.25f, 0.28f, 1.0f});
-                                unload_btn->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                                unload_btn->setColor(shellTheme().textSecondary);
                             }
 
                             row->addChild(name_lbl);
@@ -1175,8 +1175,8 @@ void buildKernelModulesPanel(ShellContext& ctx) {
                         uint32_t n = kf->total_seen;
                         kf->count_lbl->setText(n == 0 ? "No modules" : std::format("{} loaded", n));
                         kf->count_lbl->setColor(n == 0
-                            ? Color{0.55f, 0.55f, 0.60f, 1.0f}
-                            : Color{0.40f, 0.75f, 0.55f, 1.0f});
+                            ? shellTheme().textSecondary
+                            : shellTheme().success);
 
                         if (kp.has_more_ && kf->fetch)
                             (*kf->fetch)(page + 1);
@@ -1200,9 +1200,9 @@ void buildKernelModulesPanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildKeychainPanel(ShellContext& ctx) {
     ctx.kc_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x91 Keychain", 14.0f);
-    ctx.kc_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.kc_hdr_lbl->setColor(shellTheme().text);
     ctx.kc_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.kc_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.kc_count_lbl->setColor(shellTheme().textSecondary);
     ctx.kc_col = std::make_shared<FlexColumn>();
     ctx.kc_col->setGap(4);
 
@@ -1244,26 +1244,26 @@ void buildKeychainPanel(ShellContext& ctx) {
                     if (page == 0) pf->total = pg.total_;
                     if (page == 0 && pg.total_ == 0) {
                         pf->count->setText("Locked");
-                        pf->count->setColor({0.85f, 0.35f, 0.35f, 1.0f});
+                        pf->count->setColor(shellTheme().danger);
                         auto lbl = std::make_shared<TextWidget>(
                             "Keychain is locked", 11.0f);
-                        lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        lbl->setColor(shellTheme().textSecondary);
                         pf->col->addChild(lbl);
                         return;
                     }
                     if (page == 0) {
                         pf->count->setText(std::format("{} item(s)", pf->total));
-                        pf->count->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                        pf->count->setColor(shellTheme().textSecondary);
                     }
                     if (pg.valid_) {
                         auto svc_lbl = std::make_shared<TextWidget>(
                             std::string(pg.entry_.service_), 11.0f);
-                        svc_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        svc_lbl->setColor(shellTheme().text);
                         svc_lbl->setFlexGrow(1.0f);
 
                         auto acct_lbl = std::make_shared<TextWidget>(
                             std::string(pg.entry_.account_), 10.0f);
-                        acct_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                        acct_lbl->setColor(shellTheme().textSecondary);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{svc_lbl, acct_lbl});
@@ -1288,7 +1288,7 @@ void buildKeychainPanel(ShellContext& ctx) {
 // former inline block.
 void buildSystemServicesPanel(ShellContext& ctx) {
     ctx.svc_hdr_lbl = std::make_shared<TextWidget>("⚙ Services", 14.0f);
-    ctx.svc_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.svc_hdr_lbl->setColor(shellTheme().text);
     ctx.svc_col = std::make_shared<FlexColumn>();
     ctx.svc_col->setGap(6);
 
@@ -1318,7 +1318,7 @@ void buildSystemServicesPanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No services", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         sf->col->addChild(empty);
                         return;
                     }
@@ -1342,7 +1342,7 @@ void buildSystemServicesPanel(ShellContext& ctx) {
 
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(e.name_), 12.0f);
-                        name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
 
                         std::string svc_name(e.name_);
@@ -1406,9 +1406,9 @@ void buildSystemServicesPanel(ShellContext& ctx) {
 // completion. Behaviour identical to the former inline block.
 void buildSecurityKeysPanel(ShellContext& ctx) {
     ctx.seckey_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x91 Security Keys", 14.0f);
-    ctx.seckey_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.seckey_hdr_lbl->setColor(shellTheme().text);
     ctx.seckey_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.seckey_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.seckey_count_lbl->setColor(shellTheme().textSecondary);
     ctx.seckey_col       = std::make_shared<FlexColumn>();
     ctx.seckey_col->setGap(8);
 
@@ -1443,7 +1443,7 @@ void buildSecurityKeysPanel(ShellContext& ctx) {
                 auto label_lbl = std::make_shared<TextWidget>(
                     std::string("\xf0\x9f\x94\x91 ") + (kp.label_[0] ? kp.label_ : "Security Key"),
                     11.0f);
-                label_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                label_lbl->setColor(shellTheme().text);
 
                 char ts[32] = {};
                 if (kp.added_ts_ > 0) {
@@ -1451,7 +1451,7 @@ void buildSecurityKeysPanel(ShellContext& ctx) {
                     std::strftime(ts, sizeof(ts), "Added %b %d, %Y", std::localtime(&t));
                 }
                 auto added_lbl = std::make_shared<TextWidget>(ts[0] ? ts : "", 10.0f);
-                added_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                added_lbl->setColor(shellTheme().textSecondary);
 
 
                 auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -1484,9 +1484,9 @@ void buildSecurityKeysPanel(ShellContext& ctx) {
 // Refreshed on loop_tick%10. Behaviour identical to the former inline block.
 void buildTotpPanel(ShellContext& ctx) {
     ctx.totp_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x90 TOTP Authenticator", 14.0f);
-    ctx.totp_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.totp_hdr_lbl->setColor(shellTheme().text);
     ctx.totp_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.totp_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.totp_count_lbl->setColor(shellTheme().textSecondary);
     ctx.totp_col       = std::make_shared<FlexColumn>();
     ctx.totp_col->setGap(6);
 
@@ -1525,11 +1525,11 @@ void buildTotpPanel(ShellContext& ctx) {
                 auto label   = issuer + (account.empty() ? "" : " (" + account + ")");
 
                 auto label_lbl    = std::make_shared<TextWidget>(label, 11.0f);
-                label_lbl->setColor({0.80f, 0.80f, 0.88f, 1.0f});
+                label_lbl->setColor(shellTheme().text);
                 auto code_lbl     = std::make_shared<TextWidget>("------", 15.0f);
-                code_lbl->setColor({0.35f, 0.85f, 0.55f, 1.0f});
+                code_lbl->setColor(shellTheme().success);
                 auto remain_lbl   = std::make_shared<TextWidget>("", 10.0f);
-                remain_lbl->setColor({0.60f, 0.60f, 0.65f, 1.0f});
+                remain_lbl->setColor(shellTheme().textSecondary);
                 auto copy_btn     = std::make_shared<ButtonWidget>("Copy");
                 copy_btn->setFixedSize(48, 22);
                 copy_btn->setBackgroundColor({0.20f, 0.45f, 0.75f, 0.90f});
@@ -1602,9 +1602,9 @@ void buildTotpPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildAppSandboxPanel(ShellContext& ctx) {
     ctx.sandbox_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\xa6 App Sandbox", 14.0f);
-    ctx.sandbox_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.sandbox_hdr_lbl->setColor(shellTheme().text);
     ctx.sandbox_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.sandbox_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.sandbox_count_lbl->setColor(shellTheme().textSecondary);
     ctx.sandbox_col       = std::make_shared<FlexColumn>();
     ctx.sandbox_col->setGap(6);
 
@@ -1634,7 +1634,7 @@ void buildAppSandboxPanel(ShellContext& ctx) {
                 if (page == 0) {
                     if (sp.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No sandboxed apps", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         pf->count_lbl->setText("");
                         return;
@@ -1650,7 +1650,7 @@ void buildAppSandboxPanel(ShellContext& ctx) {
                 std::string id(sp.identifier_);
                 std::string name(sp.display_name_[0] ? sp.display_name_ : sp.identifier_);
                 auto app_name_lbl = std::make_shared<TextWidget>(name, 11.0f);
-                app_name_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                app_name_lbl->setColor(shellTheme().text);
 
                 // Permission toggle helper
                 struct Perm { const char* label; uint32_t bit; uint32_t allowed; };
@@ -1801,13 +1801,13 @@ void buildSystemLogPanel(ShellContext& ctx) {
                         std::string fac(ep.facility_);
                         if (fac.size() > 10) fac = fac.substr(0, 9) + "\xe2\x80\xa6";
                         auto fac_lbl = std::make_shared<TextWidget>(fac, 10.0f);
-                        fac_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        fac_lbl->setColor(shellTheme().textSecondary);
                         fac_lbl->setFixedSize(76, 16);
 
                         std::string msg(ep.message_);
                         if (msg.size() > 60) msg = msg.substr(0, 59) + "\xe2\x80\xa6";
                         auto msg_lbl = std::make_shared<TextWidget>(msg, 10.0f);
-                        msg_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        msg_lbl->setColor(shellTheme().text);
                         msg_lbl->setFlexGrow(1.0f);
                         (void)badge_col;
 
@@ -1821,7 +1821,7 @@ void buildSystemLogPanel(ShellContext& ctx) {
                     }
                     if (!ep.valid_ && page == 0) {
                         auto empty = std::make_shared<TextWidget>("No log entries", 10.0f);
-                        empty->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                     } else if (ep.has_more_) {
                         if (auto p = pf_weak.lock()) p->fetch(page + 1);
@@ -1840,7 +1840,7 @@ void buildUpdateChannelPanel(ShellContext& ctx) {
     ctx.upd_ch_cur       = std::make_shared<uint32_t>(0u);
     ctx.upd_ch_btns      = std::make_shared<std::array<std::shared_ptr<ButtonWidget>, kUpdateChannelCount>>();
     ctx.upd_ch_badge_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.upd_ch_badge_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.upd_ch_badge_lbl->setColor(shellTheme().textSecondary);
 
     auto upd_ch_hl = [upd_ch_btns = ctx.upd_ch_btns, upd_ch_cur = ctx.upd_ch_cur]() {
         for (int i = 0; i < kUpdateChannelCount; ++i) {
@@ -1875,10 +1875,10 @@ void buildUpdateChannelPanel(ShellContext& ctx) {
         upd_ch_hl();
         if (st.pending_count_ > 0) {
             upd_ch_badge_lbl->setText(std::format("{} pending", st.pending_count_));
-            upd_ch_badge_lbl->setColor({0.95f, 0.72f, 0.20f, 1.0f});
+            upd_ch_badge_lbl->setColor(shellTheme().warning);
         } else {
             upd_ch_badge_lbl->setText("Up to date");
-            upd_ch_badge_lbl->setColor({0.40f, 0.75f, 0.55f, 1.0f});
+            upd_ch_badge_lbl->setColor(shellTheme().success);
         }
     };
 
@@ -1929,17 +1929,17 @@ void buildPackageSigningPanel(ShellContext& ctx) {
 // ID). Behaviour is identical to the former inline block.
 void buildLicensePanel(ShellContext& ctx) {
     ctx.lic_hdr_lbl      = std::make_shared<TextWidget>("\xf0\x9f\xaa\xaa License & Support", 14.0f);
-    ctx.lic_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.lic_hdr_lbl->setColor(shellTheme().text);
     ctx.lic_key_lbl      = std::make_shared<TextWidget>("••••-••••-••••-••••", 11.0f);
-    ctx.lic_key_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.lic_key_lbl->setColor(shellTheme().textSecondary);
     ctx.lic_tier_lbl     = std::make_shared<TextWidget>("", 12.0f);
     ctx.lic_tier_lbl->setColor({0.40f, 0.65f, 0.95f, 1.0f});
     ctx.lic_expiry_lbl   = std::make_shared<TextWidget>("", 11.0f);
-    ctx.lic_expiry_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.lic_expiry_lbl->setColor(shellTheme().textSecondary);
     ctx.lic_seats_lbl    = std::make_shared<TextWidget>("", 11.0f);
-    ctx.lic_seats_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.lic_seats_lbl->setColor(shellTheme().textSecondary);
     ctx.lic_support_lbl  = std::make_shared<TextWidget>("", 11.0f);
-    ctx.lic_support_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.lic_support_lbl->setColor(shellTheme().textSecondary);
     ctx.lic_copy_btn     = std::make_shared<ButtonWidget>("Copy Support ID");
     ctx.lic_copy_btn->setFixedSize(130, 26);
     ctx.lic_copy_btn->setBackgroundColor({0.20f, 0.22f, 0.28f, 1.0f});
@@ -1957,16 +1957,16 @@ void buildLicensePanel(ShellContext& ctx) {
             lic_expiry_lbl->setText("Expires: " + exp);
             // Simple check: "Never" keeps dim, otherwise amber/red logic left to compositor
             lic_expiry_lbl->setColor(exp == "Never"
-                ? Color{0.55f, 0.55f, 0.60f, 1.0f}
-                : Color{0.95f, 0.72f, 0.20f, 1.0f});
+                ? shellTheme().textSecondary
+                : shellTheme().warning);
         }
 
         if (st.seats_total_ > 0) {
             bool near_full = st.seats_used_ >= static_cast<uint32_t>(st.seats_total_ * 0.9f);
             lic_seats_lbl->setText(std::format("Seats: {} / {}", st.seats_used_, st.seats_total_));
             lic_seats_lbl->setColor(near_full
-                ? Color{0.95f, 0.72f, 0.20f, 1.0f}
-                : Color{0.55f, 0.55f, 0.60f, 1.0f});
+                ? shellTheme().warning
+                : shellTheme().textSecondary);
         } else {
             lic_seats_lbl->setText("Seats: Unlimited");
         }
@@ -1986,15 +1986,15 @@ void buildLicensePanel(ShellContext& ctx) {
 // MemPressureState. Behaviour is identical to the former inline block.
 void buildMemPressurePanel(ShellContext& ctx) {
     ctx.mem_hdr_lbl      = std::make_shared<TextWidget>("\xf0\x9f\xa7\xa0 Memory Pressure", 14.0f);
-    ctx.mem_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.mem_hdr_lbl->setColor(shellTheme().text);
     ctx.mem_level_lbl    = std::make_shared<TextWidget>("Normal", 11.0f);
-    ctx.mem_level_lbl->setColor({0.35f, 0.80f, 0.45f, 1.0f});
+    ctx.mem_level_lbl->setColor(shellTheme().success);
     ctx.mem_ram_lbl      = std::make_shared<TextWidget>("RAM: — / —", 11.0f);
-    ctx.mem_ram_lbl->setColor({0.70f, 0.70f, 0.75f, 1.0f});
+    ctx.mem_ram_lbl->setColor(shellTheme().textSecondary);
     ctx.mem_swap_lbl     = std::make_shared<TextWidget>("Swap: — / —", 11.0f);
-    ctx.mem_swap_lbl->setColor({0.60f, 0.60f, 0.65f, 1.0f});
+    ctx.mem_swap_lbl->setColor(shellTheme().textSecondary);
     ctx.mem_faults_lbl   = std::make_shared<TextWidget>("Faults: —/s", 10.0f);
-    ctx.mem_faults_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.mem_faults_lbl->setColor(shellTheme().textSecondary);
 
     // 10-block fill bar for RAM usage
     ctx.mem_bar_row = std::make_shared<FlexRow>();
@@ -2056,7 +2056,7 @@ void buildMemPressurePanel(ShellContext& ctx) {
 // to the former inline block.
 void buildSysInfoPanel(ShellContext& ctx) {
     ctx.si_hdr_lbl      = std::make_shared<TextWidget>("\xe2\x84\xb9 System Info", 14.0f);
-    ctx.si_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.si_hdr_lbl->setColor(shellTheme().text);
     ctx.si_col          = std::make_shared<FlexColumn>();
     ctx.si_col->setGap(5);
 
@@ -2064,8 +2064,8 @@ void buildSysInfoPanel(ShellContext& ctx) {
     auto make_si_row = [](const std::string& key,
                           std::shared_ptr<TextWidget> val_lbl) {
         auto key_lbl = std::make_shared<TextWidget>(key, 10.0f);
-        key_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
-        val_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+        key_lbl->setColor(shellTheme().textSecondary);
+        val_lbl->setColor(shellTheme().text);
         return std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             key_lbl, std::make_shared<Spacer>(1, 1, true), val_lbl,
         });
@@ -2135,7 +2135,7 @@ void buildAdminUnlockPanel(ShellContext& ctx) {
     /* password mode unsupported */
     unlock_user_input->setFlexGrow(1.0f);
     unlock_pass_input->setFlexGrow(1.0f);
-    ctx.unlock_status_lbl->setColor({0.80f, 0.30f, 0.30f, 1.0f});
+    ctx.unlock_status_lbl->setColor(shellTheme().danger);
 
     (void)unlock_row_widget; // holder retained for parity with the former inline block
 
@@ -2159,7 +2159,7 @@ void buildAdminUnlockPanel(ShellContext& ctx) {
                         unlock_pass_input->setText("");
                     } else {
                         unlock_status_lbl->setText("Authentication failed");
-                        unlock_status_lbl->setColor({0.80f, 0.30f, 0.30f, 1.0f});
+                        unlock_status_lbl->setColor(shellTheme().danger);
                     }
                 });
         });
@@ -2183,11 +2183,11 @@ void buildAdminUnlockPanel(ShellContext& ctx) {
 // switch. Behaviour is identical to the former inline block.
 void buildThermalZonesPanel(ShellContext& ctx) {
     ctx.tz_count_lbl  = std::make_shared<TextWidget>("", 11.0f);
-    ctx.tz_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.tz_count_lbl->setColor(shellTheme().textSecondary);
     ctx.tz_col        = std::make_shared<FlexColumn>();
     ctx.tz_col->setGap(4);
     ctx.tz_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.tz_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    ctx.tz_status_lbl->setColor(shellTheme().success);
 
     ctx.rebuild_tz = std::make_shared<std::function<void()>>();
     struct TzFetcher {
@@ -2213,7 +2213,7 @@ void buildThermalZonesPanel(ShellContext& ctx) {
                 if (page == 0) {
                     if (zp.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No thermal zones", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         pf->count_lbl->setText("");
                         return;
@@ -2234,7 +2234,7 @@ void buildThermalZonesPanel(ShellContext& ctx) {
                               Color{0.35f, 0.85f, 0.45f, 1.0f};
                 std::string zone_label(zp.label_[0] ? zp.label_ : "Zone");
                 auto tz_name_lbl = std::make_shared<TextWidget>(zone_label, 11.0f);
-                tz_name_lbl->setColor({0.75f, 0.75f, 0.80f, 1.0f});
+                tz_name_lbl->setColor(shellTheme().text);
                 auto tz_temp_lbl = std::make_shared<TextWidget>(
                     std::format("{} \xc2\xb0""C", t), 12.0f);
                 tz_temp_lbl->setColor(tc);
@@ -2267,7 +2267,7 @@ void buildThermalZonesPanel(ShellContext& ctx) {
 // Behaviour is identical to the former inline block.
 void buildMultiSeatPanel(ShellContext& ctx) {
     ctx.seat_count_lbl = std::make_shared<TextWidget>("Single seat", 10.0f);
-    ctx.seat_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.seat_count_lbl->setColor(shellTheme().textSecondary);
     ctx.seat_col = std::make_shared<FlexColumn>();
     ctx.seat_col->setGap(4);
 
@@ -2303,18 +2303,18 @@ void buildMultiSeatPanel(ShellContext& ctx) {
                         pf->count->setText(pf->total <= 1
                             ? "Single seat"
                             : std::format("{} seats", pf->total));
-                        pf->count->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                        pf->count->setColor(shellTheme().textSecondary);
                     }
                     if (pg.valid_) {
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(pg.name_), 11.0f);
-                        name_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         std::string user_str = std::strlen(pg.user_) > 0
                             ? std::string(pg.user_)
                             : "\xe2\x80\x94";  // em-dash
                         auto user_lbl = std::make_shared<TextWidget>(user_str, 10.0f);
-                        user_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                        user_lbl->setColor(shellTheme().textSecondary);
                         user_lbl->setFlexGrow(1.0f);
 
                         // Device badges: ⌨ 🖱 👆
@@ -2323,7 +2323,7 @@ void buildMultiSeatPanel(ShellContext& ctx) {
                         if (pg.has_pointer_)  badges += " \xf0\x9f\x96\xb1";
                         if (pg.has_touch_)    badges += " \xf0\x9f\x91\x86";
                         auto badge_lbl = std::make_shared<TextWidget>(badges, 10.0f);
-                        badge_lbl->setColor({0.45f, 0.65f, 0.45f, 1.0f});
+                        badge_lbl->setColor(shellTheme().success);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -2347,7 +2347,7 @@ void buildMultiSeatPanel(ShellContext& ctx) {
 // Behaviour is identical to the former inline block.
 void buildCrashReporterPanel(ShellContext& ctx) {
     ctx.crash_hdr_lbl = std::make_shared<TextWidget>("💥 Crash Reports", 14.0f);
-    ctx.crash_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.crash_hdr_lbl->setColor(shellTheme().text);
     ctx.crash_col = std::make_shared<FlexColumn>();
     ctx.crash_col->setGap(6);
 
@@ -2377,7 +2377,7 @@ void buildCrashReporterPanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No crash reports", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         cf->col->addChild(empty);
                         return;
                     }
@@ -2395,7 +2395,7 @@ void buildCrashReporterPanel(ShellContext& ctx) {
 
                         auto ts_lbl = std::make_shared<TextWidget>(
                             std::string(tsbuf), 10.0f);
-                        ts_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        ts_lbl->setColor(shellTheme().textSecondary);
 
                         uint32_t rid = e.report_id_;
                         auto del_btn = std::make_shared<ButtonWidget>("✕ Delete",
@@ -2447,7 +2447,7 @@ void buildCrashReporterPanel(ShellContext& ctx) {
 // sec_btn_row). Behaviour is identical to the former inline block.
 void buildSecurityEventsPanel(ShellContext& ctx) {
     ctx.sec_hdr_lbl = std::make_shared<TextWidget>("🔒 Security Events", 14.0f);
-    ctx.sec_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.sec_hdr_lbl->setColor(shellTheme().text);
     ctx.sec_col = std::make_shared<FlexColumn>();
     ctx.sec_col->setGap(6);
 
@@ -2477,7 +2477,7 @@ void buildSecurityEventsPanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No events recorded", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         sf->col->addChild(empty);
                         return;
                     }
@@ -2507,7 +2507,7 @@ void buildSecurityEventsPanel(ShellContext& ctx) {
 
                         auto detail_lbl = std::make_shared<TextWidget>(
                             std::string(e.source_) + "  ·  " + tsbuf, 10.0f);
-                        detail_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        detail_lbl->setColor(shellTheme().textSecondary);
 
                         auto entry = std::make_shared<FlexColumn>(
                             std::vector<std::shared_ptr<Widget>>{type_lbl, detail_lbl});
@@ -2589,7 +2589,7 @@ void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& 
 // available. Behaviour is identical to the former inline block.
 void buildStartupAppsPanel(ShellContext& ctx) {
     ctx.startup_apps_hdr_lbl = std::make_shared<TextWidget>("🚀 Startup Apps", 14.0f);
-    ctx.startup_apps_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.startup_apps_hdr_lbl->setColor(shellTheme().text);
     ctx.startup_apps_col = std::make_shared<FlexColumn>();
     ctx.startup_apps_col->setGap(2);
     // *rebuild_startup_apps is wired in OnConnect once apps list is available
@@ -2605,14 +2605,14 @@ void buildSessionRestorePanel(ShellContext& ctx, const std::vector<AppMetadata>&
     ctx.live_titles = std::make_shared<std::vector<std::string>>();
 
     ctx.sess_hdr_lbl = std::make_shared<TextWidget>("💾 Session Restore", 13.0f);
-    ctx.sess_hdr_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+    ctx.sess_hdr_lbl->setColor(shellTheme().text);
     ctx.sess_switch = std::make_shared<SwitchWidget>(g_session_enabled);
     ctx.sess_switch->setOnChanged([](bool on) {
         g_session_enabled = on;
         saveSession();
     });
     auto sess_sw_lbl = std::make_shared<TextWidget>("Restore on login", 12.0f);
-    sess_sw_lbl->setColor({0.70f, 0.70f, 0.75f, 1.0f});
+    sess_sw_lbl->setColor(shellTheme().textSecondary);
     ctx.sess_sw_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         sess_sw_lbl, std::make_shared<Spacer>(8, 1), ctx.sess_switch
     });

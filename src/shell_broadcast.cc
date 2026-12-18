@@ -1621,11 +1621,11 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 if (resp.success_) {
                     arch_status_lbl->setText(
                         std::format("\xe2\x9c\x93 {}", std::string(resp.message_)));
-                    arch_status_lbl->setColor({0.30f, 0.75f, 0.45f, 1.0f});
+                    arch_status_lbl->setColor(shellTheme().success);
                 } else {
                     arch_status_lbl->setText(
                         std::format("\xe2\x9c\x97 {}", std::string(resp.message_)));
-                    arch_status_lbl->setColor({0.80f, 0.30f, 0.30f, 1.0f});
+                    arch_status_lbl->setColor(shellTheme().danger);
                 }
                 return;
             }

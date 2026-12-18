@@ -66,7 +66,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
     });
 
     ctx.cf_intensity_val    = std::make_shared<TextWidget>("100%", 11.0f);
-    ctx.cf_intensity_val->setColor({0.70f, 0.70f, 0.75f, 1.0f});
+    ctx.cf_intensity_val->setColor(shellTheme().textSecondary);
     ctx.cf_intensity_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
     ctx.cf_intensity_slider->setOnChanged([cf_intensity_val = ctx.cf_intensity_val](float v) {
         cf_intensity_val->setText(std::format("{:.0f}%", v));
@@ -108,7 +108,7 @@ void buildScreenLockPanel(ShellContext& ctx) {
     ctx.slk_sleep_sw      = std::make_shared<SwitchWidget>(true);
     ctx.slk_timeout_cur   = std::make_shared<int>(60);
     ctx.slk_status_lbl    = std::make_shared<TextWidget>("", 10.0f);
-    ctx.slk_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    ctx.slk_status_lbl->setColor(shellTheme().success);
 
     static const std::array<std::pair<int,const char*>, 6> kSlkTimeouts{{
         {0,    "Never"}, {30,   "30 s"}, {60,   "1 min"},
@@ -190,7 +190,7 @@ void buildAutoLockPanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     auto qs_autolock_lbl = std::make_shared<TextWidget>("Auto-Lock (10 min)", 12.0f);
-    qs_autolock_lbl->setColor({0.75f, 0.75f, 0.80f, 1.0f});
+    qs_autolock_lbl->setColor(shellTheme().text);
     ctx.qs_autolock_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<TextWidget>("🔒", 14.0f),
         std::make_shared<Spacer>(8, 1),
@@ -204,7 +204,7 @@ void buildNightShiftPanel(ShellContext& ctx) {
     ctx.qs_ns_switch = std::make_shared<SwitchWidget>(false);
     ctx.qs_ns_val    = std::make_shared<TextWidget>("50%", 11.0f);
     ctx.qs_ns_slider = std::make_shared<SliderWidget>(50.0f, 0.0f, 100.0f);
-    ctx.qs_ns_val->setColor({0.72f, 0.72f, 0.72f, 1.0f});
+    ctx.qs_ns_val->setColor(shellTheme().textSecondary);
 
     // Shared helper to send SetConfig
     ctx.send_ns_config = [qs_ns_switch = ctx.qs_ns_switch, qs_ns_slider = ctx.qs_ns_slider]() {
@@ -297,7 +297,7 @@ void buildXWaylandPanel(ShellContext& ctx) {
     ctx.xwl_running  = std::make_shared<bool>(false);
     ctx.xwl_switch   = std::make_shared<SwitchWidget>(false);
     ctx.xwl_info_lbl = std::make_shared<TextWidget>("Stopped", 10.0f);
-    ctx.xwl_info_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.xwl_info_lbl->setColor(shellTheme().textSecondary);
 
     ctx.xwl_switch->setOnChanged([xwl_running = ctx.xwl_running](bool on) {
         if (!g_shell_xbus) return;
@@ -313,10 +313,10 @@ void buildXWaylandPanel(ShellContext& ctx) {
         xwl_switch->setValue(*xwl_running);
         if (*xwl_running) {
             xwl_info_lbl->setText(std::string("DISPLAY=") + st.display_);
-            xwl_info_lbl->setColor({0.35f, 0.80f, 0.50f, 1.0f});
+            xwl_info_lbl->setColor(shellTheme().success);
         } else {
             xwl_info_lbl->setText("Stopped");
-            xwl_info_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+            xwl_info_lbl->setColor(shellTheme().textSecondary);
         }
     };
 }
@@ -369,7 +369,7 @@ void buildDisplaySettingsPanel(ShellContext& ctx) {
 void buildOsdOverlayPanel(ShellContext& ctx) {
     auto osd_icon      = std::make_shared<TextWidget>("🔊", 22.0f);
     auto osd_pct       = std::make_shared<TextWidget>("75%", 13.0f);
-    osd_pct->setColor({0.80f, 0.80f, 0.80f, 1.0f});
+    osd_pct->setColor(shellTheme().text);
     auto osd_bar_fill  = std::make_shared<ContainerWidget>(nullptr);
     osd_bar_fill->setBackgroundColor({0.90f, 0.90f, 0.90f, 1.0f});
     osd_bar_fill->setFixedSize(90.0f, 6.0f);
@@ -421,10 +421,10 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
 // refresh timer. Behaviour is identical to the former inline block.
 void buildSparklinesPanel(ShellContext& ctx) {
     ctx.spark_hdr_lbl = std::make_shared<TextWidget>("📊 System Resources", 14.0f);
-    ctx.spark_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.spark_hdr_lbl->setColor(shellTheme().text);
     ctx.spark_cpu_lbl = std::make_shared<TextWidget>("CPU  ▁▁▁▁▁▁▁▁▁▁  0%", 12.0f);
     ctx.spark_cpu_lbl->setFontFamily("monospace");
-    ctx.spark_cpu_lbl->setColor({0.45f, 0.85f, 0.45f, 1.0f});
+    ctx.spark_cpu_lbl->setColor(shellTheme().success);
     ctx.spark_ram_lbl = std::make_shared<TextWidget>("RAM  ▁▁▁▁▁▁▁▁▁▁  0%", 12.0f);
     ctx.spark_ram_lbl->setFontFamily("monospace");
     ctx.spark_ram_lbl->setColor({0.45f, 0.70f, 1.0f, 1.0f});
@@ -435,17 +435,17 @@ void buildSparklinesPanel(ShellContext& ctx) {
 // from a FramePerfState. Behaviour is identical to the former inline block.
 void buildFrameTimingPanel(ShellContext& ctx) {
     ctx.ft_hdr_lbl     = std::make_shared<TextWidget>("\xf0\x9f\x93\x8a Frame Timing", 14.0f);
-    ctx.ft_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.ft_hdr_lbl->setColor(shellTheme().text);
     ctx.ft_avg_lbl     = std::make_shared<TextWidget>("avg —ms", 11.0f);
-    ctx.ft_avg_lbl->setColor({0.75f, 0.75f, 0.80f, 1.0f});
+    ctx.ft_avg_lbl->setColor(shellTheme().text);
     ctx.ft_p99_lbl     = std::make_shared<TextWidget>("p99 —ms", 11.0f);
-    ctx.ft_p99_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.ft_p99_lbl->setColor(shellTheme().textSecondary);
     ctx.ft_jank_lbl    = std::make_shared<TextWidget>("jank —", 11.0f);
-    ctx.ft_jank_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.ft_jank_lbl->setColor(shellTheme().textSecondary);
     ctx.ft_gpu_lbl     = std::make_shared<TextWidget>("gpu —µs", 10.0f);
-    ctx.ft_gpu_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.ft_gpu_lbl->setColor(shellTheme().textSecondary);
     ctx.ft_vsync_lbl   = std::make_shared<TextWidget>("vsync misses —", 10.0f);
-    ctx.ft_vsync_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.ft_vsync_lbl->setColor(shellTheme().textSecondary);
 
     constexpr int kFtBars = 16;
     ctx.ft_bars = std::make_shared<std::array<std::shared_ptr<TextWidget>, kFtBars>>();
@@ -453,7 +453,7 @@ void buildFrameTimingPanel(ShellContext& ctx) {
     ctx.ft_bar_row->setGap(2);
     for (int i = 0; i < kFtBars; ++i) {
         auto blk = std::make_shared<TextWidget>("\xe2\x96\x88", 10.0f); // █
-        blk->setColor({0.35f, 0.80f, 0.45f, 1.0f}); // green default
+        blk->setColor(shellTheme().success); // green default
         (*ctx.ft_bars)[i] = blk;
         ctx.ft_bar_row->addChild(blk);
     }
@@ -466,26 +466,26 @@ void buildFrameTimingPanel(ShellContext& ctx) {
 
         ft_avg_lbl->setText(std::format("avg {:.1f}ms", avg_ms));
         ft_avg_lbl->setColor(avg_ms > 16.6f
-            ? Color{0.85f, 0.35f, 0.35f, 1.0f}
+            ? shellTheme().danger
             : avg_ms > 8.0f
-                ? Color{0.95f, 0.72f, 0.20f, 1.0f}
-                : Color{0.35f, 0.80f, 0.45f, 1.0f});
+                ? shellTheme().warning
+                : shellTheme().success);
 
         ft_p99_lbl->setText(std::format("p99 {:.1f}ms", p99_ms));
         ft_p99_lbl->setColor(p99_ms > 16.6f
-            ? Color{0.85f, 0.35f, 0.35f, 1.0f}
-            : Color{0.55f, 0.55f, 0.60f, 1.0f});
+            ? shellTheme().danger
+            : shellTheme().textSecondary);
 
         ft_jank_lbl->setText(std::format("jank {}", st.jank_count_));
         ft_jank_lbl->setColor(st.jank_count_ > 0
-            ? Color{0.95f, 0.72f, 0.20f, 1.0f}
-            : Color{0.35f, 0.80f, 0.45f, 1.0f});
+            ? shellTheme().warning
+            : shellTheme().success);
 
         ft_gpu_lbl->setText(std::format("gpu {}µs", st.gpu_submit_us_));
         ft_vsync_lbl->setText(std::format("vsync misses {}", st.vsync_misses_));
         ft_vsync_lbl->setColor(st.vsync_misses_ > 0
-            ? Color{0.95f, 0.72f, 0.20f, 1.0f}
-            : Color{0.55f, 0.55f, 0.60f, 1.0f});
+            ? shellTheme().warning
+            : shellTheme().textSecondary);
 
         constexpr int kFtBars = 16;
         for (int i = 0; i < kFtBars; ++i) {
@@ -504,9 +504,9 @@ void buildFrameTimingPanel(ShellContext& ctx) {
 // escapes. Behaviour is identical to the former inline block.
 void buildGpuStatsPanel(ShellContext& ctx) {
     auto gpu_hdr_lbl   = std::make_shared<TextWidget>("🖥 GPU Statistics", 14.0f);
-    gpu_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    gpu_hdr_lbl->setColor(shellTheme().text);
     auto gpu_name_lbl_b  = std::make_shared<TextWidget>("—", 11.0f);
-    gpu_name_lbl_b->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+    gpu_name_lbl_b->setColor(shellTheme().textSecondary);
     auto gpu_usage_lbl = std::make_shared<TextWidget>("Usage: —", 12.0f);
     auto gpu_vram_lbl_b  = std::make_shared<TextWidget>("VRAM:  —", 12.0f);
     auto gpu_temp_lbl_b  = std::make_shared<TextWidget>("Temp:  —", 12.0f);
@@ -530,10 +530,10 @@ void buildGpuStatsPanel(ShellContext& ctx) {
 // Behaviour is identical to the former inline block.
 void buildGpuMonitorPanel(ShellContext& ctx) {
     ctx.gpu_name_lbl  = std::make_shared<TextWidget>("GPU", 11.0f);
-    ctx.gpu_name_lbl->setColor({0.60f, 0.60f, 0.65f, 1.0f});
+    ctx.gpu_name_lbl->setColor(shellTheme().textSecondary);
     ctx.gpu_util_lbl  = std::make_shared<TextWidget>("–%", 11.0f);
     ctx.gpu_vram_lbl  = std::make_shared<TextWidget>("", 10.0f);
-    ctx.gpu_vram_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.gpu_vram_lbl->setColor(shellTheme().textSecondary);
     ctx.gpu_temp_lbl  = std::make_shared<TextWidget>("", 10.0f);
     ctx.gpu_temp_lbl->setColor({0.70f, 0.45f, 0.30f, 1.0f});
     ctx.gpu_fan_lbl   = std::make_shared<TextWidget>("", 10.0f);
@@ -565,7 +565,7 @@ void buildGpuMonitorPanel(ShellContext& ctx) {
 void buildNightLightPanel(ShellContext& ctx) {
     ctx.nl_switch   = std::make_shared<SwitchWidget>(false);
     ctx.nl_temp_val = std::make_shared<TextWidget>("4000 K", 11.0f);
-    ctx.nl_temp_val->setColor({0.72f, 0.72f, 0.72f, 1.0f});
+    ctx.nl_temp_val->setColor(shellTheme().textSecondary);
     // Slider: 2700 K (warm amber) → 6500 K (neutral/cool)
     ctx.nl_slider = std::make_shared<SliderWidget>(4000.0f, 2700.0f, 6500.0f);
 
@@ -946,7 +946,7 @@ void buildIdleLockPanel(ShellContext& ctx) {
     };
     auto idle_step = std::make_shared<int>(2); // index 2 = 5 min (matches g_idle_lock_secs default)
     auto idle_lock_lbl = std::make_shared<TextWidget>("Auto-Lock: 5 min", 12.0f);
-    idle_lock_lbl->setColor({0.75f, 0.75f, 0.80f, 1.0f});
+    idle_lock_lbl->setColor(shellTheme().text);
     auto idle_lock_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<TextWidget>("⏱", 14.0f),
         std::make_shared<Spacer>(8, 1),
@@ -977,8 +977,8 @@ void buildNightShiftSchedulePanel(ShellContext& ctx) {
     ctx.ns_sched_switch = std::make_shared<SwitchWidget>(false);
     ctx.ns_from_lbl = std::make_shared<TextWidget>("20", 14.0f);
     ctx.ns_to_lbl   = std::make_shared<TextWidget>("07", 14.0f);
-    ctx.ns_from_lbl->setColor({0.90f, 0.90f, 0.90f, 1.0f});
-    ctx.ns_to_lbl->setColor({0.90f, 0.90f, 0.90f, 1.0f});
+    ctx.ns_from_lbl->setColor(shellTheme().text);
+    ctx.ns_to_lbl->setColor(shellTheme().text);
 
     auto make_ns_hour_dec = [](int& hr, std::shared_ptr<TextWidget> lbl) {
         return std::make_shared<ButtonWidget>("‹", [&hr, lbl]() {
@@ -1095,7 +1095,7 @@ void buildColorThemePanel(ShellContext& ctx,
             if (!lbl) continue;
             lbl->setColor(i == idx
                 ? Color{1.0f, 0.85f, 0.3f, 1.0f}
-                : Color{0.70f, 0.70f, 0.75f, 1.0f});
+                : shellTheme().textSecondary);
         }
         *tp_idx = idx;
         g_theme_preset = idx;
@@ -1115,7 +1115,7 @@ void buildColorThemePanel(ShellContext& ctx,
     for (int i = 0; i < 5; ++i) {
         auto lbl = std::make_shared<TextWidget>(
             std::string(kPresets[i].emoji) + " " + kPresets[i].name, 11.0f);
-        lbl->setColor({0.70f, 0.70f, 0.75f, 1.0f});
+        lbl->setColor(shellTheme().textSecondary);
         (*ctx.tp_labels)[i] = lbl;
         auto btn = std::make_shared<ButtonWidget>(lbl, [i, apply_tp = ctx.apply_tp](){ apply_tp(i); });
         btn->setPadding(4);

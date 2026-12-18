@@ -19,7 +19,7 @@
 // former inline block.
 void buildNetConnsPanel(ShellContext& ctx) {
     ctx.netconn_hdr_lbl = std::make_shared<TextWidget>("🌐 Open Connections", 14.0f);
-    ctx.netconn_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.netconn_hdr_lbl->setColor(shellTheme().text);
     ctx.netconn_col     = std::make_shared<FlexColumn>();
 
     ctx.rebuild_netconn = std::make_shared<std::function<void()>>();
@@ -69,10 +69,10 @@ void buildNetConnsPanel(ShellContext& ctx) {
                         auto local_lbl = std::make_shared<TextWidget>(
                             std::string(e.local_), 11.0f);
                         auto arrow_lbl = std::make_shared<TextWidget>("→", 10.0f);
-                        arrow_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        arrow_lbl->setColor(shellTheme().textSecondary);
                         auto remote_lbl = std::make_shared<TextWidget>(
                             std::string(e.remote_), 11.0f);
-                        remote_lbl->setColor({0.72f, 0.72f, 0.78f, 1.0f});
+                        remote_lbl->setColor(shellTheme().textSecondary);
 
                         auto addr_row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -110,11 +110,11 @@ void buildNetConnsPanel(ShellContext& ctx) {
 // Behaviour is identical to the former inline block.
 void buildSshKeysPanel(ShellContext& ctx) {
     ctx.sshkey_hdr_lbl   = std::make_shared<TextWidget>("🔑 SSH Keys", 14.0f);
-    ctx.sshkey_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.sshkey_hdr_lbl->setColor(shellTheme().text);
     ctx.sshkey_count_lbl = std::make_shared<TextWidget>("0 keys", 11.0f);
-    ctx.sshkey_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.sshkey_count_lbl->setColor(shellTheme().textSecondary);
     ctx.sshkey_known_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.sshkey_known_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+    ctx.sshkey_known_lbl->setColor(shellTheme().textSecondary);
     ctx.sshkey_col       = std::make_shared<FlexColumn>();
 
     ctx.rebuild_sshkey   = std::make_shared<std::function<void()>>();
@@ -164,7 +164,7 @@ void buildSshKeysPanel(ShellContext& ctx) {
                         auto comment_lbl = std::make_shared<TextWidget>(
                             e.comment_[0] ? std::string(e.comment_) : "(no comment)",
                             11.0f);
-                        comment_lbl->setColor({0.82f, 0.82f, 0.88f, 1.0f});
+                        comment_lbl->setColor(shellTheme().text);
 
                         uint32_t kid = e.key_id_;
                         auto rm_btn = std::make_shared<ButtonWidget>("\xf0\x9f\x97\x91");
@@ -213,9 +213,9 @@ void buildSshKeysPanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildBookmarksPanel(ShellContext& ctx) {
     ctx.bm_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x96 Bookmarks", 14.0f);
-    ctx.bm_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.bm_hdr_lbl->setColor(shellTheme().text);
     ctx.bm_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.bm_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.bm_count_lbl->setColor(shellTheme().textSecondary);
     ctx.bm_col = std::make_shared<FlexColumn>();
     ctx.bm_col->setGap(4);
 
@@ -262,7 +262,7 @@ void buildBookmarksPanel(ShellContext& ctx) {
                         pf->count->setText("No bookmarks");
                         auto empty = std::make_shared<TextWidget>(
                             "No bookmarks saved", 11.0f);
-                        empty->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         return;
                     }
@@ -271,7 +271,7 @@ void buildBookmarksPanel(ShellContext& ctx) {
                     if (pg.valid_) {
                         auto title_lbl = std::make_shared<TextWidget>(
                             std::string(pg.title_), 11.0f);
-                        title_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                        title_lbl->setColor(shellTheme().text);
                         title_lbl->setFlexGrow(1.0f);
 
                         // Truncate URL for display
@@ -280,7 +280,7 @@ void buildBookmarksPanel(ShellContext& ctx) {
                             ? url_str.substr(0, 33) + "\xe2\x80\xa6"
                             : url_str;
                         auto url_lbl = std::make_shared<TextWidget>(url_disp, 10.0f);
-                        url_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        url_lbl->setColor(shellTheme().textSecondary);
 
                         std::string url_key = url_str;
                         auto rm_btn = std::make_shared<ButtonWidget>("\xe2\x9c\x95",
@@ -340,9 +340,9 @@ static void sayWifiProblem(const XBusMessage& r) {
 // Forget re-triggers the rebuild). Behaviour identical to the former inline block.
 void buildSavedWifiPanel(ShellContext& ctx) {
     ctx.swifi_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\xb6 Saved Wi-Fi Networks", 14.0f);
-    ctx.swifi_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.swifi_hdr_lbl->setColor(shellTheme().text);
     ctx.swifi_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.swifi_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.swifi_count_lbl->setColor(shellTheme().textSecondary);
     ctx.swifi_col       = std::make_shared<FlexColumn>();
     ctx.swifi_col->setGap(8);
 
@@ -380,10 +380,10 @@ void buildSavedWifiPanel(ShellContext& ctx) {
                 // (A name can fill all 32 bytes.)
                 const std::string ssid(sp.ssid_, strnlen(sp.ssid_, sizeof(sp.ssid_)));
                 auto ssid_lbl = std::make_shared<TextWidget>("\xf0\x9f\x93\xb6 " + (ssid.empty() ? "Unknown" : ssid), 11.0f);
-                ssid_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                ssid_lbl->setColor(shellTheme().text);
 
                 auto sec_lbl = std::make_shared<TextWidget>(sec, 10.0f);
-                sec_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                sec_lbl->setColor(shellTheme().textSecondary);
 
                 auto auto_sw = std::make_shared<SwitchWidget>(sp.auto_connect_ != 0);
                 auto ssid_val = std::make_shared<std::string>(ssid);
@@ -452,9 +452,9 @@ void buildSavedWifiPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildVpnPanel(ShellContext& ctx) {
     ctx.vpn_status_lbl = std::make_shared<TextWidget>("Disconnected", 11.0f);
-    ctx.vpn_status_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.vpn_status_lbl->setColor(shellTheme().textSecondary);
     ctx.vpn_info_lbl   = std::make_shared<TextWidget>("", 10.0f);
-    ctx.vpn_info_lbl->setColor({0.45f, 0.75f, 0.55f, 1.0f});
+    ctx.vpn_info_lbl->setColor(shellTheme().success);
     ctx.vpn_iface_input = std::make_shared<TextInputWidget>();
     ctx.vpn_iface_input->setPlaceholder("Interface, e.g. wg0  (empty = auto)");
 
@@ -493,7 +493,7 @@ void buildVpnPanel(ShellContext& ctx) {
         const VpnStatus& st) {
         if (st.connected_) {
             vpn_status_lbl->setText(std::string("● ") + st.interface_);
-            vpn_status_lbl->setColor({0.3f, 0.9f, 0.5f, 1.0f});
+            vpn_status_lbl->setColor(shellTheme().success);
             std::string info = std::string(st.ip_address_);
             if (st.endpoint_[0]) info += "  →  " + std::string(st.endpoint_);
             vpn_info_lbl->setText(info);
@@ -501,7 +501,7 @@ void buildVpnPanel(ShellContext& ctx) {
             vpn_disc_btn->setVisibility(true);
         } else {
             vpn_status_lbl->setText("Disconnected");
-            vpn_status_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+            vpn_status_lbl->setColor(shellTheme().textSecondary);
             vpn_info_lbl->setText("");
             vpn_conn_btn->setVisibility(true);
             vpn_disc_btn->setVisibility(false);
@@ -552,9 +552,9 @@ void buildHotspotConfigPanel(ShellContext& ctx) {
 // CastFetcher stays builder-local. Behaviour identical to the former inline block.
 void buildScreenCastPanel(ShellContext& ctx) {
     ctx.cast_status_lbl = std::make_shared<TextWidget>("Off", 11.0f);
-    ctx.cast_status_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+    ctx.cast_status_lbl->setColor(shellTheme().textSecondary);
     ctx.cast_elapsed_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.cast_elapsed_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+    ctx.cast_elapsed_lbl->setColor(shellTheme().textSecondary);
     ctx.cast_elapsed_lbl->setVisibility(false);
 
     ctx.cast_receiver_col = std::make_shared<FlexColumn>();
@@ -604,7 +604,7 @@ void buildScreenCastPanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No receivers found", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         cf->col->addChild(empty);
                         return;
                     }
@@ -623,7 +623,7 @@ void buildScreenCastPanel(ShellContext& ctx) {
                         return;
                     }
                     auto note = std::make_shared<TextWidget>("They can't show this screen yet.", 10.0f);
-                    note->setColor({0.95f, 0.65f, 0.35f, 1.0f});
+                    note->setColor(shellTheme().warning);
                     cf->col->addChild(note);
                 });
         };
@@ -643,7 +643,7 @@ void buildScreenCastPanel(ShellContext& ctx) {
             uint32_t m = st.elapsed_secs_ / 60;
             uint32_t s = st.elapsed_secs_ % 60;
             cast_status_lbl->setText("● " + std::string(st.receiver_name_));
-            cast_status_lbl->setColor({0.30f, 0.90f, 0.50f, 1.0f});
+            cast_status_lbl->setColor(shellTheme().success);
             cast_elapsed_lbl->setText(std::format("{:02}:{:02}", m, s));
             cast_elapsed_lbl->setVisibility(true);
             cast_stop_btn->setVisibility(true);
@@ -651,7 +651,7 @@ void buildScreenCastPanel(ShellContext& ctx) {
             cast_receiver_col->clearChildren();
         } else {
             cast_status_lbl->setText("Off");
-            cast_status_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+            cast_status_lbl->setColor(shellTheme().textSecondary);
             cast_elapsed_lbl->setVisibility(false);
             cast_stop_btn->setVisibility(false);
             cast_scan_btn->setVisibility(true);
@@ -691,7 +691,7 @@ void buildRemoteDesktopPassForm(ShellContext& ctx) {
 void buildRemoteLoginPanel(ShellContext& ctx) {
     ctx.rl_switch   = std::make_shared<SwitchWidget>(false);
     ctx.rl_info_lbl = std::make_shared<TextWidget>("Disabled", 10.0f);
-    ctx.rl_info_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.rl_info_lbl->setColor(shellTheme().textSecondary);
 
     ctx.update_rl_ui = [rl_switch = ctx.rl_switch,
                         rl_info_lbl = ctx.rl_info_lbl](const RemoteLoginState& st) {
@@ -702,16 +702,16 @@ void buildRemoteLoginPanel(ShellContext& ctx) {
                 s += std::format(" \xc2\xb7 {} session{}", st.sessions_,
                     st.sessions_ == 1 ? "" : "s");
             rl_info_lbl->setText(s);
-            rl_info_lbl->setColor({0.30f, 0.85f, 0.45f, 1.0f});
+            rl_info_lbl->setColor(shellTheme().success);
         } else {
             rl_info_lbl->setText("Disabled");
-            rl_info_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+            rl_info_lbl->setColor(shellTheme().textSecondary);
         }
     };
 
     ctx.rl_switch->setOnChanged([rl_info_lbl = ctx.rl_info_lbl](bool on) {
         rl_info_lbl->setText(on ? "Starting\xe2\x80\xa6" : "Stopping\xe2\x80\xa6");
-        rl_info_lbl->setColor({0.90f, 0.72f, 0.20f, 1.0f});
+        rl_info_lbl->setColor(shellTheme().warning);
         if (!g_shell_xbus) return;
         RemoteLoginRequest req{};
         req.enabled_ = on ? 1u : 0u;
@@ -800,16 +800,16 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.qp_ip_w     = std::make_shared<TextWidget>("", 12.0f);
     ctx.qp_signal_w = std::make_shared<TextWidget>("", 12.0f);
     ctx.qp_bw_w     = std::make_shared<TextWidget>("", 12.0f);
-    ctx.qp_ip_w->setColor({0.72f, 0.72f, 0.72f, 1.0f});
-    ctx.qp_signal_w->setColor({0.72f, 0.72f, 0.72f, 1.0f});
-    ctx.qp_bw_w->setColor({0.72f, 0.72f, 0.72f, 1.0f});
+    ctx.qp_ip_w->setColor(shellTheme().textSecondary);
+    ctx.qp_signal_w->setColor(shellTheme().textSecondary);
+    ctx.qp_bw_w->setColor(shellTheme().textSecondary);
 
     // Network speed sparklines
     ctx.net_rx_spark_lbl = std::make_shared<TextWidget>("↓ ▁▁▁▁▁▁▁▁▁▁", 11.0f);
     ctx.net_tx_spark_lbl = std::make_shared<TextWidget>("↑ ▁▁▁▁▁▁▁▁▁▁", 11.0f);
     ctx.net_rx_spark_lbl->setFontFamily("monospace");
     ctx.net_tx_spark_lbl->setFontFamily("monospace");
-    ctx.net_rx_spark_lbl->setColor({0.45f, 0.85f, 0.65f, 1.0f});
+    ctx.net_rx_spark_lbl->setColor(shellTheme().success);
     ctx.net_tx_spark_lbl->setColor({0.85f, 0.65f, 0.45f, 1.0f});
 
     ctx.qp_net_list = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
@@ -881,8 +881,8 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                         signalBars(net.signal_strength_) + "  " + ssid
                         + (is_secure ? " 🔒" : ""), 12.0f);
                     name_lbl->setColor(is_active
-                        ? Color{0.3f, 0.9f, 0.5f, 1.0f}
-                        : Color{0.88f, 0.88f, 0.88f, 1.0f});
+                        ? shellTheme().success
+                        : shellTheme().text);
 
                     auto conn_btn = std::make_shared<ButtonWidget>(is_active ? "✓" : "→",
                         [ssid, is_secure, wifi_connect_col,

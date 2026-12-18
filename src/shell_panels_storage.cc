@@ -18,7 +18,7 @@
 // identical to the former inline block.
 void buildMountedVolumesPanel(ShellContext& ctx) {
     ctx.vol_hdr_lbl = std::make_shared<TextWidget>("💾 Mounted Volumes", 14.0f);
-    ctx.vol_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.vol_hdr_lbl->setColor(shellTheme().text);
     ctx.vol_col     = std::make_shared<FlexColumn>();
 
     ctx.rebuild_vol = std::make_shared<std::function<void()>>();
@@ -84,7 +84,7 @@ void buildMountedVolumesPanel(ShellContext& ctx) {
                         bar_lbl->setColor(bar_color);
                         auto size_lbl  = std::make_shared<TextWidget>(
                             std::format("{:.0f}%  {}", pct, size_str), 10.0f);
-                        size_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+                        size_lbl->setColor(shellTheme().textSecondary);
 
                         vol_col->addChild(hdr_row);
                         vol_col->addChild(bar_lbl);
@@ -110,9 +110,9 @@ void buildMountedVolumesPanel(ShellContext& ctx) {
 // inside the rebuild closure. Behaviour identical to the former inline block.
 void buildFileSyncPanel(ShellContext& ctx) {
     ctx.fs_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x84 File Sync", 14.0f);
-    ctx.fs_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.fs_hdr_lbl->setColor(shellTheme().text);
     ctx.fs_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.fs_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.fs_count_lbl->setColor(shellTheme().textSecondary);
     ctx.fs_col       = std::make_shared<FlexColumn>();
     ctx.fs_col->setGap(6);
 
@@ -144,7 +144,7 @@ void buildFileSyncPanel(ShellContext& ctx) {
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>(
                             "No sync jobs configured", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         ff->col->addChild(empty);
                         ff->count_lbl->setText("");
                         return;
@@ -167,7 +167,7 @@ void buildFileSyncPanel(ShellContext& ctx) {
 
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(e.name_), 12.0f);
-                        name_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         std::string state_text = kFsStateLabel[s];
                         if (s == 1u)
@@ -177,7 +177,7 @@ void buildFileSyncPanel(ShellContext& ctx) {
 
                         auto path_lbl = std::make_shared<TextWidget>(
                             std::string(e.path_), 10.0f);
-                        path_lbl->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                        path_lbl->setColor(shellTheme().textSecondary);
 
                         std::string job_name(e.name_);
                         auto action_btn = std::make_shared<ButtonWidget>(
@@ -227,9 +227,9 @@ void buildFileSyncPanel(ShellContext& ctx) {
 // closure. Behaviour identical to the former inline block.
 void buildNetworkSharesPanel(ShellContext& ctx) {
     ctx.ns_hdr_lbl      = std::make_shared<TextWidget>("\xf0\x9f\x93\x81 Network Shares", 14.0f);
-    ctx.ns_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.ns_hdr_lbl->setColor(shellTheme().text);
     ctx.ns_count_lbl    = std::make_shared<TextWidget>("No shares", 11.0f);
-    ctx.ns_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.ns_count_lbl->setColor(shellTheme().textSecondary);
     ctx.share_col       = std::make_shared<FlexColumn>();
     ctx.share_col->setGap(6);
 
@@ -273,9 +273,9 @@ void buildNetworkSharesPanel(ShellContext& ctx) {
                         auto name_lbl = std::make_shared<TextWidget>(name, 11.0f);
                         name_lbl->setColor({0.45f, 0.70f, 1.0f, 1.0f});
                         auto path_lbl = std::make_shared<TextWidget>(path, 10.0f);
-                        path_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                        path_lbl->setColor(shellTheme().textSecondary);
                         auto type_lbl = std::make_shared<TextWidget>(type, 10.0f);
-                        type_lbl->setColor({0.60f, 0.60f, 0.65f, 1.0f});
+                        type_lbl->setColor(shellTheme().textSecondary);
 
                         // Mount/Unmount button — colour by state
                         bool is_mounted = (mounted == 1);
@@ -308,10 +308,10 @@ void buildNetworkSharesPanel(ShellContext& ctx) {
                         auto dot_lbl = std::make_shared<TextWidget>(
                             is_error ? "⚠" : (is_mounted ? "●" : "○"), 11.0f);
                         dot_lbl->setColor(is_error
-                            ? Color{0.95f, 0.55f, 0.20f, 1.0f}
+                            ? shellTheme().warning
                             : is_mounted
-                                ? Color{0.30f, 0.85f, 0.45f, 1.0f}
-                                : Color{0.45f, 0.45f, 0.50f, 1.0f});
+                                ? shellTheme().success
+                                : shellTheme().textSecondary);
 
                         sf->col->addChild(std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -331,7 +331,7 @@ void buildNetworkSharesPanel(ShellContext& ctx) {
                     } else {
                         if (sf->total == 0) {
                             auto empty = std::make_shared<TextWidget>("No shares configured", 11.0f);
-                            empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                            empty->setColor(shellTheme().textSecondary);
                             sf->col->addChild(empty);
                             sf->count_lbl->setText("No shares");
                         } else {
@@ -354,9 +354,9 @@ void buildNetworkSharesPanel(ShellContext& ctx) {
 // stays inside the rebuild closure. Behaviour identical to the former inline block.
 void buildZfsPoolsPanel(ShellContext& ctx) {
     ctx.zfs_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x97\x84 ZFS Pools", 14.0f);
-    ctx.zfs_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.zfs_hdr_lbl->setColor(shellTheme().text);
     ctx.zfs_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.zfs_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.zfs_count_lbl->setColor(shellTheme().textSecondary);
     ctx.zfs_col       = std::make_shared<FlexColumn>();
     ctx.zfs_col->setGap(8);
 
@@ -402,7 +402,7 @@ void buildZfsPoolsPanel(ShellContext& ctx) {
                             health_color = {0.90f, 0.30f, 0.30f, 1.0f};
 
                         auto name_lbl   = std::make_shared<TextWidget>(pool_name, 12.0f);
-                        name_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         auto health_lbl = std::make_shared<TextWidget>(health_str, 10.0f);
                         health_lbl->setColor(health_color);
@@ -426,7 +426,7 @@ void buildZfsPoolsPanel(ShellContext& ctx) {
                         double total_gib = static_cast<double>(e.total_bytes_) / (1024.0*1024.0*1024.0);
                         auto size_lbl = std::make_shared<TextWidget>(
                             std::format("{:.1f} / {:.1f} GiB", used_gib, total_gib), 10.0f);
-                        size_lbl->setColor({0.60f, 0.60f, 0.65f, 1.0f});
+                        size_lbl->setColor(shellTheme().textSecondary);
 
                         // Scrub button or scrub progress
                         std::shared_ptr<Widget> scrub_widget;
@@ -495,7 +495,7 @@ void buildZfsPoolsPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildStoragePanel(ShellContext& ctx) {
     ctx.stor_hdr_lbl = std::make_shared<TextWidget>("💾 Storage", 14.0f);
-    ctx.stor_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.stor_hdr_lbl->setColor(shellTheme().text);
     ctx.stor_col = std::make_shared<FlexColumn>();
     ctx.stor_col->setGap(6);
 
@@ -543,7 +543,7 @@ void buildStoragePanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No volumes found", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                         return;
                     }
@@ -558,20 +558,20 @@ void buildStoragePanel(ShellContext& ctx) {
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(pool.name_) + "  " + std::string(pool.health_), 12.0f);
                         name_lbl->setColor(warn
-                            ? Color{0.95f, 0.55f, 0.25f, 1.0f}
-                            : Color{0.85f, 0.85f, 0.90f, 1.0f});
+                            ? shellTheme().warning
+                            : shellTheme().text);
 
                         auto bar_lbl = std::make_shared<TextWidget>(
                             pf->fmtBr(used, size), 11.0f);
                         bar_lbl->setFontFamily("monospace");
                         bar_lbl->setColor(warn
-                            ? Color{0.95f, 0.55f, 0.25f, 1.0f}
-                            : Color{0.35f, 0.75f, 0.60f, 1.0f});
+                            ? shellTheme().warning
+                            : shellTheme().success);
 
                         auto info_lbl = std::make_shared<TextWidget>(
                             std::format("{}  /  {}  ({}%)",
                                 pf->fmtB(used), pf->fmtB(size), pct), 10.0f);
-                        info_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        info_lbl->setColor(shellTheme().textSecondary);
 
                         auto entry = std::make_shared<FlexColumn>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -596,7 +596,7 @@ void buildStoragePanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildDiskIoPanel(ShellContext& ctx) {
     ctx.diskio_hdr_lbl = std::make_shared<TextWidget>("💿 Disk I/O", 14.0f);
-    ctx.diskio_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.diskio_hdr_lbl->setColor(shellTheme().text);
     ctx.diskio_col = std::make_shared<FlexColumn>();
     ctx.diskio_col->setGap(6);
 
@@ -626,7 +626,7 @@ void buildDiskIoPanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No disks found", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         df->col->addChild(empty);
                         return;
                     }
@@ -643,7 +643,7 @@ void buildDiskIoPanel(ShellContext& ctx) {
 
                         auto name_lbl = std::make_shared<TextWidget>(
                             std::string(e.name_), 12.0f);
-                        name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
 
                         auto io_lbl = std::make_shared<TextWidget>(
                             std::format("↓ {:.1f} MB/s  ↑ {:.1f} MB/s", r_mbs, w_mbs), 11.0f);
@@ -656,7 +656,7 @@ void buildDiskIoPanel(ShellContext& ctx) {
                         auto util_lbl = std::make_shared<TextWidget>(
                             std::format("{}  {}%", bar, e.util_pct_), 10.0f);
                         util_lbl->setFontFamily("monospace");
-                        util_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        util_lbl->setColor(shellTheme().textSecondary);
 
                         auto entry = std::make_shared<FlexColumn>(
                             std::vector<std::shared_ptr<Widget>>{name_lbl, io_lbl, util_lbl});
@@ -686,7 +686,7 @@ void buildDiskIoPanel(ShellContext& ctx) {
 // inline block.
 void buildSmartHealthPanel(ShellContext& ctx) {
     ctx.smart_hdr_lbl = std::make_shared<TextWidget>("🖴 Disk Health", 14.0f);
-    ctx.smart_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.smart_hdr_lbl->setColor(shellTheme().text);
     ctx.smart_col = std::make_shared<FlexColumn>();
     ctx.smart_col->setGap(6);
 
@@ -716,7 +716,7 @@ void buildSmartHealthPanel(ShellContext& ctx) {
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>("No SMART drives", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         sf->col->addChild(empty);
                         return;
                     }
@@ -761,7 +761,7 @@ void buildSmartHealthPanel(ShellContext& ctx) {
                         uint32_t days = d.power_on_hours_ / 24;
                         auto poh_lbl = std::make_shared<TextWidget>(
                             std::format("On: {} days", days), 10.0f);
-                        poh_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        poh_lbl->setColor(shellTheme().textSecondary);
 
                         auto detail_row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -796,9 +796,9 @@ void buildSmartHealthPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildDiskUsagePanel(ShellContext& ctx) {
     ctx.du_hdr_lbl    = std::make_shared<TextWidget>("\xf0\x9f\x92\xbe Disk Usage", 14.0f);
-    ctx.du_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.du_hdr_lbl->setColor(shellTheme().text);
     ctx.du_status_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.du_status_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+    ctx.du_status_lbl->setColor(shellTheme().textSecondary);
     ctx.du_col        = std::make_shared<FlexColumn>();
     ctx.du_col->setGap(5);
 
@@ -831,7 +831,7 @@ void buildDiskUsagePanel(ShellContext& ctx) {
                     if (page == 0 && pg.total_ == 0) {
                         auto empty = std::make_shared<TextWidget>(
                             "No data \xe2\x80\x94 press \xe2\x86\xba Scan", 11.0f);
-                        empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         df->col->addChild(empty);
                         df->status_lbl->setText("");
                         return;
@@ -856,7 +856,7 @@ void buildDiskUsagePanel(ShellContext& ctx) {
 
                         auto path_lbl = std::make_shared<TextWidget>(
                             std::string(e.path_), 11.0f);
-                        path_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        path_lbl->setColor(shellTheme().text);
 
                         auto size_lbl = std::make_shared<TextWidget>(
                             size_str + "  " + bar, 10.0f);
@@ -901,7 +901,7 @@ void buildDiskUsagePanel(ShellContext& ctx) {
 void buildArchivePanel(ShellContext& ctx) {
     ctx.arch_hdr_lbl    = std::make_shared<TextWidget>("\xf0\x9f\x97\x9c Archive", 14.0f);
     ctx.arch_status_lbl = std::make_shared<TextWidget>("Idle", 11.0f);
-    ctx.arch_status_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.arch_status_lbl->setColor(shellTheme().textSecondary);
 
     // Extract row
     auto arch_src_input  = std::make_shared<TextInputWidget>();
@@ -972,9 +972,9 @@ void buildArchivePanel(ShellContext& ctx) {
 // that re-triggers the rebuild). Behaviour identical to the former inline block.
 void buildActiveTransfersPanel(ShellContext& ctx) {
     ctx.xfr_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\xa4 Active Transfers", 14.0f);
-    ctx.xfr_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.xfr_hdr_lbl->setColor(shellTheme().text);
     ctx.xfr_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.xfr_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.xfr_count_lbl->setColor(shellTheme().textSecondary);
     ctx.xfr_col       = std::make_shared<FlexColumn>();
     ctx.xfr_col->setGap(8);
 
@@ -1029,7 +1029,7 @@ void buildActiveTransfersPanel(ShellContext& ctx) {
                 auto name_lbl = std::make_shared<TextWidget>(
                     std::string(dir_icon) + " " + (tp.filename_[0] ? tp.filename_ : "Unknown"),
                     11.0f);
-                name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                name_lbl->setColor(shellTheme().text);
 
                 auto pct_lbl = std::make_shared<TextWidget>(
                     std::format("{:.0f}%", pct * 100.0f), 10.0f);
@@ -1037,11 +1037,11 @@ void buildActiveTransfersPanel(ShellContext& ctx) {
 
                 auto speed_lbl = std::make_shared<TextWidget>(
                     std::format("{} KB/s", tp.speed_kbps_), 10.0f);
-                speed_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                speed_lbl->setColor(shellTheme().textSecondary);
 
                 auto size_lbl = std::make_shared<TextWidget>(
                     fmt_bytes(tp.bytes_done_) + " / " + fmt_bytes(tp.bytes_total_), 10.0f);
-                size_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                size_lbl->setColor(shellTheme().textSecondary);
 
                 // Progress bar: xkit ProgressBarWidget takes a 0..1 fraction
                 auto bar = std::make_shared<ProgressBarWidget>(pct);
@@ -1089,9 +1089,9 @@ void buildActiveTransfersPanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildScheduledBackupsPanel(ShellContext& ctx) {
     ctx.bkp_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x92\xbe Scheduled Backups", 14.0f);
-    ctx.bkp_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.bkp_hdr_lbl->setColor(shellTheme().text);
     ctx.bkp_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.bkp_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.bkp_count_lbl->setColor(shellTheme().textSecondary);
     ctx.bkp_col       = std::make_shared<FlexColumn>();
     ctx.bkp_col->setGap(8);
 
@@ -1133,15 +1133,15 @@ void buildScheduledBackupsPanel(ShellContext& ctx) {
                 uint32_t st = jp.status_ < 3 ? jp.status_ : 0;
 
                 auto name_lbl   = std::make_shared<TextWidget>(jp.name_[0] ? jp.name_ : "Unnamed", 11.0f);
-                name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                name_lbl->setColor(shellTheme().text);
                 auto status_lbl = std::make_shared<TextWidget>(kStatusStr[st], 10.0f);
                 status_lbl->setColor(kStatusColor[st]);
                 auto last_lbl   = std::make_shared<TextWidget>(
                     jp.last_run_[0] ? std::string("Last: ") + jp.last_run_ : "Never run", 10.0f);
-                last_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                last_lbl->setColor(shellTheme().textSecondary);
                 auto next_lbl   = std::make_shared<TextWidget>(
                     jp.next_run_[0] ? std::string("Next: ") + jp.next_run_ : "", 10.0f);
-                next_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                next_lbl->setColor(shellTheme().textSecondary);
 
                 auto id_str = std::make_shared<std::string>(jp.id_);
                 auto run_btn = std::make_shared<ButtonWidget>("Run Now");
@@ -1207,16 +1207,16 @@ void buildScheduledBackupsPanel(ShellContext& ctx) {
 // Refreshed on loop_tick%30. Behaviour identical to the former inline block.
 void buildNetworkSharesMountPanel(ShellContext& ctx) {
     ctx.nsm_hdr_lbl    = std::make_shared<TextWidget>("\xf0\x9f\x97\x82 Network Shares", 14.0f);
-    ctx.nsm_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.nsm_hdr_lbl->setColor(shellTheme().text);
     ctx.nsm_count_lbl  = std::make_shared<TextWidget>("", 11.0f);
-    ctx.nsm_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.nsm_count_lbl->setColor(shellTheme().textSecondary);
     ctx.ns_col         = std::make_shared<FlexColumn>();
     ctx.ns_col->setGap(4);
     ctx.ns_form_col    = std::make_shared<FlexColumn>();
     ctx.ns_form_col->setGap(4);
     ctx.ns_form_col->setVisibility(false);
     ctx.ns_status_lbl  = std::make_shared<TextWidget>("", 10.0f);
-    ctx.ns_status_lbl->setColor({0.55f, 0.55f, 0.58f, 1.0f});
+    ctx.ns_status_lbl->setColor(shellTheme().textSecondary);
     ctx.rebuild_ns     = std::make_shared<std::function<void()>>();
 
     // Mount form inputs
@@ -1257,7 +1257,7 @@ void buildNetworkSharesMountPanel(ShellContext& ctx) {
             auto share = ns_share_input->getText();
             if (host.empty() || share.empty()) {
                 ns_status_lbl->setText("Host and share are required");
-                ns_status_lbl->setColor({0.92f, 0.35f, 0.30f, 1.0f});
+                ns_status_lbl->setColor(shellTheme().danger);
                 return;
             }
             NetworkShareMountRequest req{};
@@ -1293,11 +1293,11 @@ void buildNetworkSharesMountPanel(ShellContext& ctx) {
                             st == ENOTDIR ? "Mount point must be your own folder" :
                             st == ENOTSUP ? "Put SMB passwords in ~/.nsmbrc" :
                                             "Check host / share / user");
-                        ns_status_lbl->setColor({0.95f, 0.40f, 0.40f, 1.0f});
+                        ns_status_lbl->setColor(shellTheme().danger);
                         return;
                     }
                     ns_status_lbl->setText("Mounting\xe2\x80\xa6");
-                    ns_status_lbl->setColor({0.30f, 0.85f, 0.45f, 1.0f});
+                    ns_status_lbl->setColor(shellTheme().success);
                     ns_form_col->setVisibility(false);
                     if (rebuild_ns && *rebuild_ns) (*rebuild_ns)();
                 });
@@ -1355,7 +1355,7 @@ void buildNetworkSharesMountPanel(ShellContext& ctx) {
                         pf->col->clearChildren();
                         if (p.total_ == 0) {
                             auto e = std::make_shared<TextWidget>("No shares configured", 11.0f);
-                            e->setColor({0.55f, 0.55f, 0.58f, 1.0f});
+                            e->setColor(shellTheme().textSecondary);
                             pf->col->addChild(e);
                         }
                         pf->count_lbl->setText(p.total_ > 0
@@ -1432,7 +1432,7 @@ void buildNetworkSharesMountPanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildRecentFilesPanel(ShellContext& ctx) {
     ctx.rf_hdr_lbl = std::make_shared<TextWidget>("📂 Recent Files", 14.0f);
-    ctx.rf_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.rf_hdr_lbl->setColor(shellTheme().text);
     ctx.rf_col = std::make_shared<FlexColumn>();
     ctx.rf_col->setGap(4);
     ctx.rebuild_rf = std::make_shared<std::function<void()>>();
@@ -1449,9 +1449,9 @@ void buildRecentFilesPanel(ShellContext& ctx) {
             if (home && dir.starts_with(home)) dir = "~" + dir.substr(std::strlen(home));
             if (dir.size() > 32) dir = "…" + dir.substr(dir.size() - 31);
             auto name_lbl = std::make_shared<TextWidget>(n, 12.0f);
-            name_lbl->setColor({0.92f, 0.92f, 0.95f, 1.0f});
+            name_lbl->setColor(shellTheme().text);
             auto path_lbl = std::make_shared<TextWidget>(dir, 10.0f);
-            path_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+            path_lbl->setColor(shellTheme().textSecondary);
             auto info_col = std::make_shared<FlexColumn>(
                 std::vector<std::shared_ptr<Widget>>{name_lbl, path_lbl});
             info_col->setGap(1);
@@ -1480,7 +1480,7 @@ void buildRecentFilesPanel(ShellContext& ctx) {
         }
         if (count == 0) {
             auto empty = std::make_shared<TextWidget>("No recent files", 11.0f);
-            empty->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+            empty->setColor(shellTheme().textSecondary);
             rf_col->addChild(empty);
         }
     };

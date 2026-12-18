@@ -20,9 +20,9 @@
 // the escaping envvar_form_row. Behaviour is identical to the former inline block.
 void buildEnvVarsPanel(ShellContext& ctx) {
     ctx.envvar_hdr_lbl  = std::make_shared<TextWidget>("\xf0\x9f\x8c\x90 Environment", 14.0f);
-    ctx.envvar_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.envvar_hdr_lbl->setColor(shellTheme().text);
     ctx.envvar_count_lbl = std::make_shared<TextWidget>("0 vars", 11.0f);
-    ctx.envvar_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.envvar_count_lbl->setColor(shellTheme().textSecondary);
     ctx.envvar_col      = std::make_shared<FlexColumn>();
 
     // "Set Var" form pinned at top of the AC card
@@ -61,11 +61,11 @@ void buildEnvVarsPanel(ShellContext& ctx) {
                         key_lbl->setColor({0.50f, 0.70f, 0.95f, 1.0f});
 
                         auto eq_lbl  = std::make_shared<TextWidget>("=", 11.0f);
-                        eq_lbl->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                        eq_lbl->setColor(shellTheme().textSecondary);
 
                         auto val_lbl = std::make_shared<TextWidget>(
                             std::string(e.value_), 11.0f);
-                        val_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+                        val_lbl->setColor(shellTheme().textSecondary);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -79,7 +79,7 @@ void buildEnvVarsPanel(ShellContext& ctx) {
 
                         if (e.readonly_) {
                             auto lock_lbl = std::make_shared<TextWidget>("\xf0\x9f\x94\x92", 11.0f);
-                            lock_lbl->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                            lock_lbl->setColor(shellTheme().textSecondary);
                             row->addChild(lock_lbl);
                         } else {
                                 std::string key_str(e.key_);
@@ -148,9 +148,9 @@ void buildEnvVarsPanel(ShellContext& ctx) {
 // closure. Behaviour identical to the former inline block.
 void buildCapturesPanel(ShellContext& ctx) {
     ctx.cap_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\xb8 Captures", 14.0f);
-    ctx.cap_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.cap_hdr_lbl->setColor(shellTheme().text);
     ctx.cap_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.cap_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.cap_count_lbl->setColor(shellTheme().textSecondary);
     ctx.cap_col       = std::make_shared<FlexColumn>();
     ctx.cap_col->setGap(6);
 
@@ -213,10 +213,10 @@ void buildCapturesPanel(ShellContext& ctx) {
                             auto badge = std::make_shared<TextWidget>(
                                 is_recording ? "REC" : "IMG", 10.0f);
                             badge->setColor(is_recording
-                                ? Color{0.85f, 0.35f, 0.35f, 1.0f}
+                                ? shellTheme().danger
                                 : Color{0.40f, 0.65f, 0.95f, 1.0f});
                             auto name_lbl = std::make_shared<TextWidget>(fname, 11.0f);
-                            name_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                            name_lbl->setColor(shellTheme().text);
                             top->addChild(badge);
                             top->addChild(name_lbl);
 
@@ -224,10 +224,10 @@ void buildCapturesPanel(ShellContext& ctx) {
                             auto meta = std::make_shared<FlexRow>();
                             meta->setGap(8);
                             auto ts_lbl = std::make_shared<TextWidget>(ts, 10.0f);
-                            ts_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                            ts_lbl->setColor(shellTheme().textSecondary);
                             auto sz_lbl = std::make_shared<TextWidget>(
                                 std::format("{}KB", size_k), 10.0f);
-                            sz_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                            sz_lbl->setColor(shellTheme().textSecondary);
                             meta->addChild(ts_lbl);
                             meta->addChild(sz_lbl);
                             meta->addChild(std::make_shared<Spacer>(1, 1, true));
@@ -270,8 +270,8 @@ void buildCapturesPanel(ShellContext& ctx) {
                         cf->count_lbl->setText(n == 0 ? "No captures"
                             : std::format("{} capture{}", n, n != 1 ? "s" : ""));
                         cf->count_lbl->setColor(n == 0
-                            ? Color{0.55f, 0.55f, 0.60f, 1.0f}
-                            : Color{0.40f, 0.75f, 0.55f, 1.0f});
+                            ? shellTheme().textSecondary
+                            : shellTheme().success);
 
                         if (cp.has_more_ && cf->fetch)
                             (*cf->fetch)(page + 1);
@@ -293,9 +293,9 @@ void buildCapturesPanel(ShellContext& ctx) {
 // so they escape to ctx. Behaviour identical to the former inline block.
 void buildTextReplacementPanel(ShellContext& ctx) {
     ctx.txtrep_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x8c\xa8 Text Replacement", 14.0f);
-    ctx.txtrep_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.txtrep_hdr_lbl->setColor(shellTheme().text);
     ctx.txtrep_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.txtrep_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.txtrep_count_lbl->setColor(shellTheme().textSecondary);
     ctx.txtrep_col       = std::make_shared<FlexColumn>();
     ctx.txtrep_col->setGap(8);
 
@@ -329,7 +329,7 @@ void buildTextReplacementPanel(ShellContext& ctx) {
 
                 auto shortcut_lbl = std::make_shared<TextWidget>(
                     std::string(tp.shortcut_) + " \xe2\x86\x92 " + tp.phrase_, 11.0f);
-                shortcut_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                shortcut_lbl->setColor(shellTheme().text);
 
                 uint32_t id_val = tp.entry_id_;
                 auto delete_btn = std::make_shared<ButtonWidget>("Delete");
@@ -371,7 +371,7 @@ void buildTextReplacementPanel(ShellContext& ctx) {
     ctx.txtrep_phrase_input = std::make_shared<TextInputWidget>();
     ctx.txtrep_phrase_input->setPlaceholder("Phrase (e.g. On my way!)");
     ctx.txtrep_add_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.txtrep_add_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    ctx.txtrep_add_status_lbl->setColor(shellTheme().success);
 
     ctx.txtrep_add_btn = std::make_shared<ButtonWidget>("+ Add");
     ctx.txtrep_add_btn->setFixedSize(70, 24);
@@ -407,9 +407,9 @@ void buildTextReplacementPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildAppTimeLimitsPanel(ShellContext& ctx) {
     ctx.applimit_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x8f\xb3 App Time Limits", 14.0f);
-    ctx.applimit_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.applimit_hdr_lbl->setColor(shellTheme().text);
     ctx.applimit_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.applimit_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.applimit_count_lbl->setColor(shellTheme().textSecondary);
     ctx.applimit_col       = std::make_shared<FlexColumn>();
     ctx.applimit_col->setGap(8);
 
@@ -443,13 +443,13 @@ void buildAppTimeLimitsPanel(ShellContext& ctx) {
 
                 auto name_lbl = std::make_shared<TextWidget>(
                     lp.app_name_[0] ? lp.app_name_ : "Unknown App", 11.0f);
-                name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                name_lbl->setColor(shellTheme().text);
 
                 auto usage_lbl = std::make_shared<TextWidget>(
                     std::format("{} / {} min today", lp.used_minutes_today_, lp.limit_minutes_),
                     10.0f);
                 usage_lbl->setColor(lp.used_minutes_today_ >= lp.limit_minutes_
-                    ? Color{0.90f, 0.45f, 0.35f, 1.0f} : Color{0.55f, 0.55f, 0.60f, 1.0f});
+                    ? Color{0.90f, 0.45f, 0.35f, 1.0f} : shellTheme().textSecondary);
 
                 auto app_name_val = std::make_shared<std::string>(lp.app_name_);
                 auto remove_btn = std::make_shared<ButtonWidget>("Remove");
@@ -493,7 +493,7 @@ void buildAppTimeLimitsPanel(ShellContext& ctx) {
     ctx.applimit_min_input = std::make_shared<TextInputWidget>();
     ctx.applimit_min_input->setPlaceholder("Minutes/day");
     ctx.applimit_add_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.applimit_add_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    ctx.applimit_add_status_lbl->setColor(shellTheme().success);
 
     ctx.applimit_add_btn = std::make_shared<ButtonWidget>("+ Add");
     ctx.applimit_add_btn->setFixedSize(70, 24);
@@ -529,9 +529,9 @@ void buildAppTimeLimitsPanel(ShellContext& ctx) {
 // and posts SetSound). Behaviour identical to the former inline block.
 void buildNotifSoundsPanel(ShellContext& ctx) {
     ctx.notifsnd_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x94 Notification Sounds", 14.0f);
-    ctx.notifsnd_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.notifsnd_hdr_lbl->setColor(shellTheme().text);
     ctx.notifsnd_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.notifsnd_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.notifsnd_count_lbl->setColor(shellTheme().textSecondary);
     ctx.notifsnd_col       = std::make_shared<FlexColumn>();
     ctx.notifsnd_col->setGap(8);
 
@@ -569,11 +569,11 @@ void buildNotifSoundsPanel(ShellContext& ctx) {
 
                 auto name_lbl = std::make_shared<TextWidget>(
                     sp.app_name_[0] ? sp.app_name_ : "Unknown App", 11.0f);
-                name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                name_lbl->setColor(shellTheme().text);
 
                 auto sound_lbl = std::make_shared<TextWidget>(
                     kSoundNames[*sound_id], 10.0f);
-                sound_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                sound_lbl->setColor(shellTheme().textSecondary);
 
                 auto app_name_val = std::make_shared<std::string>(sp.app_name_);
                 auto cycle_btn = std::make_shared<ButtonWidget>("Cycle");
@@ -618,9 +618,9 @@ void buildNotifSoundsPanel(ShellContext& ctx) {
 // posts SetItem). Behaviour identical to the former inline block.
 void buildLoginItemsPanel(ShellContext& ctx) {
     ctx.litem_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x9a\x80 Login Items", 14.0f);
-    ctx.litem_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.litem_hdr_lbl->setColor(shellTheme().text);
     ctx.litem_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.litem_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.litem_count_lbl->setColor(shellTheme().textSecondary);
     ctx.litem_col       = std::make_shared<FlexColumn>();
     ctx.litem_col->setGap(8);
 
@@ -656,11 +656,11 @@ void buildLoginItemsPanel(ShellContext& ctx) {
 
                 auto name_lbl = std::make_shared<TextWidget>(
                     lp.app_name_[0] ? lp.app_name_ : "Unknown App", 11.0f);
-                name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                name_lbl->setColor(shellTheme().text);
 
                 auto state_lbl = std::make_shared<TextWidget>(
                     *enabled ? "On" : "Off", 10.0f);
-                state_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                state_lbl->setColor(shellTheme().textSecondary);
 
                 auto app_name_val = std::make_shared<std::string>(lp.app_name_);
                 auto toggle_btn = std::make_shared<ButtonWidget>("Toggle");
@@ -706,9 +706,9 @@ void buildLoginItemsPanel(ShellContext& ctx) {
 // block.
 void buildTrustedDevicesPanel(ShellContext& ctx) {
     ctx.tdev_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x90 Known Bluetooth Devices", 14.0f);
-    ctx.tdev_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.tdev_hdr_lbl->setColor(shellTheme().text);
     ctx.tdev_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.tdev_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.tdev_count_lbl->setColor(shellTheme().textSecondary);
     ctx.tdev_col       = std::make_shared<FlexColumn>();
     ctx.tdev_col->setGap(8);
 
@@ -743,7 +743,7 @@ void buildTrustedDevicesPanel(ShellContext& ctx) {
 
                 auto name_lbl = std::make_shared<TextWidget>(
                     dp.device_name_[0] ? dp.device_name_ : "Unknown Device", 11.0f);
-                name_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                name_lbl->setColor(shellTheme().text);
 
 
 
@@ -772,9 +772,9 @@ void buildTrustedDevicesPanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildKeyboardShortcutsPanel(ShellContext& ctx) {
     ctx.kbsc_hdr_lbl   = std::make_shared<TextWidget>("\xe2\x8c\xa8 Keyboard Shortcuts", 14.0f);
-    ctx.kbsc_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.kbsc_hdr_lbl->setColor(shellTheme().text);
     ctx.kbsc_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.kbsc_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.kbsc_count_lbl->setColor(shellTheme().textSecondary);
     ctx.kbsc_col       = std::make_shared<FlexColumn>();
     ctx.kbsc_col->setGap(8);
 
@@ -810,11 +810,11 @@ void buildKeyboardShortcutsPanel(ShellContext& ctx) {
 
                 auto action_lbl = std::make_shared<TextWidget>(
                     kp.action_[0] ? kp.action_ : "Unknown", 11.0f);
-                action_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                action_lbl->setColor(shellTheme().text);
 
                 auto binding_lbl = std::make_shared<TextWidget>(
                     kp.binding_[0] ? kp.binding_ : "\xe2\x80\x94", 10.0f);
-                binding_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                binding_lbl->setColor(shellTheme().textSecondary);
 
                 auto action_val = std::make_shared<std::string>(kp.action_);
                 auto toggle_btn = std::make_shared<ButtonWidget>(*enabled ? "On" : "Off");
@@ -859,9 +859,9 @@ void buildKeyboardShortcutsPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildDefaultAppsPanel(ShellContext& ctx) {
     ctx.dapp_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\x82 Default Apps", 14.0f);
-    ctx.dapp_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.dapp_hdr_lbl->setColor(shellTheme().text);
     ctx.dapp_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.dapp_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.dapp_count_lbl->setColor(shellTheme().textSecondary);
     ctx.dapp_col       = std::make_shared<FlexColumn>();
     ctx.dapp_col->setGap(8);
 
@@ -895,11 +895,11 @@ void buildDefaultAppsPanel(ShellContext& ctx) {
 
                 auto cat_lbl = std::make_shared<TextWidget>(
                     ap.category_[0] ? ap.category_ : "Unknown", 11.0f);
-                cat_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                cat_lbl->setColor(shellTheme().text);
 
                 auto handler_lbl = std::make_shared<TextWidget>(
                     ap.handler_[0] ? ap.handler_ : "\xe2\x80\x94", 10.0f);
-                handler_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+                handler_lbl->setColor(shellTheme().textSecondary);
 
                 auto category_val = std::make_shared<std::string>(ap.category_);
                 auto cycle_btn = std::make_shared<ButtonWidget>("Cycle");
@@ -942,9 +942,9 @@ void buildDefaultAppsPanel(ShellContext& ctx) {
 // former inline block.
 void buildRemindersPanel(ShellContext& ctx) {
     ctx.rem_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x94\x94 Reminders", 14.0f);
-    ctx.rem_hdr_lbl->setColor({0.85f, 0.85f, 0.92f, 1.0f});
+    ctx.rem_hdr_lbl->setColor(shellTheme().text);
     ctx.rem_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.rem_count_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.rem_count_lbl->setColor(shellTheme().textSecondary);
     ctx.rem_col       = std::make_shared<FlexColumn>();
     ctx.rem_col->setGap(6);
 
@@ -978,18 +978,18 @@ void buildRemindersPanel(ShellContext& ctx) {
 
                 auto title_lbl = std::make_shared<TextWidget>(
                     rp.title_[0] ? rp.title_ : "(no title)", 11.0f);
-                title_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                title_lbl->setColor(shellTheme().text);
 
                 auto due_lbl = std::make_shared<TextWidget>(
                     rp.due_[0] ? rp.due_ : "", 10.0f);
                 due_lbl->setColor(rp.overdue_
-                    ? Color{0.85f, 0.35f, 0.35f, 1.0f}
-                    : Color{0.55f, 0.55f, 0.60f, 1.0f});
+                    ? shellTheme().danger
+                    : shellTheme().textSecondary);
 
                 // Overdue badge
                 auto overdue_badge = std::make_shared<TextWidget>(
                     rp.overdue_ ? "Overdue" : "", 10.0f);
-                overdue_badge->setColor({0.85f, 0.30f, 0.30f, 1.0f});
+                overdue_badge->setColor(shellTheme().danger);
 
                 auto id_str = std::make_shared<std::string>(rp.id_);
                 auto done_btn = std::make_shared<ButtonWidget>("\xe2\x9c\x93 Done");
@@ -1043,7 +1043,7 @@ void buildRemindersPanel(ShellContext& ctx) {
 void buildClipboardHistoryPanel(ShellContext& ctx) {
     ctx.clip_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\x8b Clipboard History", 14.0f);
     ctx.clip_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.clip_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.clip_count_lbl->setColor(shellTheme().textSecondary);
     ctx.clip_col       = std::make_shared<FlexColumn>();
     ctx.clip_col->setGap(4);
 
@@ -1097,7 +1097,7 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
                             preview = preview.substr(0, cut) + "\xe2\x80\xa6";
                         }
                         auto prev_lbl = std::make_shared<TextWidget>(preview, 10.0f);
-                        prev_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        prev_lbl->setColor(shellTheme().text);
                         prev_lbl->setFlexGrow(1.0f);
 
                         // Timestamp: relative label
@@ -1108,7 +1108,7 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
                                        : age < 86400 ? std::format("{}h ago", age / 3600)
                                        :               std::format("{}d ago", age / 86400);
                         auto ts_lbl = std::make_shared<TextWidget>(ts, 10.0f);
-                        ts_lbl->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                        ts_lbl->setColor(shellTheme().textSecondary);
 
                         uint32_t id = pg.entry_.id_;
                         auto paste_btn = std::make_shared<ButtonWidget>("Copy",
@@ -1135,7 +1135,7 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
                     }
                     if (!pg.valid_ && page == 0) {
                         auto empty = std::make_shared<TextWidget>("No history yet", 10.0f);
-                        empty->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                     } else if (pg.has_more_) {
                         if (auto p = pf_weak.lock()) p->fetch(page + 1);
@@ -1155,7 +1155,7 @@ void buildClipboardHistoryPanel(ShellContext& ctx) {
 void buildScreenshotGalleryPanel(ShellContext& ctx) {
     ctx.scap_hdr_lbl   = std::make_shared<TextWidget>("\xf0\x9f\x93\xb8 Screenshots", 14.0f);
     ctx.scap_count_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.scap_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.scap_count_lbl->setColor(shellTheme().textSecondary);
     ctx.scap_col       = std::make_shared<FlexColumn>();
     ctx.scap_col->setGap(4);
 
@@ -1211,12 +1211,12 @@ void buildScreenshotGalleryPanel(ShellContext& ctx) {
                         if (fname.size() > 32) fname = fname.substr(0, 31) + "\xe2\x80\xa6";
 
                         auto name_lbl = std::make_shared<TextWidget>(fname, 10.0f);
-                        name_lbl->setColor({0.80f, 0.80f, 0.85f, 1.0f});
+                        name_lbl->setColor(shellTheme().text);
                         name_lbl->setFlexGrow(1.0f);
 
                         auto dim_lbl = std::make_shared<TextWidget>(
                             std::format("{}x{}", pg.width_, pg.height_), 10.0f);
-                        dim_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        dim_lbl->setColor(shellTheme().textSecondary);
 
                         std::string captured_path(pg.path_);
                         auto del_btn = std::make_shared<ButtonWidget>("\xe2\x9c\x95",
@@ -1244,7 +1244,7 @@ void buildScreenshotGalleryPanel(ShellContext& ctx) {
                     }
                     if (!pg.valid_ && page == 0) {
                         auto empty = std::make_shared<TextWidget>("No captures yet", 10.0f);
-                        empty->setColor({0.40f, 0.40f, 0.45f, 1.0f});
+                        empty->setColor(shellTheme().textSecondary);
                         pf->col->addChild(empty);
                     } else if (pg.has_more_) {
                         if (auto p = pf_weak.lock()) p->fetch(page + 1);
@@ -1266,7 +1266,7 @@ void buildScreenshotGalleryPanel(ShellContext& ctx) {
 void buildUpcomingEventsPanel(ShellContext& ctx) {
     ctx.uev_hdr_lbl    = std::make_shared<TextWidget>("\xf0\x9f\x93\x85 Upcoming Events", 14.0f);
     ctx.uev_count_lbl  = std::make_shared<TextWidget>("", 11.0f);
-    ctx.uev_count_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.uev_count_lbl->setColor(shellTheme().textSecondary);
     ctx.uev_col        = std::make_shared<FlexColumn>();
     ctx.uev_col->setGap(5);
 
@@ -1371,7 +1371,7 @@ void buildUpcomingEventsPanel(ShellContext& ctx) {
 
                             auto title_lbl = std::make_shared<TextWidget>(
                                 std::string(ep.title_), 11.0f);
-                            title_lbl->setColor({0.85f, 0.85f, 0.90f, 1.0f});
+                            title_lbl->setColor(shellTheme().text);
                             title_lbl->setFlexGrow(1.0f);
 
                             // Day badge when range > today
@@ -1380,7 +1380,7 @@ void buildUpcomingEventsPanel(ShellContext& ctx) {
                             if (pf->range > 0) {
                                 auto day_lbl = std::make_shared<TextWidget>(
                                     std::format("{:02d}", ep.day_), 10.0f);
-                                day_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+                                day_lbl->setColor(shellTheme().textSecondary);
                                 day_lbl->setFixedSize(20, 16);
                                 row_widgets.insert(row_widgets.begin(), day_lbl);
                                 row_widgets.insert(row_widgets.begin() + 1,
@@ -1394,7 +1394,7 @@ void buildUpcomingEventsPanel(ShellContext& ctx) {
                     if (!ep.valid_ && ep.page_ == 0) {
                         // No events at all
                         auto no_ev = std::make_shared<TextWidget>("No events", 10.0f);
-                        no_ev->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+                        no_ev->setColor(shellTheme().textSecondary);
                         pf->col->addChild(no_ev);
                         pf->count->setText("0 events");
                     } else if (!ep.valid_ || (ep.page_ + 1 >= ep.total_ && ep.total_ > 0)) {
@@ -1418,21 +1418,21 @@ void buildUpcomingEventsPanel(ShellContext& ctx) {
 // the former inline stubs.
 void buildAcStubSections(ShellContext& ctx) {
     ctx.audio_vol_hdr_lbl = std::make_shared<TextWidget>("🔊 App Volume", 14.0f);
-    ctx.audio_vol_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.audio_vol_hdr_lbl->setColor(shellTheme().text);
     ctx.audio_vol_col = std::make_shared<FlexColumn>();
     ctx.audio_vol_col->setGap(4);
     ctx.rebuild_audio_vol = std::make_shared<std::function<void()>>();
 
     // Screen time section
     ctx.screen_time_hdr_lbl = std::make_shared<TextWidget>("⏱ Screen Time — Today", 14.0f);
-    ctx.screen_time_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.screen_time_hdr_lbl->setColor(shellTheme().text);
     ctx.screen_time_col = std::make_shared<FlexColumn>();
     ctx.screen_time_col->setGap(2);
     ctx.rebuild_screen_time = std::make_shared<std::function<void()>>();
 
     // DND priority apps section
     ctx.dnd_exc_hdr_lbl = std::make_shared<TextWidget>("★ Priority Apps (bypass DND)", 14.0f);
-    ctx.dnd_exc_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.dnd_exc_hdr_lbl->setColor(shellTheme().text);
     ctx.dnd_exc_col = std::make_shared<FlexColumn>();
     ctx.dnd_exc_col->setGap(2);
     ctx.rebuild_dnd_exc = std::make_shared<std::function<void()>>();
@@ -1453,7 +1453,7 @@ void buildLocationServicesTogglePanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.loc_count_lbl = std::make_shared<TextWidget>("0 apps", 11.0f);
-    ctx.loc_count_lbl->setColor({0.6f, 0.6f, 0.6f, 1.0f});
+    ctx.loc_count_lbl->setColor(shellTheme().textSecondary);
     ctx.loc_last_lbl  = std::make_shared<TextWidget>("", 10.0f);
     ctx.loc_last_lbl->setColor({0.55f, 0.75f, 0.95f, 1.0f});
     ctx.update_loc_ui = [loc_switch = ctx.loc_switch, loc_count_lbl = ctx.loc_count_lbl,
@@ -1475,7 +1475,7 @@ void buildLocationServicesTogglePanel(ShellContext& ctx) {
 void buildNtpTogglePanel(ShellContext& ctx) {
     ctx.ntp_switch     = std::make_shared<SwitchWidget>(true);
     ctx.ntp_status_lbl = std::make_shared<TextWidget>("Synced", 11.0f);
-    ctx.ntp_status_lbl->setColor({0.35f, 0.80f, 0.45f, 1.0f});
+    ctx.ntp_status_lbl->setColor(shellTheme().success);
     ctx.ntp_server_lbl = std::make_shared<TextWidget>("", 10.0f);
     ctx.ntp_server_lbl->setColor({0.45f, 0.65f, 0.90f, 1.0f});
 
@@ -1484,7 +1484,7 @@ void buildNtpTogglePanel(ShellContext& ctx) {
         ntp_switch->setValue(st.enabled_ != 0);
         if (!st.enabled_) {
             ntp_status_lbl->setText("Disabled");
-            ntp_status_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+            ntp_status_lbl->setColor(shellTheme().textSecondary);
             ntp_server_lbl->setText("");
             return;
         }
@@ -1493,10 +1493,10 @@ void buildNtpTogglePanel(ShellContext& ctx) {
                 ? "Synced"
                 : std::format("Synced {:+}ms", st.drift_ms_);
             ntp_status_lbl->setText(drift);
-            ntp_status_lbl->setColor({0.35f, 0.80f, 0.45f, 1.0f});
+            ntp_status_lbl->setColor(shellTheme().success);
         } else {
             ntp_status_lbl->setText("Unsynced");
-            ntp_status_lbl->setColor({0.95f, 0.72f, 0.20f, 1.0f});
+            ntp_status_lbl->setColor(shellTheme().warning);
         }
         ntp_server_lbl->setText(st.server_[0] ? std::string(st.server_) : "");
     };
@@ -1504,8 +1504,8 @@ void buildNtpTogglePanel(ShellContext& ctx) {
     ctx.ntp_switch->setOnChanged([ntp_status_lbl = ctx.ntp_status_lbl, ntp_server_lbl = ctx.ntp_server_lbl](bool on) {
         ntp_status_lbl->setText(on ? "Starting…" : "Disabled");
         ntp_status_lbl->setColor(on
-            ? Color{0.95f, 0.72f, 0.20f, 1.0f}
-            : Color{0.50f, 0.50f, 0.55f, 1.0f});
+            ? shellTheme().warning
+            : shellTheme().textSecondary);
         if (!on) ntp_server_lbl->setText("");
         if (!g_shell_xbus) return;
         NtpRequest req{};
@@ -1524,11 +1524,11 @@ void buildNtpTogglePanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildMediaPlaybackPanel(ShellContext& ctx) {
     ctx.mp_title_lbl    = std::make_shared<TextWidget>("Nothing playing", 12.0f);
-    ctx.mp_title_lbl->setColor({0.92f, 0.92f, 0.95f, 1.0f});
+    ctx.mp_title_lbl->setColor(shellTheme().text);
     ctx.mp_artist_lbl   = std::make_shared<TextWidget>("", 10.0f);
-    ctx.mp_artist_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.mp_artist_lbl->setColor(shellTheme().textSecondary);
     ctx.mp_progress_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.mp_progress_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+    ctx.mp_progress_lbl->setColor(shellTheme().textSecondary);
 
     ctx.mp_playing = std::make_shared<bool>(false);
 
@@ -1592,7 +1592,7 @@ void buildMediaPlaybackPanel(ShellContext& ctx) {
 // capture the shared_ptrs by value).
 void buildPrivacyPanel(ShellContext& ctx) {
     ctx.cam_status_lbl = std::make_shared<TextWidget>("Allowed", 11.0f);
-    ctx.cam_status_lbl->setColor({0.3f, 0.9f, 0.5f, 1.0f});
+    ctx.cam_status_lbl->setColor(shellTheme().success);
     ctx.cam_block_btn = std::make_shared<ButtonWidget>("Block", []() {
         if (!g_shell_xbus) return;
         PrivacyDeviceRequest req{};
@@ -1626,7 +1626,7 @@ void buildPrivacyPanel(ShellContext& ctx) {
     ctx.cam_row->setAlignment(Alignment::Center);
 
     ctx.mic_status_lbl = std::make_shared<TextWidget>("Allowed", 11.0f);
-    ctx.mic_status_lbl->setColor({0.3f, 0.9f, 0.5f, 1.0f});
+    ctx.mic_status_lbl->setColor(shellTheme().success);
     ctx.mic_block_btn = std::make_shared<ButtonWidget>("Block", []() {
         if (!g_shell_xbus) return;
         PrivacyDeviceRequest req{};
@@ -1667,30 +1667,30 @@ void buildPrivacyPanel(ShellContext& ctx) {
         // Camera
         if (st.camera_blocked_) {
             cam_status_lbl->setText("Blocked");
-            cam_status_lbl->setColor({0.85f, 0.35f, 0.35f, 1.0f});
+            cam_status_lbl->setColor(shellTheme().danger);
             cam_block_btn->setVisibility(false);
             cam_allow_btn->setVisibility(true);
         } else {
             cam_status_lbl->setText(st.camera_app_[0]
                 ? std::string("In use: ") + st.camera_app_ : "Allowed");
             cam_status_lbl->setColor(st.camera_app_[0]
-                ? Color{0.95f, 0.65f, 0.20f, 1.0f}
-                : Color{0.30f, 0.90f, 0.50f, 1.0f});
+                ? shellTheme().warning
+                : shellTheme().success);
             cam_block_btn->setVisibility(true);
             cam_allow_btn->setVisibility(false);
         }
         // Microphone
         if (st.mic_blocked_) {
             mic_status_lbl->setText("Blocked");
-            mic_status_lbl->setColor({0.85f, 0.35f, 0.35f, 1.0f});
+            mic_status_lbl->setColor(shellTheme().danger);
             mic_block_btn->setVisibility(false);
             mic_allow_btn->setVisibility(true);
         } else {
             mic_status_lbl->setText(st.mic_app_[0]
                 ? std::string("In use: ") + st.mic_app_ : "Allowed");
             mic_status_lbl->setColor(st.mic_app_[0]
-                ? Color{0.95f, 0.65f, 0.20f, 1.0f}
-                : Color{0.30f, 0.90f, 0.50f, 1.0f});
+                ? shellTheme().warning
+                : shellTheme().success);
             mic_block_btn->setVisibility(true);
             mic_allow_btn->setVisibility(false);
         }
@@ -1709,7 +1709,7 @@ void buildLocalePanel(ShellContext& ctx) {
     ctx.locale_btns    = std::make_shared<std::array<std::shared_ptr<ButtonWidget>,
                                                       kLocalePresetCount>>();
     ctx.locale_sub_lbl = std::make_shared<TextWidget>("en_US.UTF-8", 10.0f);
-    ctx.locale_sub_lbl->setColor({0.50f, 0.50f, 0.55f, 1.0f});
+    ctx.locale_sub_lbl->setColor(shellTheme().textSecondary);
 
     auto locale_hl = [locale_btns = ctx.locale_btns, locale_cur = ctx.locale_cur]() {
         for (uint32_t i = 0; i < kLocalePresetCount; ++i) {
@@ -1838,11 +1838,11 @@ void buildTimeZonePanel(ShellContext& ctx) {
 
     ctx.tz_idx      = std::make_shared<int>(0);
     ctx.tz_name_lbl = std::make_shared<TextWidget>("UTC", 11.0f);
-    ctx.tz_name_lbl->setColor({0.88f, 0.88f, 0.92f, 1.0f});
+    ctx.tz_name_lbl->setColor(shellTheme().text);
     ctx.tz_disp_lbl = std::make_shared<TextWidget>("UTC+0", 10.0f);
     ctx.tz_disp_lbl->setColor({0.45f, 0.65f, 0.90f, 1.0f});
     ctx.tz_time_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.tz_time_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.tz_time_lbl->setColor(shellTheme().textSecondary);
 
     ctx.tz_prev_btn = std::make_shared<ButtonWidget>("\xe2\x80\xb9");
     ctx.tz_next_btn = std::make_shared<ButtonWidget>("\xe2\x80\xba");
@@ -1901,7 +1901,7 @@ void buildNotifSchedulePanel(ShellContext& ctx) {
     ctx.nsch_alarms_sw     = std::make_shared<SwitchWidget>(true);
     ctx.nsch_weekend_sw    = std::make_shared<SwitchWidget>(false);
     ctx.nsch_status_lbl    = std::make_shared<TextWidget>("", 10.0f);
-    ctx.nsch_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    ctx.nsch_status_lbl->setColor(shellTheme().success);
     ctx.nsch_start_h_input->setPlaceholder("HH");
     ctx.nsch_start_h_input->setFixedSize(40, 28);
     ctx.nsch_start_m_input->setPlaceholder("MM");
@@ -1969,7 +1969,7 @@ void buildNotifSchedulePanel(ShellContext& ctx) {
 
 void buildFocusModePanel(ShellContext& ctx) {
     ctx.focus_status_lbl = std::make_shared<TextWidget>("Off", 11.0f);
-    ctx.focus_status_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+    ctx.focus_status_lbl->setColor(shellTheme().textSecondary);
 
     // Duration buttons: 25 min / 1 h / 4 h / ∞
     static constexpr std::array<const char*, 4> kFocusDurLabels  = {"25 m", "1 h", "4 h", "∞"};
@@ -2069,12 +2069,12 @@ void buildFocusModePanel(ShellContext& ctx) {
                     ? std::format("● {}h {:02}m left · {}", h, m, cat_str)
                     : std::format("● {} min left · {}", m, cat_str));
             }
-            focus_status_lbl->setColor({0.30f, 0.85f, 0.55f, 1.0f});
+            focus_status_lbl->setColor(shellTheme().success);
             focus_end_btn->setVisibility(true);
             focus_highlight_cat(static_cast<int>(st.category_));
         } else {
             focus_status_lbl->setText("Off");
-            focus_status_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+            focus_status_lbl->setColor(shellTheme().textSecondary);
             focus_end_btn->setVisibility(false);
         }
     };
@@ -2123,7 +2123,7 @@ void buildSystemTrayPanel(ShellContext& ctx) {
                     std::string tooltip   = pg.entry_.tooltip_;
 
                     auto icon_lbl = std::make_shared<TextWidget>(icon_text, 14.0f);
-                    icon_lbl->setColor({0.88f, 0.88f, 0.88f, 1.0f});
+                    icon_lbl->setColor(shellTheme().text);
 
                     auto btn = std::make_shared<ButtonWidget>(icon_lbl, [id]() {
                         if (!g_shell_xbus) return;
@@ -2148,13 +2148,13 @@ void buildSystemTrayPanel(ShellContext& ctx) {
 
 void buildContactSearchPanel(ShellContext& ctx) {
     ctx.contact_hdr_lbl = std::make_shared<TextWidget>("👤 Contacts", 14.0f);
-    ctx.contact_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.contact_hdr_lbl->setColor(shellTheme().text);
     ctx.contact_search_input = std::make_shared<TextInputWidget>();
     ctx.contact_search_input->setPlaceholder("Search by name, phone, email…");
     ctx.contact_results_col = std::make_shared<FlexColumn>();
     ctx.contact_results_col->setGap(3);
     auto contact_empty_lbl = std::make_shared<TextWidget>("Type to search contacts", 11.0f);
-    contact_empty_lbl->setColor({0.4f, 0.4f, 0.45f, 1.0f});
+    contact_empty_lbl->setColor(shellTheme().textSecondary);
     ctx.contact_results_col->addChild(contact_empty_lbl);
 
     // Wired in OnConnect so xbus is available
@@ -2180,7 +2180,7 @@ void buildNotesMiniPanel(ShellContext& ctx) {
     ctx.notes_mini_new_btn->setPadding(4);
     ctx.notes_mini_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         []{ auto t = std::make_shared<TextWidget>("Quick Notes", 14.0f);
-            t->setColor(0.6f, 0.6f, 0.65f, 1.0f); return t; }(),
+            t->setColor(shellTheme().textSecondary); return t; }(),
         std::make_shared<Spacer>(1, 1, true),
         ctx.notes_mini_new_btn
     });
@@ -2201,14 +2201,14 @@ void buildNotesMiniPanel(ShellContext& ctx) {
             card_col->setPadding(8);
             if (e.title_[0]) {
                 auto tl = std::make_shared<TextWidget>(std::string(e.title_), 12.0f);
-                tl->setColor(0.90f, 0.90f, 0.90f, 1.0f);
+                tl->setColor(shellTheme().text);
                 card_col->addChild(tl);
             }
             if (e.body_[0]) {
                 std::string preview(e.body_);
                 if (preview.size() > 60) preview = preview.substr(0, 57) + "...";
                 auto bl = std::make_shared<TextWidget>(preview, 11.0f);
-                bl->setColor(0.65f, 0.65f, 0.70f, 1.0f);
+                bl->setColor(shellTheme().textSecondary);
                 card_col->addChild(bl);
             }
             auto card = std::make_shared<ContainerWidget>(card_col);
@@ -2218,7 +2218,7 @@ void buildNotesMiniPanel(ShellContext& ctx) {
         }
         if (shown == 0) {
             auto lbl = std::make_shared<TextWidget>("No notes yet — press Super+N", 11.0f);
-            lbl->setColor(0.4f, 0.4f, 0.45f, 1.0f);
+            lbl->setColor(shellTheme().textSecondary);
             lbl->setPadding(4);
             notes_mini_col->addChild(lbl);
         }
@@ -2230,7 +2230,7 @@ void buildNotesMiniPanel(ShellContext& ctx) {
 // available. Behaviour is identical to the former inline block.
 void buildClipboardMiniPanel(ShellContext& ctx) {
     auto clip_ac_hdr_lbl = std::make_shared<TextWidget>("📋 Clipboard", 14.0f);
-    clip_ac_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    clip_ac_hdr_lbl->setColor(shellTheme().text);
     ctx.clip_ac_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         clip_ac_hdr_lbl
     });
@@ -2250,9 +2250,9 @@ void buildLocationServicesPanel(ShellContext& ctx) {
     auto loc_app_col     = std::make_shared<FlexColumn>();
     loc_app_col->setGap(4);
     auto loc_count_lbl_b   = std::make_shared<TextWidget>("", 11.0f);
-    loc_count_lbl_b->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    loc_count_lbl_b->setColor(shellTheme().textSecondary);
     auto loc_status_lbl  = std::make_shared<TextWidget>("", 10.0f);
-    loc_status_lbl->setColor({0.50f, 0.80f, 0.50f, 1.0f});
+    loc_status_lbl->setColor(shellTheme().success);
 
     ctx.update_loc_policy = [loc_master_sw](const LocationState& s) {
         loc_master_sw->setValue(s.enabled_ != 0);
@@ -2307,7 +2307,7 @@ void buildLocationServicesPanel(ShellContext& ctx) {
                 }};
                 uint32_t prec = ap.precision_ < 3 ? ap.precision_ : 0;
                 auto name_lbl = std::make_shared<TextWidget>(ap.name_[0] ? ap.name_ : ap.identifier_, 11.0f);
-                name_lbl->setColor({0.85f,0.85f,0.90f,1.0f});
+                name_lbl->setColor(shellTheme().text);
                 auto prec_lbl = std::make_shared<TextWidget>(kPrec[prec], 10.0f);
                 prec_lbl->setColor(kPrecColor[prec]);
                 // Cycle button: tap to rotate Off→Approx→Precise→Off
@@ -2359,11 +2359,11 @@ void buildLocationServicesPanel(ShellContext& ctx) {
 // the former inline block.
 void buildCalendarQuickAddPanel(ShellContext& ctx) {
     ctx.cal_add_hdr_lbl = std::make_shared<TextWidget>("📅 Quick Add Event", 14.0f);
-    ctx.cal_add_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.cal_add_hdr_lbl->setColor(shellTheme().text);
     ctx.cal_add_input  = std::make_shared<TextInputWidget>();
     ctx.cal_add_input->setPlaceholder("Meeting at 3pm  /  Call tomorrow 14:00");
     ctx.cal_add_status = std::make_shared<TextWidget>("", 11.0f);
-    ctx.cal_add_status->setColor({0.55f, 0.85f, 0.55f, 1.0f});
+    ctx.cal_add_status->setColor(shellTheme().success);
     auto cal_add_btn = std::make_shared<ButtonWidget>("+ Add",
         [cal_add_input = ctx.cal_add_input, cal_add_status = ctx.cal_add_status]() {
             std::string title; int h = 0, m = 0; bool tom = false;
@@ -2394,7 +2394,7 @@ void buildCalendarQuickAddPanel(ShellContext& ctx) {
                 {reinterpret_cast<const uint8_t*>(&ev), sizeof(ev)},
                 [cal_add_input, cal_add_status](const XBusMessage&) {
                     cal_add_input->setText("");
-                    cal_add_status->setColor({0.55f, 0.85f, 0.55f, 1.0f});
+                    cal_add_status->setColor(shellTheme().success);
                     cal_add_status->setText("✓ Event added");
                 });
         });
@@ -2407,14 +2407,14 @@ void buildCalendarQuickAddPanel(ShellContext& ctx) {
 
 void buildPomodoroPanel(ShellContext& ctx) {
     ctx.pomo_phase_lbl = std::make_shared<TextWidget>("Work", 11.0f);
-    ctx.pomo_phase_lbl->setColor({0.55f, 0.90f, 0.55f, 1.0f});
+    ctx.pomo_phase_lbl->setColor(shellTheme().success);
 
     ctx.pomo_cd_lbl = std::make_shared<TextWidget>("25:00", 26.0f);
     ctx.pomo_cd_lbl->setColor({1.0f, 1.0f, 1.0f, 1.0f});
     ctx.pomo_cd_lbl->setAlignment(Alignment::Center);
 
     ctx.pomo_tbar_w = std::make_shared<TextWidget>("🍅 25:00", 12.0f);
-    ctx.pomo_tbar_w->setColor({0.88f, 0.88f, 0.88f, 1.0f});
+    ctx.pomo_tbar_w->setColor(shellTheme().text);
     ctx.pomo_tbar_w->setVisibility(false);
 
     ctx.pomo_start_lbl = std::make_shared<TextWidget>("▶ Start", 12.0f);
@@ -2436,7 +2436,7 @@ void buildPomodoroPanel(ShellContext& ctx) {
             g_pomo_cycles.store(0);
             g_pomo_secs.store(kPomoWork);
             pomo_phase_lbl->setText("Work");
-            pomo_phase_lbl->setColor({0.55f, 0.90f, 0.55f, 1.0f});
+            pomo_phase_lbl->setColor(shellTheme().success);
             pomo_cd_lbl->setText("25:00");
             pomo_tbar_w->setText("🍅 25:00");
             pomo_tbar_w->setVisibility(false);
@@ -2461,7 +2461,7 @@ void buildPomodoroPanel(ShellContext& ctx) {
     // Wallpaper rotation controls
     ctx.wp_rotate_switch = std::make_shared<SwitchWidget>(false);
     ctx.wp_folder_lbl    = std::make_shared<TextWidget>("Folder: (none)", 11.0f);
-    ctx.wp_folder_lbl->setColor({0.55f, 0.55f, 0.60f, 1.0f});
+    ctx.wp_folder_lbl->setColor(shellTheme().textSecondary);
     ctx.wp_interval_lbl  = std::make_shared<TextWidget>("30 min", 12.0f);
 
     static constexpr std::pair<int,const char*> kWpIntervals[] = {
@@ -2511,7 +2511,7 @@ void buildPomodoroPanel(ShellContext& ctx) {
 // saveScratchNote(). Behaviour is identical to the former inline block.
 void buildScratchPadPanel(ShellContext& ctx) {
     auto scratch_hdr_lbl = std::make_shared<TextWidget>("📝 Scratch Pad", 14.0f);
-    scratch_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    scratch_hdr_lbl->setColor(shellTheme().text);
     ctx.scratch_input = std::make_shared<TextInputWidget>();
     ctx.scratch_input->setPlaceholder("Type a quick note…");
     auto scratch_clear_btn = std::make_shared<ButtonWidget>("Clear", [scratch_input = ctx.scratch_input]() {
@@ -2539,7 +2539,7 @@ void buildScratchPadPanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildWeatherForecastPanel(ShellContext& ctx) {
     ctx.forecast_hdr_lbl = std::make_shared<TextWidget>("🌤 3-Day Forecast", 14.0f);
-    ctx.forecast_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.forecast_hdr_lbl->setColor(shellTheme().text);
 
     // Per-card label arrays — captured by rebuild_forecast wired in OnConnect
     ctx.forecast_day_lbls  = std::make_shared<std::array<std::shared_ptr<TextWidget>, 3>>();
@@ -2551,7 +2551,7 @@ void buildWeatherForecastPanel(ShellContext& ctx) {
     ctx.forecast_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
     for (int fi = 0; fi < 3; ++fi) {
         auto day_lbl  = std::make_shared<TextWidget>(kDayNames[fi], 10.0f);
-        day_lbl->setColor({0.65f, 0.65f, 0.70f, 1.0f});
+        day_lbl->setColor(shellTheme().textSecondary);
         day_lbl->setAlignment(Alignment::Center);
         auto icon_lbl = std::make_shared<TextWidget>("⋯", 18.0f);
         icon_lbl->setAlignment(Alignment::Center);
@@ -2581,7 +2581,7 @@ void buildWeatherForecastPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildQuickTimerPanel(ShellContext& ctx) {
     ctx.timer_hdr_lbl    = std::make_shared<TextWidget>("⏱ Quick Timer", 14.0f);
-    ctx.timer_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.timer_hdr_lbl->setColor(shellTheme().text);
     ctx.timer_input      = std::make_shared<TextInputWidget>();
     ctx.timer_input->setPlaceholder("10m  /  1h30m  /  90s");
     ctx.timer_cd_lbl     = std::make_shared<TextWidget>("", 20.0f);
@@ -2633,7 +2633,7 @@ void buildQuickTimerPanel(ShellContext& ctx) {
 // pomo_log_hdr_row). Behaviour identical to the former inline block.
 void buildPomodoroLogPanel(ShellContext& ctx) {
     auto pomo_log_hdr_lbl = std::make_shared<TextWidget>("🍅 Session Log", 14.0f);
-    pomo_log_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    pomo_log_hdr_lbl->setColor(shellTheme().text);
     ctx.pomo_log_col = std::make_shared<FlexColumn>();
     ctx.pomo_log_col->setGap(3);
     ctx.rebuild_pomo_log = std::make_shared<std::function<void()>>();
@@ -2657,13 +2657,13 @@ void buildPomodoroLogPanel(ShellContext& ctx) {
 // Behaviour identical to the former inline block.
 void buildAppHeatmapPanel(ShellContext& ctx) {
     auto heat_hdr_lbl = std::make_shared<TextWidget>("📈 App Usage Heatmap", 14.0f);
-    heat_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    heat_hdr_lbl->setColor(shellTheme().text);
     ctx.heat_bar_lbl = std::make_shared<TextWidget>(fmtHeatmap(g_app_hourly), 13.0f);
     ctx.heat_bar_lbl->setFontFamily("monospace");
     ctx.heat_bar_lbl->setColor({0.45f, 0.85f, 0.75f, 1.0f});
     ctx.heat_hr_lbl = std::make_shared<TextWidget>("0  3  6  9 12 15 18 21", 10.0f);
     ctx.heat_hr_lbl->setFontFamily("monospace");
-    ctx.heat_hr_lbl->setColor({0.45f, 0.45f, 0.50f, 1.0f});
+    ctx.heat_hr_lbl->setColor(shellTheme().textSecondary);
     auto heat_reset_btn = std::make_shared<ButtonWidget>("Reset",
         [heat_bar_lbl = ctx.heat_bar_lbl]() {
             g_app_hourly.fill(0);
@@ -2684,9 +2684,9 @@ void buildAppHeatmapPanel(ShellContext& ctx) {
 // by the escaping ss_btn_row). Behaviour identical to the former inline block.
 void buildScreenshotPanel(ShellContext& ctx) {
     ctx.ss_hdr_lbl    = std::make_shared<TextWidget>("📸 Screenshot & Recording", 14.0f);
-    ctx.ss_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.ss_hdr_lbl->setColor(shellTheme().text);
     ctx.ss_status_lbl = std::make_shared<TextWidget>("", 11.0f);
-    ctx.ss_status_lbl->setColor({0.5f, 0.5f, 0.55f, 1.0f});
+    ctx.ss_status_lbl->setColor(shellTheme().textSecondary);
     ctx.ss_last_path  = std::make_shared<std::string>();
     ctx.ss_open_btn   = std::make_shared<ButtonWidget>("Open", [ss_last_path = ctx.ss_last_path]() {
         if (!g_shell_xbus || ss_last_path->empty()) return;
@@ -2738,7 +2738,7 @@ void buildScreenshotPanel(ShellContext& ctx) {
     ctx.ss_recording       = std::make_shared<bool>(false);
     ctx.rec_toggle_btn     = std::make_shared<ButtonWidget>("⏺ Record", nullptr);
     ctx.rec_status_lbl     = std::make_shared<TextWidget>("", 11.0f);
-    ctx.rec_status_lbl->setColor({0.85f, 0.40f, 0.40f, 1.0f});
+    ctx.rec_status_lbl->setColor(shellTheme().danger);
     ctx.rec_toggle_btn->setFixedSize(100, 30);
     ctx.rec_toggle_btn->setBackgroundColor({0.32f, 0.12f, 0.12f, 1.0f});
     ctx.rec_toggle_btn->onClick([ss_recording = ctx.ss_recording, rec_toggle_btn = ctx.rec_toggle_btn,
@@ -2774,7 +2774,7 @@ void buildScreenshotPanel(ShellContext& ctx) {
 // identical to the former inline block.
 void buildClipboardSlotsPanel(ShellContext& ctx) {
     ctx.cs_hdr_lbl = std::make_shared<TextWidget>("📋 Clipboard Slots", 14.0f);
-    ctx.cs_hdr_lbl->setColor({0.8f, 0.8f, 0.85f, 1.0f});
+    ctx.cs_hdr_lbl->setColor(shellTheme().text);
     static constexpr const char* kSlotNames[kNumClipSlots] = {"A","B","C","D","E"};
     ctx.cs_col = std::make_shared<FlexColumn>();
     ctx.cs_col->setGap(5);
@@ -2783,7 +2783,7 @@ void buildClipboardSlotsPanel(ShellContext& ctx) {
         slot_lbl->setColor({0.6f, 0.75f, 1.0f, 1.0f});
         slot_lbl->setFixedSize(16, 1);
         auto preview = std::make_shared<TextWidget>("(empty)", 10.0f);
-        preview->setColor({0.45f, 0.45f, 0.5f, 1.0f});
+        preview->setColor(shellTheme().textSecondary);
         ctx.cs_preview_lbls[i] = preview;
         int idx = i;
         auto save_btn = std::make_shared<ButtonWidget>("Save", [idx, preview]() {
@@ -2834,8 +2834,8 @@ void buildDndSchedulePanel(ShellContext& ctx) {
     ctx.dnd_sched_switch = std::make_shared<SwitchWidget>(false);
     ctx.dnd_from_lbl = std::make_shared<TextWidget>("22", 14.0f);
     ctx.dnd_to_lbl   = std::make_shared<TextWidget>("07", 14.0f);
-    ctx.dnd_from_lbl->setColor({0.90f, 0.90f, 0.90f, 1.0f});
-    ctx.dnd_to_lbl->setColor({0.90f, 0.90f, 0.90f, 1.0f});
+    ctx.dnd_from_lbl->setColor(shellTheme().text);
+    ctx.dnd_to_lbl->setColor(shellTheme().text);
 
     auto make_hour_dec = [](int& hr, std::shared_ptr<TextWidget> lbl) {
         return std::make_shared<ButtonWidget>("‹", [&hr, lbl]() {
@@ -2895,7 +2895,7 @@ void buildDndSchedulePanel(ShellContext& ctx) {
 void buildFocusToggleButton(ShellContext& ctx,
                                    const std::shared_ptr<SwitchWidget>& qs_dnd_switch) {
     auto focus_lbl = std::make_shared<TextWidget>("🎯  Focus Mode: OFF", 13.0f);
-    focus_lbl->setColor({0.75f, 0.75f, 0.80f, 1.0f});
+    focus_lbl->setColor(shellTheme().text);
     ctx.focus_btn = std::make_shared<ButtonWidget>(focus_lbl,
         [focus_lbl, qs_dnd_switch]() {
             g_focus_active = !g_focus_active;
@@ -2904,12 +2904,12 @@ void buildFocusToggleButton(ShellContext& ctx,
                 g_dnd = true;
                 qs_dnd_switch->setValue(true);
                 focus_lbl->setText("🎯  Focus Mode: ON");
-                focus_lbl->setColor({0.40f, 0.85f, 0.50f, 1.0f});
+                focus_lbl->setColor(shellTheme().success);
             } else {
                 g_dnd = false;
                 qs_dnd_switch->setValue(false);
                 focus_lbl->setText("🎯  Focus Mode: OFF");
-                focus_lbl->setColor({0.75f, 0.75f, 0.80f, 1.0f});
+                focus_lbl->setColor(shellTheme().text);
             }
             if (!g_shell_xbus) return;
             NotificationPayload notif{};
@@ -2936,7 +2936,7 @@ void buildFocusToggleButton(ShellContext& ctx,
 
 void buildKeyboardLayoutPanel(ShellContext& ctx) {
     auto kb_layout_lbl = std::make_shared<TextWidget>("⌨ Layout", 12.0f);
-    kb_layout_lbl->setColor({0.75f, 0.75f, 0.80f, 1.0f});
+    kb_layout_lbl->setColor(shellTheme().text);
     ctx.kb_active_lbl = std::make_shared<TextWidget>(kLayouts[g_keymap_idx].label, 13.0f);
     ctx.kb_active_lbl->setColor({0.45f, 0.85f, 1.0f, 1.0f});
     ctx.kb_active_lbl->setFontFamily("monospace");
