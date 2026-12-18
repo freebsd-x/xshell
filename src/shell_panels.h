@@ -340,7 +340,7 @@ struct ShellContext {
     // Audio Output sink selector — name label + pills row + rebuild_aout (the
     // per-sink pill buttons are built inside the rebuild).
     std::shared_ptr<TextWidget>       aout_name_lbl;
-    std::shared_ptr<FlexRow>          aout_pills_row;
+    std::shared_ptr<FlexColumn>       aout_pills_row;   // (one a line: names are long)
     std::shared_ptr<std::function<void()>> rebuild_aout;
 
     // Network + Wi-Fi (status widgets + scan list + inline connect panel + paged

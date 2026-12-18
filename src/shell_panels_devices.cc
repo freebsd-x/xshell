@@ -67,7 +67,11 @@ static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
 void buildAudioOutputPanel(ShellContext& ctx) {
     ctx.aout_name_lbl  = std::make_shared<TextWidget>("—", 11.0f);
     ctx.aout_name_lbl->setColor(shellTheme().textSecondary);
-    ctx.aout_pills_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
+    // One a line, as wide as the panel: two names such as "Intel Kaby Lake (HDMI/DP 8ch)"
+    // side by side ran past its edge.
+    ctx.aout_pills_row = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
+    ctx.aout_pills_row->setGap(4);
+    ctx.aout_pills_row->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
 
     ctx.rebuild_aout = std::make_shared<std::function<void()>>();
     *ctx.rebuild_aout = [aout_name_lbl = ctx.aout_name_lbl, aout_pills_row = ctx.aout_pills_row,
@@ -101,8 +105,6 @@ void buildAudioOutputPanel(ShellContext& ctx) {
                                 if (auto ra = ra_weak.lock()) if (*ra) (*ra)();
                             });
                     });
-                    if (!aout_pills_row->children().empty())
-                        aout_pills_row->addChild(std::make_shared<Spacer>(4, 1));
                     aout_pills_row->addChild(btn);
                 }
             });
