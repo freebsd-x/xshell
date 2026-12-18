@@ -383,14 +383,17 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
         osd_bar,  std::make_shared<Spacer>(10, 1),
         osd_pct
     });
-    osd_row->setMainAxisAlignment(MainAxisAlignment::Center);
+    // Not centred along the row: a centring row takes all the width it is given.
+    // The shell's stack centres the pill, which hugs the row.
     osd_row->setCrossAxisAlignment(CrossAxisAlignment::Center);
+    // The pill goes straight into the shell's centred stack, at its own size. It was
+    // held in a 10000x10000 box, which stretched it (and its dark fill) over the
+    // whole screen, taskbar included, every time the volume or brightness changed.
     auto osd_pill = std::make_shared<ContainerWidget>(osd_row);
     osd_pill->setBackgroundColor({0.10f, 0.10f, 0.14f, 0.92f});
     osd_pill->setPadding(18);
-    ctx.osd_overlay = std::make_shared<ContainerWidget>(osd_pill);
-    ctx.osd_overlay->setFixedSize(10000.0f, 10000.0f);
-    ctx.osd_overlay->setVisibility(false);
+    osd_pill->setVisibility(false);
+    ctx.osd_overlay = osd_pill;
 
     // Generation counter — ensures only the latest show_osd timer hides the OSD
     auto osd_gen = std::make_shared<std::atomic<int>>(0);
