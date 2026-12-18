@@ -188,8 +188,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 g_wifi_ssid = n.is_connected_ && n.current_ssid_[0]
                     ? std::string(n.current_ssid_) : "";
                 qs_wifi_switch->setValue(n.is_connected_);
-                // Refresh scan list so active network highlights update
-                if (do_scan_page && *do_scan_page) (*do_scan_page)(0);
+                // Refresh the list so the active network's highlight follows: the
+                // last scan's results (a new scan ends with NetworkChanged too, so
+                // asking for one here would never stop).
+                if (do_scan_page && *do_scan_page) (*do_scan_page)(0, true);
                 return;
             }
 

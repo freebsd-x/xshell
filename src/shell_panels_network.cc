@@ -97,14 +97,15 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.wifi_connect_col->setVisibility(false);
 
     // Paged scan loader — uses weak_ptr self-reference to avoid circular shared_ptr
-    ctx.do_scan_page = std::make_shared<std::function<void(uint32_t)>>();
+    ctx.do_scan_page = std::make_shared<std::function<void(uint32_t, bool)>>();
     *ctx.do_scan_page = [qp_net_list = ctx.qp_net_list, wifi_connect_col = ctx.wifi_connect_col,
                      wifi_selected_ssid, wifi_ssid_lbl, wifi_pass_input,
-                     do_scan_weak = std::weak_ptr<std::function<void(uint32_t)>>(ctx.do_scan_page)](
-                        uint32_t page) {
+                     do_scan_weak = std::weak_ptr<std::function<void(uint32_t, bool)>>(ctx.do_scan_page)](
+                        uint32_t page, bool cached_only) {
         if (!g_shell_xbus) return;
         WifiScanRequest req{};
         req.page_ = page;
+        req.cached_only_ = cached_only ? 1 : 0;
         g_shell_xbus->Call("com.freebsdx.Network",
             static_cast<uint32_t>(NetworkOpcode::Scan),
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
@@ -155,7 +156,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                     qp_net_list->addChild(row);
                 }
                 if (pg.has_more_ && page < 15) {
-                    if (auto fn = do_scan_weak.lock()) (*fn)(page + 1);
+                    if (auto fn = do_scan_weak.lock()) (*fn)(page + 1, true);
                 }
             });
     };

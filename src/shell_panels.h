@@ -355,7 +355,7 @@ struct ShellContext {
     std::shared_ptr<TextWidget>       net_tx_spark_lbl;
     std::shared_ptr<FlexColumn>       qp_net_list;
     std::shared_ptr<FlexColumn>       wifi_connect_col;
-    std::shared_ptr<std::function<void(uint32_t)>> do_scan_page;
+    std::shared_ptr<std::function<void(uint32_t, bool)>> do_scan_page;   // (page, cached_only)
     std::shared_ptr<ButtonWidget>     qp_disc_btn;
 
     // Bluetooth device panel (device list + scan + adapter on/off) — the paged

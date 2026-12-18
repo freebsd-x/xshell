@@ -1015,7 +1015,7 @@ int main() {
         .output_name = aout_name_lbl, .outputs = aout_pills_row, .media = quick_media, .media_title = mp_title_lbl,
         .network_says = quick_says, .wifi_password = wifi_connect_col, .networks = qp_net_list,
         .bluetooth_says = quick_bt_says, .bluetooth_scan = bt_scan_btn, .devices = bt_devices_col,
-        .scan = [do_scan_page] { if (do_scan_page && *do_scan_page) (*do_scan_page)(0); },
+        .scan = [do_scan_page] { if (do_scan_page && *do_scan_page) (*do_scan_page)(0, false); },
     });
     const auto qs_panel = ctx.quick.window;
 
