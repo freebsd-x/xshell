@@ -16,7 +16,7 @@ namespace personal = fbx::shared::personal;
 
 namespace {
 
-constexpr Color kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.62f, 0.64f, 0.70f, 1}, kHead{0.55f, 0.66f, 0.88f, 1}, kNone{0, 0, 0, 0}, kChosen{0.20f, 0.32f, 0.56f, 1};
+constexpr Color kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.62f, 0.64f, 0.70f, 1}, kNone{0, 0, 0, 0};
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 
 // One of what was found.
@@ -194,7 +194,7 @@ struct Search {
         moved = true;
         rows[chosen].shown->setBackgroundColor(kNone);
         chosen = down ? (chosen + 1) % rows.size() : (chosen + rows.size() - 1) % rows.size();
-        rows[chosen].shown->setBackgroundColor(kChosen);
+        rows[chosen].shown->setBackgroundColor(ThemeRole::AccentSubtle);
         (void)XApplication::reveal(rows[chosen].shown);
         XApplication::announce(rows[chosen].says);
         XApplication::requestFrame();
@@ -216,7 +216,7 @@ struct Search {
         if (want.empty()) showRecent();
         else showFound(want);
         chosen = moved && was < rows.size() ? was : 0;
-        if (!rows.empty()) rows[chosen].shown->setBackgroundColor(kChosen);
+        if (!rows.empty()) rows[chosen].shown->setBackgroundColor(ThemeRole::AccentSubtle);
         XApplication::requestFrame();
     }
 
@@ -329,7 +329,7 @@ struct Search {
     // ── The rows ────────────────────────────────────────────────────────────
     void head(const std::string& name) {
         auto t = std::make_shared<TextWidget>(name, 10.0f);
-        t->setColor(kHead);
+        t->setColor(ThemeRole::AccentText);
         t->setFontWeight(600);
         t->setMargin(results->children().empty() ? 0.0f : 10.0f, 0, 2, 8);
         results->addChild(t);

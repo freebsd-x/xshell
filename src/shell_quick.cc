@@ -18,7 +18,7 @@ namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.66f, 0.68f, 0.74f, 1}, kCard{0.10f, 0.11f, 0.16f, 0.97f},
-                kButton{1, 1, 1, 0.08f}, kOn{0.22f, 0.44f, 0.84f, 1}, kOnArrow{0.28f, 0.50f, 0.90f, 1};
+                kButton{1, 1, 1, 0.08f};
 constexpr float kWide = 102, kHigh = 64, kGap = 8;
 constexpr size_t kAcross = 3;
 
@@ -245,10 +245,19 @@ struct Quick {
         for (Tile& t : tiles) {
             if (!t.shown) continue;
             t.on = editing ? std::ranges::find(chosen, t.id) != chosen.end() : isOn(t);
-            t.shown->setBackgroundColor(t.on ? kOn : kButton);
-            if (t.arrow) t.arrow->setBackgroundColor(t.on ? kOnArrow : kButton);
-            if (t.sign) t.sign->setColor(t.on || !editing ? kWhite : kDim);
-            t.shown->setColor(kWhite);
+            // On: the accent's button fill, with the text made for it (dark on Orange).
+            if (t.on) t.shown->setBackgroundColor(ThemeRole::AccentFill);
+            else      t.shown->setBackgroundColor(kButton);
+            if (t.arrow) {
+                if (t.on) t.arrow->setBackgroundColor(ThemeRole::Accent);
+                else      t.arrow->setBackgroundColor(kButton);
+            }
+            if (t.sign) {
+                if (t.on) t.sign->setColor(ThemeRole::OnAccent);
+                else      t.sign->setColor(editing ? kDim : kWhite);
+            }
+            if (t.on) t.shown->setColor(ThemeRole::OnAccent);
+            else      t.shown->setColor(kWhite);
             t.shown->setAccessibilityLabel(t.name + (editing ? (t.on ? ", shown here" : ", not shown here") : t.id == "capture" || t.id == "textsize" ? "" : t.on ? ", on" : ", off"));
         }
         XApplication::requestFrame();

@@ -42,16 +42,16 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.qp_ip_w     = std::make_shared<TextWidget>("", 12.0f);
     ctx.qp_signal_w = std::make_shared<TextWidget>("", 12.0f);
     ctx.qp_bw_w     = std::make_shared<TextWidget>("", 12.0f);
-    ctx.qp_ip_w->setColor(shellTheme().textSecondary);
-    ctx.qp_signal_w->setColor(shellTheme().textSecondary);
-    ctx.qp_bw_w->setColor(shellTheme().textSecondary);
+    ctx.qp_ip_w->setColor(ThemeRole::TextSecondary);
+    ctx.qp_signal_w->setColor(ThemeRole::TextSecondary);
+    ctx.qp_bw_w->setColor(ThemeRole::TextSecondary);
 
     // Network speed sparklines
     ctx.net_rx_spark_lbl = std::make_shared<TextWidget>(ICON_ARROW_DOWN " " ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1, 11.0f);
     ctx.net_tx_spark_lbl = std::make_shared<TextWidget>(ICON_ARROW_UP " " ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1, 11.0f);
     ctx.net_rx_spark_lbl->setFontFamily("monospace");
     ctx.net_tx_spark_lbl->setFontFamily("monospace");
-    ctx.net_rx_spark_lbl->setColor(shellTheme().success);
+    ctx.net_rx_spark_lbl->setColor(ThemeRole::Success);
     ctx.net_tx_spark_lbl->setColor({0.85f, 0.65f, 0.45f, 1.0f});
 
     ctx.qp_net_list = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
@@ -60,7 +60,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.wifi_connect_col     = std::make_shared<FlexColumn>();
     auto wifi_selected_ssid  = std::make_shared<std::string>();
     auto wifi_ssid_lbl       = std::make_shared<TextWidget>("", 11.0f);
-    wifi_ssid_lbl->setColor({0.6f, 0.85f, 1.0f, 1.0f});
+    wifi_ssid_lbl->setColor(ThemeRole::AccentText);
     auto wifi_pass_input     = std::make_shared<TextInputWidget>();
     wifi_pass_input->setPlaceholder("Password (empty if saved)");
     auto wifi_join_btn = std::make_shared<ButtonWidget>("Join",
@@ -92,7 +92,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
         };
         for (auto& c : ch) ctx.wifi_connect_col->addChild(c);
     }
-    ctx.wifi_connect_col->setBackgroundColor(shellTheme().surface);
+    ctx.wifi_connect_col->setBackgroundColor(ThemeRole::Surface);
     ctx.wifi_connect_col->setPadding(8);
     ctx.wifi_connect_col->setVisibility(false);
 
@@ -123,8 +123,8 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                         signalBars(net.signal_strength_) + "  " + ssid
                         + (is_secure ? " " ICON_LOCK : ""), 12.0f);
                     name_lbl->setColor(is_active
-                        ? shellTheme().success
-                        : shellTheme().text);
+                        ? ThemeRole::Success
+                        : ThemeRole::Text);
 
                     auto conn_btn = std::make_shared<ButtonWidget>(is_active ? ICON_CHECK : ICON_ARROW_RIGHT,
                         [ssid, is_secure, wifi_connect_col,

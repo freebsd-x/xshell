@@ -35,7 +35,6 @@ using board::Kind;
 using board::Size;
 
 constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.64f, 0.67f, 0.74f, 1}, kCard{0.16f, 0.17f, 0.23f, 0.96f},
-                kCurrent{0.22f, 0.30f, 0.48f, 1}, kHeld{0.26f, 0.40f, 0.70f, 1}, kAccent{0.30f, 0.55f, 0.95f, 1},
                 kTrack{1, 1, 1, 0.12f}, kBoard{0.10f, 0.11f, 0.16f, 0.97f}, kSoft{1, 1, 1, 0.08f};
 constexpr float kWidth = 480, kPad = 16, kGap = 12, kUnit = 148, kCardPad = 14, kRest = 14;
 constexpr float kFull = kWidth - 2 * kPad - 12, kHalf = (kFull - kGap) / 2;
@@ -502,7 +501,8 @@ struct Board {
                 show();
             });
             act->setAccessibilityLabel(std::string(on ? "Remove " : "Add ") + board::nameOf(k));
-            act->setBackgroundColor(on ? kSoft : kAccent);
+            if (on) act->setBackgroundColor(kSoft);
+            else    act->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
             act->setFixedSize(84, 32);
             auto line = std::make_shared<FlexRow>(Widgets{text(iconOf(k), 20, kWhite), words, act});
             line->setGap(12);
@@ -533,7 +533,7 @@ struct Board {
             [this](float x, float y) {
                 if (held == kNo || dragging || std::hypot(x - held_x, y - held_y) < 8) return;
                 dragging = true;
-                if (held < cards.size()) cards[held].box->setBackgroundColor(kHeld);
+                if (held < cards.size()) cards[held].box->setBackgroundColor(ThemeRole::AccentSubtle);
                 XApplication::requestFrame();
             },
             [this](float x, float y) { released(x, y); }});
@@ -550,7 +550,8 @@ struct Board {
         box->setGap(6);
         box->setPadding(kCardPad);
         box->setFixedSize(w, h);
-        box->setBackgroundColor(i == current ? kCurrent : kCard);
+        if (i == current) box->setBackgroundColor(ThemeRole::AccentSubtle);
+        else              box->setBackgroundColor(kCard);
         box->setBorderRadius(14);
         box->setAccessibilityLabel(says(i));
         cards.push_back({it.kind, box, grip->node, w, h});
@@ -622,7 +623,7 @@ struct Board {
             for (const auto& e : next) {
                 std::string when = e.all_day ? "All day" : hhmm(e.start);
                 if (e.day != today()) when = (e.day == today() + 1 ? std::string("Tomorrow") : std::string("Later")) + (small ? "" : " " + when);
-                auto line = std::make_shared<FlexRow>(Widgets{text(when, 11, kAccent), text(shorten(e.title, small ? 12 : 34), 12, kWhite)});
+                auto line = std::make_shared<FlexRow>(Widgets{[&] { auto t = text(when, 11, kWhite); t->setColor(ThemeRole::AccentText); return t; }(), text(shorten(e.title, small ? 12 : 34), 12, kWhite)});
                 line->setGap(8);
                 col->addChild(line);
             }
@@ -668,7 +669,7 @@ struct Board {
             }
             auto fresh = std::make_shared<ButtonWidget>(ICON_PLUS "  New note", [this] { launch("com.freebsdx.notes", "new"); });
             fresh->setBackgroundColor(kNone);
-            fresh->setColor(kAccent);
+            fresh->setColor(ThemeRole::AccentText);
             fresh->setPadding(2);
             col->addChild(fresh);
             return col;
@@ -711,7 +712,7 @@ struct Board {
             const auto line = [&](const char* what, std::shared_ptr<TextWidget>& value, std::shared_ptr<Widget>& bar) {
                 value = text("", 12, kWhite);
                 auto fill = std::make_shared<FlexRow>(Widgets{});
-                fill->setBackgroundColor(kAccent);
+                fill->setBackgroundColor(ThemeRole::Accent);
                 fill->setBorderRadius(3);
                 fill->setFixedSize(0, 6);
                 bar = fill;
@@ -806,7 +807,7 @@ struct Board {
         if (i >= cards.size()) return;
         if (current < cards.size()) cards[current].box->setBackgroundColor(kCard);
         current = i;
-        cards[i].box->setBackgroundColor(kCurrent);
+        cards[i].box->setBackgroundColor(ThemeRole::AccentSubtle);
         XApplication::announce(says(i));
         XApplication::requestFrame();
     }

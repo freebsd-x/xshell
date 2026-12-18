@@ -55,7 +55,7 @@ static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
     const auto it = g_eject_notes.find(addr);
     if (it == g_eject_notes.end()) return nullptr;
     auto lbl = std::make_shared<TextWidget>(it->second, 10.0f);
-    lbl->setColor(shellTheme().warning);
+    lbl->setColor(ThemeRole::Warning);
     return lbl;
 }
 
@@ -66,7 +66,7 @@ static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
 // identical to the former inline block.
 void buildAudioOutputPanel(ShellContext& ctx) {
     ctx.aout_name_lbl  = std::make_shared<TextWidget>("—", 11.0f);
-    ctx.aout_name_lbl->setColor(shellTheme().textSecondary);
+    ctx.aout_name_lbl->setColor(ThemeRole::TextSecondary);
     // One a line, as wide as the panel: two names such as "Intel Kaby Lake (HDMI/DP 8ch)"
     // side by side ran past its edge.
     ctx.aout_pills_row = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
@@ -90,8 +90,8 @@ void buildAudioOutputPanel(ShellContext& ctx) {
                     auto btn = std::make_shared<ButtonWidget>(std::string(e.name_));
                     btn->setFontSize(10.0f);
                     btn->setBackgroundColor(e.active_
-                        ? Color{0.25f, 0.45f, 0.72f, 1.0f}
-                        : shellTheme().surface);
+                        ? ThemeRole::AccentFill
+                        : ThemeRole::Surface);
                     char sink_id[12]{};
                     std::memcpy(sink_id, e.id_, sizeof(sink_id));
                     btn->onClick([sink_id, ra_weak]() {
@@ -121,7 +121,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
     ctx.bt_devices_col    = std::make_shared<FlexColumn>();
     ctx.bt_devices_col->setGap(4);
     ctx.bt_status_lbl     = std::make_shared<TextWidget>("", 11.0f);
-    ctx.bt_status_lbl->setColor(shellTheme().textSecondary);
+    ctx.bt_status_lbl->setColor(ThemeRole::TextSecondary);
 
     // Paged device list loader (1 device per page, same weak_ptr pattern as scan)
     ctx.rebuild_bt_devices = std::make_shared<std::function<void()>>();
@@ -154,7 +154,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                         pf->status->setText("");
                         if (pg.total_ == 0) {
                             auto empty = std::make_shared<TextWidget>("No paired devices", 11.0f);
-                            empty->setColor(shellTheme().textSecondary);
+                            empty->setColor(ThemeRole::TextSecondary);
                             pf->col->addChild(empty);
                             return;
                         }
@@ -168,8 +168,8 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
 
                         auto name_lbl = std::make_shared<TextWidget>(name, 12.0f);
                         name_lbl->setColor(connected
-                            ? shellTheme().success
-                            : shellTheme().text);
+                            ? ThemeRole::Success
+                            : ThemeRole::Text);
 
                         std::string addr_s(dev.addr_.str_);
                         auto action_btn = std::make_shared<ButtonWidget>(
@@ -189,14 +189,14 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                             });
                         action_btn->setFixedSize(80, 26);
                         action_btn->setBackgroundColor(connected
-                            ? shellTheme().dangerFill
-                            : Color{0.15f, 0.28f, 0.45f, 1.0f});
+                            ? ThemeRole::DangerFill
+                            : ThemeRole::AccentSubtle);
 
                         auto rssi_lbl = dev.rssi_ > 0
                             ? std::make_shared<TextWidget>(
                                 std::format("{}%", dev.rssi_), 10.0f)
                             : std::make_shared<TextWidget>("", 10.0f);
-                        rssi_lbl->setColor(shellTheme().textSecondary);
+                        rssi_lbl->setColor(ThemeRole::TextSecondary);
 
                         auto row = std::make_shared<FlexRow>(
                             std::vector<std::shared_ptr<Widget>>{
@@ -227,7 +227,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
 
     // Bluetooth adapter on/off toggle
     ctx.bt_state_lbl = std::make_shared<TextWidget>("Off", 11.0f);
-    ctx.bt_state_lbl->setColor(shellTheme().textSecondary);
+    ctx.bt_state_lbl->setColor(ThemeRole::TextSecondary);
 
     ctx.bt_enable_btn = std::make_shared<ButtonWidget>("Enable", []() {
         if (!g_shell_xbus) return;
@@ -249,7 +249,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.bt_disable_btn->setFixedSize(72, 28);
-    ctx.bt_disable_btn->setBackgroundColor(shellTheme().dangerFill);
+    ctx.bt_disable_btn->setBackgroundColor(ThemeRole::DangerFill);
     ctx.bt_disable_btn->setVisibility(false);
 
     ctx.bt_toggle_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -261,13 +261,13 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                         rebuild_bt_devices = ctx.rebuild_bt_devices](const BluetoothState& st) {
         if (st.enabled_) {
             bt_state_lbl->setText("On");
-            bt_state_lbl->setColor(shellTheme().success);
+            bt_state_lbl->setColor(ThemeRole::Success);
             bt_enable_btn->setVisibility(false);
             bt_disable_btn->setVisibility(true);
             if (rebuild_bt_devices && *rebuild_bt_devices) (*rebuild_bt_devices)();
         } else {
             bt_state_lbl->setText("Off");
-            bt_state_lbl->setColor(shellTheme().textSecondary);
+            bt_state_lbl->setColor(ThemeRole::TextSecondary);
             bt_enable_btn->setVisibility(true);
             bt_disable_btn->setVisibility(false);
         }
@@ -286,22 +286,22 @@ void buildWakeLockPanel(ShellContext& ctx) {
     ctx.wl_dur_btns   = std::make_shared<std::array<std::shared_ptr<ButtonWidget>, kWakeLockDurCount>>();
     ctx.wl_switch     = std::make_shared<SwitchWidget>(false);
     ctx.wl_status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.wl_status_lbl->setColor(shellTheme().warning);
+    ctx.wl_status_lbl->setColor(ThemeRole::Warning);
 
     auto wl_dur_hl = [wl_dur_btns = ctx.wl_dur_btns, wl_dur_cur = ctx.wl_dur_cur,
                       wl_active = ctx.wl_active]() {
         for (int i = 0; i < kWakeLockDurCount; ++i) {
             bool sel = (*wl_dur_cur == static_cast<uint32_t>(i));
             (*wl_dur_btns)[i]->setBackgroundColor(
-                (*wl_active && sel) ? Color{0.22f, 0.50f, 0.88f, 1.0f}
-                                    : shellTheme().surface);
+                (*wl_active && sel) ? ThemeRole::AccentFill
+                                    : ThemeRole::Surface);
         }
     };
 
     for (int i = 0; i < kWakeLockDurCount; ++i) {
         auto btn = std::make_shared<ButtonWidget>(kWakeLockDurLabels[i]);
         btn->setFixedSize(36, 26);
-        btn->setBackgroundColor(shellTheme().surface);
+        btn->setBackgroundColor(ThemeRole::Surface);
         btn->onClick([i, wl_active = ctx.wl_active, wl_switch = ctx.wl_switch,
                       wl_dur_cur = ctx.wl_dur_cur, wl_dur_hl,
                       wl_status_lbl = ctx.wl_status_lbl]() {
@@ -371,7 +371,7 @@ void buildKeyboardBacklightPanel(ShellContext& ctx) {
     });
 
     ctx.kb_bl_val    = std::make_shared<TextWidget>("100%", 11.0f);
-    ctx.kb_bl_val->setColor(shellTheme().textSecondary);
+    ctx.kb_bl_val->setColor(ThemeRole::TextSecondary);
     ctx.kb_bl_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
     ctx.kb_bl_slider->setOnChanged([kb_bl_val = ctx.kb_bl_val](float v) {
         kb_bl_val->setText(std::format("{}%", static_cast<int>(v)));
@@ -412,7 +412,7 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
     ctx.bat_btn->setPadding(6);
     ctx.bat_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
     ctx.bat_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-    ctx.bat_btn->setColor(shellTheme().text);
+    ctx.bat_btn->setColor(ThemeRole::Text);
     ctx.bat_btn->setVisibility(false); // hidden until GetPowerState confirms battery present
 
     // Helper shared between connect-time init and broadcast handler
@@ -433,9 +433,9 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
         bat_btn->setText(std::format("{}{:d}%", icon, ps.battery_life_));
         // Tint red below 20 %
         if (ps.battery_state_ == 0 && ps.battery_life_ <= 20)
-            bat_btn->setColor(shellTheme().danger);
+            bat_btn->setColor(ThemeRole::Danger);
         else
-            bat_btn->setColor(shellTheme().text);
+            bat_btn->setColor(ThemeRole::Text);
     };
 }
 
@@ -445,7 +445,7 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
 void buildMicMutePanel(ShellContext& ctx) {
     ctx.mic_mute_switch  = std::make_shared<SwitchWidget>(false);
     ctx.mic_mute_status  = std::make_shared<TextWidget>("Live", 11.0f);
-    ctx.mic_mute_status->setColor(shellTheme().success); // green = live
+    ctx.mic_mute_status->setColor(ThemeRole::Success); // green = live
     ctx.mic_mute_switch->setOnChanged([mic_mute_status = ctx.mic_mute_status](bool on) {
         if (!g_shell_xbus) return;
         MicMuteRequest req{};
@@ -463,8 +463,8 @@ void buildMicMutePanel(ShellContext& ctx) {
         mic_mute_switch->setValue(muted);
         mic_mute_status->setText(muted ? "MUTED" : "Live");
         mic_mute_status->setColor(muted
-            ? shellTheme().danger
-            : shellTheme().success);
+            ? ThemeRole::Danger
+            : ThemeRole::Success);
     };
 }
 
@@ -473,11 +473,11 @@ namespace { uint32_t g_bat_saver_prev_bright = 100; }   // (the UI thread's)
 void buildBatterySaverPanel(ShellContext& ctx) {
     ctx.bat_saver_switch = std::make_shared<SwitchWidget>(false);
     ctx.bat_saver_lbl    = std::make_shared<TextWidget>("Battery Saver", 12.0f);
-    ctx.bat_saver_lbl->setColor(shellTheme().text);
+    ctx.bat_saver_lbl->setColor(ThemeRole::Text);
     ctx.bat_saver_switch->setOnChanged([bat_saver_lbl = ctx.bat_saver_lbl](bool on) {
         g_bat_saver = on;
-        bat_saver_lbl->setColor(on ? shellTheme().warning
-                                   : shellTheme().text);
+        bat_saver_lbl->setColor(on ? ThemeRole::Warning
+                                   : ThemeRole::Text);
         if (!g_shell_xbus) return;
         if (on) {
             // Engage: record current state, apply saver settings

@@ -32,9 +32,10 @@
 #include <set>
 #include "xkit/theme.h"
 
-// The shell is drawn dark in both modes for now: its panels are built once and
-// don't follow a switch to light. So its colours are the dark theme's roles
-// (sdk/xkit/docs/DESIGN.md), taken by name rather than typed in.
+// The shell is drawn dark in both modes (main() calls keepDark()). Its colours
+// are the theme's roles (sdk/xkit/docs/DESIGN.md): given as ThemeRole::X they
+// follow the accent as it changes; shellTheme().x is a copy, for the few places
+// that choose between a role and a colour of their own.
 inline const fbx::xkit::Theme& shellTheme() noexcept {
     return fbx::xkit::ThemeManager::getInstance().theme(/*dark=*/true);
 }

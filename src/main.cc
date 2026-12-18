@@ -510,12 +510,12 @@ buildSliderTile(const char* service, uint32_t set_opcode, bool initial_on,
     h.slider = std::make_shared<SliderWidget>(sinit, smin, smax);
     h.slider->setFixedSize(140, 18);
     h.value_lbl = std::make_shared<TextWidget>(value_fmt(static_cast<uint32_t>(sinit)), 11.0f);
-    h.value_lbl->setColor(shellTheme().textSecondary);
+    h.value_lbl->setColor(ThemeRole::TextSecondary);
     h.status_lbl = std::make_shared<TextWidget>("", 10.0f);
-    h.status_lbl->setColor(shellTheme().success);
+    h.status_lbl->setColor(ThemeRole::Success);
     if (info_fmt) {
         h.info_lbl = std::make_shared<TextWidget>("", 10.0f);
-        h.info_lbl->setColor(shellTheme().textSecondary);
+        h.info_lbl->setColor(ThemeRole::TextSecondary);
     }
 
     auto        sw         = h.sw;
@@ -697,6 +697,9 @@ static bool g_shell_again = false;
 static std::atomic<bool> g_freeze_for_test{false};
 
 int main() {
+    // The shell's panels are navy in both modes: its colours, given by role,
+    // come from the dark theme even when the user picks Light (the accent follows).
+    ThemeManager::getInstance().keepDark();
     if (std::getenv("FBX_UI_DUMP"))
         (void)std::signal(SIGUSR2, [](int) { g_freeze_for_test.store(true); });
     g_shell_again = std::getenv("FBX_SHELL_AGAIN") != nullptr;
@@ -905,7 +908,7 @@ int main() {
     // Brightness
     auto qs_bright_val    = std::make_shared<TextWidget>("100%", 11.0f);
     auto qs_bright_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
-    qs_bright_val->setColor(shellTheme().textSecondary);
+    qs_bright_val->setColor(ThemeRole::TextSecondary);
     qs_bright_slider->setOnChanged([qs_bright_val](float v) {
         qs_bright_val->setText(std::format("{}%", static_cast<int>(v)));
         if (!g_shell_xbus) return;
@@ -919,7 +922,7 @@ int main() {
     // Volume
     auto qs_vol_val    = std::make_shared<TextWidget>("75%", 11.0f);
     auto qs_vol_slider = std::make_shared<SliderWidget>(75.0f, 0.0f, 100.0f);
-    qs_vol_val->setColor(shellTheme().textSecondary);
+    qs_vol_val->setColor(ThemeRole::TextSecondary);
     qs_vol_slider->setOnChanged([qs_vol_val](float v) {
         qs_vol_val->setText(std::format("{}%", static_cast<int>(v)));
         if (!g_shell_xbus) return;
@@ -958,9 +961,8 @@ int main() {
                 {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
         }
         for (int i = 0; i < kNumVolPresets; ++i) {
-            (*vol_preset_btns)[i]->setBackgroundColor(
-                i == idx ? Color{0.22f, 0.44f, 0.88f, 0.95f}
-                         : shellTheme().surface);
+            if (i == idx) (*vol_preset_btns)[i]->setBackgroundColor(ThemeRole::AccentFill, 0.95f);
+            else          (*vol_preset_btns)[i]->setBackgroundColor(ThemeRole::Surface);
         }
     };
 
@@ -972,7 +974,7 @@ int main() {
             [apply_vol_preset, pi]() { apply_vol_preset(pi); });
         btn->setFixedSize(58, 28);
         btn->setFontSize(11.0f);
-        btn->setBackgroundColor(shellTheme().surface);
+        btn->setBackgroundColor(ThemeRole::Surface);
         (*vol_preset_btns)[i] = btn;
         vol_preset_row->addChild(btn);
         if (i < kNumVolPresets - 1) vol_preset_row->addChild(std::make_shared<Spacer>(4, 1));
@@ -1166,7 +1168,7 @@ int main() {
     // Modern floating bar: inset from the screen edges, rounded corners, and a
     // darker translucent "glass" fill instead of an edge-to-edge slab.
     taskbar->setPadding(8);
-    taskbar->setBackgroundColor(withAlpha(shellTheme().background, 0.88f));
+    taskbar->setBackgroundColor(ThemeRole::Background, 0.88f);
     taskbar->setBorderRadius(20.0f);
     taskbar->setCrossAxisAlignment(CrossAxisAlignment::Center);
     // Inset 14px left/right so the rounded bar floats free of the screen edges.
@@ -1249,7 +1251,7 @@ int main() {
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
-            card->setBackgroundColor(shellTheme().surfaceRaised);
+            card->setBackgroundColor(ThemeRole::SurfaceRaised);
             card->setAlignment(Alignment::Center);
             card->setFixedSize(68, 50);
             row1.push_back(std::make_shared<ButtonWidget>(card,
@@ -1285,7 +1287,7 @@ int main() {
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
-            card->setBackgroundColor(shellTheme().surfaceRaised);
+            card->setBackgroundColor(ThemeRole::SurfaceRaised);
             card->setAlignment(Alignment::Center);
             card->setFixedSize(70, 50);
             row2.push_back(std::make_shared<ButtonWidget>(card,
@@ -1326,7 +1328,7 @@ int main() {
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
-            card->setBackgroundColor(shellTheme().surfaceRaised);
+            card->setBackgroundColor(ThemeRole::SurfaceRaised);
             card->setAlignment(Alignment::Center);
             card->setFixedSize(70, 50);
             row3.push_back(std::make_shared<ButtonWidget>(card,
@@ -1337,7 +1339,7 @@ int main() {
         auto enter_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>(ICON_ENTER, 16.0f)  // ↵
         });
-        enter_card->setBackgroundColor(shellTheme().surface);
+        enter_card->setBackgroundColor(ThemeRole::Surface);
         enter_card->setAlignment(Alignment::Center);
         enter_card->setFixedSize(100, 50);
         row3.push_back(std::make_shared<ButtonWidget>(enter_card,
@@ -1356,8 +1358,8 @@ int main() {
             std::make_shared<TextWidget>(vkb_shift ? ICON_SHIFT "ON" : ICON_SHIFT, 14.0f)  // ⇧
         });
         lshift_card->setBackgroundColor(vkb_shift
-            ? Color{0.3f, 0.3f, 0.55f, 1.0f}
-            : shellTheme().surfaceRaised);
+            ? ThemeRole::AccentSubtle
+            : ThemeRole::SurfaceRaised);
         lshift_card->setAlignment(Alignment::Center);
         lshift_card->setFixedSize(100, 50);
         row4.push_back(std::make_shared<ButtonWidget>(lshift_card, [rebuild_ref]() {
@@ -1375,7 +1377,7 @@ int main() {
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
-            card->setBackgroundColor(shellTheme().surfaceRaised);
+            card->setBackgroundColor(ThemeRole::SurfaceRaised);
             card->setAlignment(Alignment::Center);
             card->setFixedSize(70, 50);
             row4.push_back(std::make_shared<ButtonWidget>(card,
@@ -1398,14 +1400,14 @@ int main() {
         auto space_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("SPACE", 13.0f)
         });
-        space_card->setBackgroundColor(shellTheme().surfaceRaised);
+        space_card->setBackgroundColor(ThemeRole::SurfaceRaised);
         space_card->setAlignment(Alignment::Center);
         space_card->setFixedSize(520, 50);
 
         auto hide_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>(ICON_KEYBOARD ICON_SMALL_DOWN, 13.0f)  // ⌨▾
         });
-        hide_card->setBackgroundColor(shellTheme().surfaceRaised);
+        hide_card->setBackgroundColor(ThemeRole::SurfaceRaised);
         hide_card->setAlignment(Alignment::Center);
         hide_card->setFixedSize(80, 50);
 
@@ -1435,7 +1437,7 @@ int main() {
     vkb_panel = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         vkb_rows_col
     });
-    vkb_panel->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
+    vkb_panel->setBackgroundColor(ThemeRole::Background, 0.97f);
     vkb_panel->setPadding(10);
     vkb_panel->setFixedSize(1100, 270);
     vkb_panel->setVisibility(false);
@@ -1471,7 +1473,7 @@ int main() {
     fc_list_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
 
     auto fc_sel_w = std::make_shared<TextWidget>("", 12.0f);
-    fc_sel_w->setColor(shellTheme().success);
+    fc_sel_w->setColor(ThemeRole::Success);
 
     auto fc_save_field = std::make_shared<TextInputWidget>("");
 
@@ -1559,7 +1561,7 @@ int main() {
                     std::make_shared<TextWidget>(icon, 13.0f),
                     std::make_shared<Spacer>(6, 1),
                     [&]{ auto w = std::make_shared<TextWidget>(label, 12.0f);
-                         w->setColor(shellTheme().text); return w; }(),
+                         w->setColor(ThemeRole::Text); return w; }(),
                     std::make_shared<Spacer>(1, 1, true)   // names start at the left
                 });
                 std::string fp = full_path;
@@ -1572,7 +1574,7 @@ int main() {
                     std::make_shared<TextWidget>(icon, 13.0f),
                     std::make_shared<Spacer>(6, 1),
                     [&]{ auto w = std::make_shared<TextWidget>(label, 12.0f);
-                         w->setColor(shellTheme().text); return w; }(),
+                         w->setColor(ThemeRole::Text); return w; }(),
                     std::make_shared<Spacer>(1, 1, true)   // names start at the left
                 });
                 std::string fp = full_path;
@@ -1626,7 +1628,7 @@ int main() {
     auto ch_clear_btn = std::make_shared<ButtonWidget>("Clear");
     ch_clear_btn->setFixedSize(52, 26);
     ch_clear_btn->setFontSize(12.0f);
-    ch_clear_btn->setBackgroundColor(shellTheme().dangerFill);
+    ch_clear_btn->setBackgroundColor(ThemeRole::DangerFill);
     ch_hdr->addChild(ch_clear_btn);
 
     ch_panel_col->addChild(ch_hdr);
@@ -1637,7 +1639,7 @@ int main() {
     // Transform toolbar — operates on the last-tapped clipboard entry
     auto ch_selected_text = std::make_shared<std::string>();
     auto ch_xform_status  = std::make_shared<TextWidget>("", 11.0f);
-    ch_xform_status->setColor(shellTheme().success);
+    ch_xform_status->setColor(ThemeRole::Success);
 
     auto make_xform_btn = [&](const char* label,
                               std::function<std::string(std::string)> fn) {
@@ -1659,7 +1661,7 @@ int main() {
             });
         btn->setFixedSize(62, 26);
         btn->setFontSize(11.0f);
-        btn->setBackgroundColor(shellTheme().surface);
+        btn->setBackgroundColor(ThemeRole::Surface);
         return btn;
     };
 
@@ -1690,7 +1692,7 @@ int main() {
         ch_xform_status
     });
     ch_xform_row->setPadding(8);
-    ch_xform_row->setBackgroundColor(shellTheme().background);
+    ch_xform_row->setBackgroundColor(ThemeRole::Background);
     ch_panel_col->addChild(ch_xform_row);
     ch_panel_col->addChild(std::make_shared<DividerWidget>());
 
@@ -1703,7 +1705,7 @@ int main() {
     ch_panel_col->addChild(ch_scroll);
 
     auto ch_overlay = std::make_shared<ContainerWidget>(ch_panel_col);
-    ch_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
+    ch_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
     ch_overlay->setFixedSize(400, 520);
     ch_overlay->setVisibility(false);
 
@@ -1720,7 +1722,7 @@ int main() {
     // Swatch preview
     auto cp_swatch = std::make_shared<FlexRow>();
     cp_swatch->setFixedSize(286, 64);
-    cp_swatch->setBackgroundColor({0.20f, 0.67f, 0.85f, 1.0f}); // initial ~H200 S70 V85
+    cp_swatch->setBackgroundColor(ThemeRole::AccentFill); // initial ~H200 S70 V85
 
     // Hex / RGB text labels
     auto cp_hex_lbl = std::make_shared<TextWidget>("#33AADA", 18.0f);
@@ -1728,19 +1730,19 @@ int main() {
     cp_hex_lbl->setFontWeight(600); // SemiBold
 
     auto cp_rgb_lbl = std::make_shared<TextWidget>("rgb(51, 170, 218)", 11.0f);
-    cp_rgb_lbl->setColor(shellTheme().textSecondary);
+    cp_rgb_lbl->setColor(ThemeRole::TextSecondary);
 
     // Slider value labels
     auto cp_h_lbl = std::make_shared<TextWidget>("H 200", 11.0f);
-    cp_h_lbl->setColor(shellTheme().textSecondary);
+    cp_h_lbl->setColor(ThemeRole::TextSecondary);
     cp_h_lbl->setFixedSize(40, 16);
 
     auto cp_s_lbl = std::make_shared<TextWidget>("S  70%", 11.0f);
-    cp_s_lbl->setColor(shellTheme().textSecondary);
+    cp_s_lbl->setColor(ThemeRole::TextSecondary);
     cp_s_lbl->setFixedSize(40, 16);
 
     auto cp_v_lbl = std::make_shared<TextWidget>("V  85%", 11.0f);
-    cp_v_lbl->setColor(shellTheme().textSecondary);
+    cp_v_lbl->setColor(ThemeRole::TextSecondary);
     cp_v_lbl->setFixedSize(40, 16);
 
     // HSV sliders — callbacks forward to update_cp once it's populated in Run
@@ -1764,11 +1766,11 @@ int main() {
     // Copy buttons (callbacks set inside Run lambda where xbus is available)
     auto cp_copy_hex_btn = std::make_shared<ButtonWidget>("Copy HEX", nullptr);
     cp_copy_hex_btn->setFixedSize(0, 28);
-    cp_copy_hex_btn->setBackgroundColor({0.18f, 0.42f, 0.80f, 1.0f});
+    cp_copy_hex_btn->setBackgroundColor(ThemeRole::AccentFill);
 
     auto cp_copy_rgb_btn = std::make_shared<ButtonWidget>("Copy RGB", nullptr);
     cp_copy_rgb_btn->setFixedSize(0, 28);
-    cp_copy_rgb_btn->setBackgroundColor(shellTheme().surfaceRaised);
+    cp_copy_rgb_btn->setBackgroundColor(ThemeRole::SurfaceRaised);
 
     // Assemble rows
     auto mk_slider_row = [](std::shared_ptr<Widget> label,
@@ -1809,7 +1811,7 @@ int main() {
     cp_panel_col->addChild(cp_copy_row);
 
     auto cp_overlay = std::make_shared<ContainerWidget>(cp_panel_col);
-    cp_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
+    cp_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
     cp_overlay->setFixedSize(320, 400);
     cp_overlay->setVisibility(false);
 
@@ -1879,7 +1881,7 @@ int main() {
         *fc_selected = "";
         fc_sel_w->setText("");
     });
-    fc_ok_btn->setBackgroundColor({0.22f, 0.45f, 0.88f, 1.0f});
+    fc_ok_btn->setBackgroundColor(ThemeRole::AccentFill);
 
     auto fc_cancel_btn = std::make_shared<ButtonWidget>("Cancel",
         [fc_overlay_ptr, fc_request_id, fc_wp_ws_idx]() {
@@ -1937,7 +1939,7 @@ int main() {
     fc_panel_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
 
     auto fc_overlay = std::make_shared<ContainerWidget>(fc_panel_col);
-    fc_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
+    fc_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
     fc_overlay->setFixedSize(600, 520);
     fc_overlay->setVisibility(false);
 
@@ -1979,7 +1981,7 @@ int main() {
     // off-screen.
     tu_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     auto tu_overlay = std::make_shared<ContainerWidget>(tu_col);
-    tu_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
+    tu_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
     tu_overlay->setFixedSize(420, 150);
     tu_overlay->setVisibility(false);
     *tu_overlay_ptr = tu_overlay;
@@ -2018,7 +2020,7 @@ int main() {
     pc_col->setPadding(16);
     pc_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     auto pc_overlay = std::make_shared<ContainerWidget>(pc_col);
-    pc_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
+    pc_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
     pc_overlay->setFixedSize(460, 150);
     pc_overlay->setVisibility(false);
     *pc_overlay_ptr = pc_overlay;
@@ -2073,7 +2075,7 @@ int main() {
         key_lbl->setColor({0.95f, 0.85f, 0.40f, 1.0f}); // amber for keys
         key_lbl->setFixedSize(180, 18);
         auto desc_lbl = std::make_shared<TextWidget>(desc, 12.0f);
-        desc_lbl->setColor(shellTheme().text);
+        desc_lbl->setColor(ThemeRole::Text);
         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             key_lbl, std::make_shared<Spacer>(12, 1), desc_lbl
         });
@@ -2119,7 +2121,7 @@ int main() {
 
     for (const auto& sec : sc_sections) {
         auto hdr_lbl = std::make_shared<TextWidget>(sec.title, 11.0f);
-        hdr_lbl->setColor({0.55f, 0.70f, 1.0f, 1.0f});
+        hdr_lbl->setColor(ThemeRole::AccentText);
         sc_col->addChild(std::make_shared<Spacer>(1, 8));
         sc_col->addChild(hdr_lbl);
         sc_col->addChild(std::make_shared<DividerWidget>());
@@ -2148,7 +2150,7 @@ int main() {
     });
 
     auto shortcuts_overlay = std::make_shared<ContainerWidget>(sc_panel_col);
-    shortcuts_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
+    shortcuts_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
     shortcuts_overlay->setFixedSize(560, 500);
     shortcuts_overlay->setVisibility(false);
 
@@ -2205,13 +2207,13 @@ int main() {
 
     auto qn_save_btn = std::make_shared<ButtonWidget>(
         std::make_shared<TextWidget>("Save", 13.0f), [](){});
-    qn_save_btn->setBackgroundColor({0.22f, 0.44f, 0.88f, 1.0f});
+    qn_save_btn->setBackgroundColor(ThemeRole::AccentFill);
     qn_save_btn->setPadding(8);
     qn_save_btn->setFixedSize(80, 32);
 
     auto qn_clear_btn = std::make_shared<ButtonWidget>(
         std::make_shared<TextWidget>("New", 13.0f), [](){});
-    qn_clear_btn->setBackgroundColor(shellTheme().surface);
+    qn_clear_btn->setBackgroundColor(ThemeRole::Surface);
     qn_clear_btn->setPadding(8);
     qn_clear_btn->setFixedSize(60, 32);
 
@@ -2225,7 +2227,7 @@ int main() {
     qn_btn_row->setGap(4);
 
     auto qn_hdr_lbl = std::make_shared<TextWidget>("Quick Note", 15.0f);
-    qn_hdr_lbl->setColor(shellTheme().text);
+    qn_hdr_lbl->setColor(ThemeRole::Text);
 
     auto qn_close_btn = std::make_shared<ButtonWidget>(
         std::make_shared<TextWidget>(ICON_CLOSE, 13.0f), [](){});
@@ -2250,7 +2252,7 @@ int main() {
     qn_inner->setGap(0);
 
     auto notes_overlay = std::make_shared<ContainerWidget>(qn_inner);
-    notes_overlay->setBackgroundColor(withAlpha(shellTheme().background, 0.97f));
+    notes_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
     notes_overlay->setFixedSize(372, 240);
     notes_overlay->setVisibility(false);
 
@@ -2671,7 +2673,7 @@ int main() {
 
             if (ch_entries->empty()) {
                 auto empty_lbl = std::make_shared<TextWidget>("No clipboard history", 13.0f);
-                empty_lbl->setColor(shellTheme().textSecondary);
+                empty_lbl->setColor(ThemeRole::TextSecondary);
                 empty_lbl->setPadding(16);
                 lc->addChild(empty_lbl);
                 return;
@@ -2714,12 +2716,12 @@ int main() {
 
                     auto path_lbl = std::make_shared<TextWidget>(
                         text.substr(text.rfind('/') + 1), 11.0f);
-                    path_lbl->setColor(shellTheme().textSecondary);
+                    path_lbl->setColor(ThemeRole::TextSecondary);
                     path_lbl->setPadding(4);
 
                     auto card_col = std::make_shared<FlexColumn>(
                         std::vector<std::shared_ptr<Widget>>{ thumb, path_lbl });
-                    card_col->setBackgroundColor(shellTheme().surface);
+                    card_col->setBackgroundColor(ThemeRole::Surface);
 
                     auto row = std::make_shared<ButtonWidget>(card_col, paste_and_close);
                     row->setPadding(0);

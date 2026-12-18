@@ -21,7 +21,7 @@ namespace {
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 using Clock = std::chrono::steady_clock;
 constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.70f, 0.72f, 0.78f, 1}, kCard{0.10f, 0.11f, 0.16f, 0.97f},
-                kChosen{0.22f, 0.40f, 0.74f, 1}, kAccent{0.38f, 0.62f, 1.0f, 1}, kOpen{0.60f, 0.62f, 0.68f, 1};
+                kOpen{0.60f, 0.62f, 0.68f, 1};
 
 // ── Pictures ─────────────────────────────────────────────────────────────────
 
@@ -177,7 +177,7 @@ struct Bar {
         letter->setColor(kWhite);
         auto tile = std::make_shared<FlexColumn>(Widgets{letter});
         tile->setFixedSize(size, size);
-        tile->setBackgroundColor({0.30f, 0.36f, 0.50f, 1});
+        tile->setBackgroundColor(ThemeRole::AccentSubtle);
         tile->setBorderRadius(size * 0.25f);
         tile->setMainAxisAlignment(MainAxisAlignment::Center);
         tile->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -214,7 +214,9 @@ struct Bar {
             const auto& g = groups[i];
             Icon& c = iconOf(g.key);
             c.mark->setFixedSize(g.front ? 18.0f : g.windows.size() > 1 ? 11.0f : 6.0f, 3.0f);
-            c.mark->setBackgroundColor(g.windows.empty() ? kNone : g.front ? kAccent : kOpen);
+            if (g.windows.empty()) c.mark->setBackgroundColor(kNone);
+            else if (g.front)      c.mark->setBackgroundColor(ThemeRole::Accent);
+            else                   c.mark->setBackgroundColor(kOpen);
             c.shown->setAccessibilityLabel(nameOf(g.key) + (g.windows.empty() ? "" : g.windows.size() == 1 ? ", open" : ", " + std::to_string(g.windows.size()) + " windows"));
             row->addChild(c.shown);
         }
@@ -517,7 +519,10 @@ struct Bar {
             switcher->setVisibility(true);
         }
         at = to;
-        for (auto& [id, t] : tiles) t->setBackgroundColor(id == at ? kChosen : kNone);
+        for (auto& [id, t] : tiles) {
+            if (id == at) t->setBackgroundColor(ThemeRole::AccentSubtle);
+            else          t->setBackgroundColor(kNone);
+        }
         for (const auto& w : windows) if (w.id == at) XApplication::announce(w.title);
         XApplication::requestFrame();
     }

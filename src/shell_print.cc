@@ -8,8 +8,7 @@ std::function<bool()>                 g_cancel_print;
 namespace {
 
 constexpr float kWide = 480, kLabel = 92;
-constexpr Color kText{0.92f, 0.93f, 0.97f, 1.0f}, kDim{0.72f, 0.75f, 0.83f, 1.0f}, kBad{1.0f, 0.62f, 0.55f, 1.0f},
-                kPicked{0.20f, 0.36f, 0.66f, 1.0f}, kRow{0.18f, 0.19f, 0.26f, 1.0f};
+constexpr Color kText{0.92f, 0.93f, 0.97f, 1.0f}, kDim{0.72f, 0.75f, 0.83f, 1.0f}, kBad{1.0f, 0.62f, 0.55f, 1.0f}, kRow{0.18f, 0.19f, 0.26f, 1.0f};
 
 struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     PrintShow                ask{};
@@ -62,7 +61,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         cancel = std::make_shared<ButtonWidget>("Cancel", [weak] { if (auto w = weak.lock()) w->answer(false); });
         print = std::make_shared<ButtonWidget>("Print", [weak] { if (auto w = weak.lock()) w->answer(true); });
         print->setBorderRadius(10);
-        print->setBackgroundColor({0.18f, 0.44f, 0.84f, 1.0f});
+        print->setBackgroundColor(ThemeRole::AccentFill);
         list->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
         list->setGap(3);
         body->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
@@ -110,7 +109,8 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         });
         button->setFixedSize(0, 30);
         button->setBorderRadius(8);
-        button->setBackgroundColor(i == picked ? kPicked : kRow);
+        if (i == picked) button->setBackgroundColor(ThemeRole::AccentSubtle);
+        else             button->setBackgroundColor(kRow);
         button->setAccessibilityLabel(label + (i == picked ? ", chosen" : ""));
         return button;
     }

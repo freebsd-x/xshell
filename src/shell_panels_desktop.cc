@@ -23,11 +23,11 @@
 // Behaviour identical to the former inline block.
 void buildMediaPlaybackPanel(ShellContext& ctx) {
     ctx.mp_title_lbl    = std::make_shared<TextWidget>("Nothing playing", 12.0f);
-    ctx.mp_title_lbl->setColor(shellTheme().text);
+    ctx.mp_title_lbl->setColor(ThemeRole::Text);
     ctx.mp_artist_lbl   = std::make_shared<TextWidget>("", 10.0f);
-    ctx.mp_artist_lbl->setColor(shellTheme().textSecondary);
+    ctx.mp_artist_lbl->setColor(ThemeRole::TextSecondary);
     ctx.mp_progress_lbl = std::make_shared<TextWidget>("", 10.0f);
-    ctx.mp_progress_lbl->setColor(shellTheme().textSecondary);
+    ctx.mp_progress_lbl->setColor(ThemeRole::TextSecondary);
 
     ctx.mp_playing = std::make_shared<bool>(false);
 
@@ -126,7 +126,7 @@ void buildSystemTrayPanel(ShellContext& ctx) {
                     std::string tooltip   = pg.entry_.tooltip_;
 
                     auto icon_lbl = std::make_shared<TextWidget>(icon_text, 14.0f);
-                    icon_lbl->setColor(shellTheme().text);
+                    icon_lbl->setColor(ThemeRole::Text);
 
                     auto btn = std::make_shared<ButtonWidget>(icon_lbl, [id]() {
                         if (!g_shell_xbus) return;

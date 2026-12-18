@@ -25,7 +25,7 @@ using std::chrono::milliseconds;
 
 constexpr const char* kName = "com.freebsdx.Screenshot";
 constexpr Color kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.72f, 0.75f, 0.83f, 1}, kCard{0.10f, 0.11f, 0.16f, 0.97f}, kNone{0, 0, 0, 0},
-                kChosen{0.22f, 0.40f, 0.74f, 1}, kGo{0.18f, 0.44f, 0.84f, 1}, kRed{0.80f, 0.16f, 0.18f, 1}, kPlain{0.20f, 0.22f, 0.30f, 1};
+                kRed{0.80f, 0.16f, 0.18f, 1}, kPlain{0.20f, 0.22f, 0.30f, 1};
 
 template <class T>
 void tell(ScreenshotOpcode op, const T& what) {
@@ -242,7 +242,8 @@ struct Capture {
                  choice("Picture or video", {"Picture", "Video"}, video ? 1 : 0, 72, [this](int i) { video = i == 1 && !recording(); if (i == 1 && recording()) noteBusy(); }),
                  choice("When", {"Now", "3 s", "10 s"}, delay == 0 ? 0 : delay == 3 ? 1 : 2, 52, [this](int i) { delay = i == 0 ? 0 : i == 1 ? 3 : 10; })}, 32), 32);
         if (video) add(row({onOff("The computer's sound", &sound), onOff("Microphone", &microphone), text("Chromium's sound can't be recorded", 12, kDim)}, 28), 28);
-        go = button(video ? "Start Recording" : "Take Picture", video ? kRed : kGo, [this] { start(); });
+        go = button(video ? "Start Recording" : "Take Picture", kRed, [this] { start(); });
+        if (!video) go->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
         go->setFixedSize(140, 34);
         hint->setFlexGrow(1);
         add(row({hint, button("Cancel", kPlain, [this] { hide(); }), go}, 34), 34);
@@ -299,7 +300,10 @@ struct Capture {
         const AreaPick& p = area->pick;
         const bool can = part == 0 || (part == 1 ? window != 0 : p.any());
         go->setDisabled(!can);
-        for (const auto& [id, b] : tiles) b->setBackgroundColor(id == window ? kChosen : kNone);
+        for (const auto& [id, b] : tiles) {
+            if (id == window) b->setBackgroundColor(ThemeRole::AccentSubtle);
+            else              b->setBackgroundColor(kNone);
+        }
         hint->setText(part == 0 ? (video ? "" : "Enter takes it. Esc leaves.")
                       : part == 1 ? (window ? "Choose a window" : "No window is open")
                       : p.any() ? std::format("{:.0f} × {:.0f}", p.w, p.h) : "Drag over the part you want");
@@ -387,7 +391,8 @@ struct Capture {
         const auto act = [this](std::function<void()> f) { return [this, f = std::move(f)] { preview->setVisibility(false); f(); XApplication::requestFrame(); }; };
         auto row = std::make_shared<FlexRow>(Widgets{
             button("Open", kPlain, act([this] { openPath(path); })),
-            button("Mark Up", kGo, act([this] { launchApp("com.freebsdx.imageviewer", "markup:" + path); })),
+            [&] { auto b = button("Mark Up", kPlain, act([this] { launchApp("com.freebsdx.imageviewer", "markup:" + path); }));
+                  b->setBackgroundColor(ThemeRole::AccentFill); return b; }(),
             button("Delete", kPlain, act([this] { remove(); })), std::make_shared<Spacer>(1, 1, true),
             button(ICON_CLOSE, kPlain, act([] {}))});
         row->children().back()->setAccessibilityLabel("Close");

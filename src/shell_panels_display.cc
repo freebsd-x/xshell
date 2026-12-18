@@ -44,7 +44,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
         });
         (*ctx.cf_type_btns)[i]->setFontSize(10.0f);
         (*ctx.cf_type_btns)[i]->setFixedSize(58, 24);
-        (*ctx.cf_type_btns)[i]->setBackgroundColor(shellTheme().surface);
+        (*ctx.cf_type_btns)[i]->setBackgroundColor(ThemeRole::Surface);
     }
     ctx.cf_type_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         (*ctx.cf_type_btns)[0],
@@ -67,7 +67,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
     });
 
     ctx.cf_intensity_val    = std::make_shared<TextWidget>("100%", 11.0f);
-    ctx.cf_intensity_val->setColor(shellTheme().textSecondary);
+    ctx.cf_intensity_val->setColor(ThemeRole::TextSecondary);
     ctx.cf_intensity_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
     ctx.cf_intensity_slider->setOnChanged([cf_intensity_val = ctx.cf_intensity_val](float v) {
         cf_intensity_val->setText(std::format("{:.0f}%", v));
@@ -93,8 +93,8 @@ void buildColorFilterPanel(ShellContext& ctx) {
         for (int i = 0; i < 4; ++i) {
             (*cf_type_btns)[i]->setBackgroundColor(
                 (static_cast<uint32_t>(i) == t)
-                    ? Color{0.30f, 0.55f, 0.90f, 1.0f}
-                    : shellTheme().surface);
+                    ? ThemeRole::AccentFill
+                    : ThemeRole::Surface);
         }
         cf_mono_switch->setValue(st.monochrome_ != 0);
         float iv = std::clamp(static_cast<float>(st.intensity_), 0.0f, 100.0f);
@@ -109,12 +109,12 @@ void buildColorFilterPanel(ShellContext& ctx) {
 void buildOsdOverlayPanel(ShellContext& ctx) {
     auto osd_icon      = std::make_shared<TextWidget>(ICON_VOLUME, 22.0f);
     auto osd_pct       = std::make_shared<TextWidget>("75%", 13.0f);
-    osd_pct->setColor(shellTheme().text);
+    osd_pct->setColor(ThemeRole::Text);
     auto osd_bar_fill  = std::make_shared<ContainerWidget>(nullptr);
     osd_bar_fill->setBackgroundColor({0.90f, 0.90f, 0.90f, 1.0f});
     osd_bar_fill->setFixedSize(90.0f, 6.0f);
     auto osd_bar_rest  = std::make_shared<ContainerWidget>(nullptr);
-    osd_bar_rest->setBackgroundColor(shellTheme().surfaceRaised);
+    osd_bar_rest->setBackgroundColor(ThemeRole::SurfaceRaised);
     osd_bar_rest->setFixedSize(30.0f, 6.0f);
     auto osd_bar = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         osd_bar_fill, osd_bar_rest});
@@ -130,7 +130,7 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
     // held in a 10000x10000 box, which stretched it (and its dark fill) over the
     // whole screen, taskbar included, every time the volume or brightness changed.
     auto osd_pill = std::make_shared<ContainerWidget>(osd_row);
-    osd_pill->setBackgroundColor(withAlpha(shellTheme().background, 0.92f));
+    osd_pill->setBackgroundColor(ThemeRole::Background, 0.92f);
     osd_pill->setPadding(18);
     osd_pill->setVisibility(false);
     ctx.osd_overlay = osd_pill;
@@ -163,7 +163,7 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
 void buildNightLightPanel(ShellContext& ctx) {
     ctx.nl_switch   = std::make_shared<SwitchWidget>(false);
     ctx.nl_temp_val = std::make_shared<TextWidget>("4000 K", 11.0f);
-    ctx.nl_temp_val->setColor(shellTheme().textSecondary);
+    ctx.nl_temp_val->setColor(ThemeRole::TextSecondary);
     // Slider: 2700 K (warm amber) → 6500 K (neutral/cool)
     ctx.nl_slider = std::make_shared<SliderWidget>(4000.0f, 2700.0f, 6500.0f);
 

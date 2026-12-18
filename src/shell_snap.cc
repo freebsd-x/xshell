@@ -19,8 +19,7 @@ namespace bar = fbx::xshell::bar;
 namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
-constexpr Color kCard{0.10f, 0.11f, 0.16f, 0.97f}, kTile{0.17f, 0.18f, 0.24f, 1}, kZone{0.32f, 0.34f, 0.42f, 1},
-                kLit{0.38f, 0.62f, 1.0f, 1}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.70f, 0.72f, 0.78f, 1},
+constexpr Color kCard{0.10f, 0.11f, 0.16f, 0.97f}, kTile{0.17f, 0.18f, 0.24f, 1}, kZone{0.32f, 0.34f, 0.42f, 1}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.70f, 0.72f, 0.78f, 1},
                 kAssist{0.06f, 0.07f, 0.10f, 0.78f}, kNone{0, 0, 0, 0};
 
 void send(uint32_t surface_id, uint32_t group, uint8_t layout, uint8_t zone) {
@@ -118,7 +117,7 @@ struct Snap {
         if (lit < zones.size()) zones[lit].button->setBackgroundColor(kZone);
         lit = i;
         if (lit < zones.size()) {
-            zones[lit].button->setBackgroundColor(kLit);
+            zones[lit].button->setBackgroundColor(ThemeRole::Accent);
             if (shown.by_keys_) XApplication::announce(zones[lit].button->accessibilityLabel());
         }
         XApplication::requestFrame();

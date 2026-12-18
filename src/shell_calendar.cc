@@ -17,7 +17,7 @@ namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.62f, 0.65f, 0.72f, 1}, kFar{0.42f, 0.44f, 0.52f, 1},
-                kToday{0.22f, 0.44f, 0.84f, 1}, kChosen{1, 1, 1, 0.14f}, kMark{0.45f, 0.65f, 0.95f, 1};
+                kChosen{1, 1, 1, 0.14f};
 constexpr const char* kMonths[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 constexpr const char* kDays[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
 constexpr float kCell = 45;
@@ -92,10 +92,13 @@ struct Month {
         for (int i = 0; i < count; ++i) {
             const int one = first + i;
             auto number = text(std::to_string(i + 1), 13, kWhite);
+            if (one == now) number->setColor(ThemeRole::OnAccent);   // on the accent's fill
             number->setAlignment(Alignment::Center);
             auto mark = std::make_shared<ContainerWidget>(4.0f, 4.0f);       // something's on
             mark->setBorderRadius(2);
-            mark->setBackgroundColor(busy.contains(one) ? (one == now ? kWhite : kMark) : kNone);
+            if (!busy.contains(one)) mark->setBackgroundColor(kNone);
+            else if (one == now)     mark->setBackgroundColor(ThemeRole::OnAccent);
+            else                     mark->setBackgroundColor(ThemeRole::Accent);
             auto c = std::make_shared<FlexColumn>(Widgets{number, mark});
             c->setGap(2);
             c->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -103,7 +106,9 @@ struct Month {
             b->setFixedSize(kCell, 34);
             b->setPadding(3);
             b->setBorderRadius(8);
-            b->setBackgroundColor(one == now ? kToday : one == day ? kChosen : kNone);
+            if (one == now)      b->setBackgroundColor(ThemeRole::AccentFill);
+            else if (one == day) b->setBackgroundColor(kChosen);
+            else                 b->setBackgroundColor(kNone);
             b->setAccessibilityLabel(std::format("{}, {} {}{}", kDays[personal::weekdayOf(one)], kMonths[d.month - 1], i + 1, busy.contains(one) ? ", something's on" : ""));
             row->addChild(b);
             if ((before + i) % 7 == 6) { grid->addChild(row); row = std::make_shared<FlexRow>(); }
@@ -117,7 +122,8 @@ struct Month {
         std::ranges::stable_sort(on, {}, [](const personal::Event* e) { return e->all_day ? -1 : e->start; });
         for (size_t i = 0; i < std::min(on.size(), kMost); ++i) {
             const auto& e = *on[i];
-            auto when = text(e.all_day ? "All day" : std::format("{:02}:{:02}", e.start / 60, e.start % 60), 12, kMark);
+            auto when = text(e.all_day ? "All day" : std::format("{:02}:{:02}", e.start / 60, e.start % 60), 12, kWhite);
+            when->setColor(ThemeRole::AccentText);
             when->setFixedSize(54, 20);
             auto what = text(e.title.empty() ? "(no name)" : personal::cut(e.title, 38), 13, kWhite);
             what->setFlexGrow(1.0f);

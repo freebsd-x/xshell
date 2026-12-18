@@ -231,7 +231,8 @@ struct Notices {
                 b->setFontSize(13.0f);
                 b->setPadding(8);
                 b->setBorderRadius(7);
-                b->setBackgroundColor(i == 0 ? Color{0.18f, 0.42f, 0.85f, 1.0f} : kButton);
+                if (i == 0) b->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
+                else        b->setBackgroundColor(kButton);
                 b->setAccessibilityLabel(buttons[i].first + ": " + title);
                 under->addChild(b);
             }
