@@ -178,15 +178,8 @@ struct Notices {
 
         auto top = std::make_shared<FlexRow>(Widgets{body, small(ICON_CLOSE, "Clear: " + n.title, [this, id = n.id] { clear(id); })});
         top->setGap(6);
-        auto later = std::make_shared<FlexRow>(Widgets{label(clock(n.when), 11.0f, kDim), std::make_shared<Spacer>(1, 1, true), label("Later:", 11.0f, kDim)});
-        later->setCrossAxisAlignment(CrossAxisAlignment::Center);
-        later->setGap(4);
-        for (const uint32_t minutes : {5u, 15u, 60u})
-            later->addChild(small(minutes == 60 ? "1 h" : std::to_string(minutes) + " min", "Again in " + std::to_string(minutes) + " minutes: " + n.title, [this, id = n.id, minutes] {
-                drop(id);
-                call(NotificationOpcode::Snooze, NotificationSnooze{id, minutes, {}});
-            }));
-        auto card = std::make_shared<FlexColumn>(Widgets{top, later});
+        // One choice per notice: clear it (or click it to open what it's about).
+        auto card = std::make_shared<FlexColumn>(Widgets{top, label(clock(n.when), 11.0f, kDim)});
         card->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
         card->setGap(8);
         card->setPadding(10);
