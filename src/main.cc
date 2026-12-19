@@ -193,8 +193,8 @@ std::map<std::string, uint32_t> g_dnd_suppressed_apps; // app → suppressed cou
 // parseTimerInput, fmtCountdown — defined in shell_helpers.h
 
 // ── Volume preset ────────────────────────────────────────────────────────────
-static int g_vol_preset = -1; // index into {25,50,75,100}; -1 = none active
-static void saveVolPreset() noexcept {
+int g_vol_preset = -1; // index into {25,50,75,100}; -1 = none active
+void saveVolPreset() noexcept {
     StateOut f("vol-preset");
     if (f) f << g_vol_preset << '\n';
 }
@@ -599,94 +599,21 @@ int main() {
     auto& reduce_motion_switch     = rmotion.sw;
     auto& update_reduce_motion_ui  = rmotion.update;
 
-    auto qs_dnd_switch = std::make_shared<SwitchWidget>(false);
-    qs_dnd_switch->setOnChanged([](bool on) { g_dnd = on; });
-
-    auto qs_dark_switch = std::make_shared<SwitchWidget>(false);
-    qs_dark_switch->setOnChanged([](bool on) {
-        if (!g_shell_xbus) return;
-        ThemeSetRequest req{};
-        req.dark_mode_  = on ? 1u : 0u;
-        req.accent_idx_ = g_accent_idx;
-        g_shell_xbus->Call("com.freebsdx.Theme",
-            static_cast<uint32_t>(ThemeOpcode::SetTheme),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-
-    // Brightness
-    auto qs_bright_val    = std::make_shared<TextWidget>("100%", 11.0f);
-    auto qs_bright_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
-    qs_bright_val->setColor(ThemeRole::TextSecondary);
-    qs_bright_slider->setOnChanged([qs_bright_val](float v) {
-        qs_bright_val->setText(std::format("{}%", static_cast<int>(v)));
-        if (!g_shell_xbus) return;
-        BacklightState req{};
-        req.level_ = static_cast<uint32_t>(v);
-        g_shell_xbus->Call("com.freebsdx.Backlight",
-            static_cast<uint32_t>(BacklightOpcode::SetBrightness),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
-
-    // Volume
-    auto qs_vol_val    = std::make_shared<TextWidget>("75%", 11.0f);
-    auto qs_vol_slider = std::make_shared<SliderWidget>(75.0f, 0.0f, 100.0f);
-    qs_vol_val->setColor(ThemeRole::TextSecondary);
-    qs_vol_slider->setOnChanged([qs_vol_val](float v) {
-        qs_vol_val->setText(std::format("{}%", static_cast<int>(v)));
-        if (!g_shell_xbus) return;
-        AudioVolumeRequest req{};
-        req.volume_ = static_cast<uint32_t>(v);
-        req.muted_  = 0xFF; // leave mute state unchanged
-        g_shell_xbus->Call("com.freebsdx.Audio",
-            static_cast<uint32_t>(AudioOpcode::SetVolume),
-            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-    });
+    // Do Not Disturb and dark switches, brightness, volume and its presets (shell_quick_controls.cc)
+    const QuickControls qc = buildQuickControls();
+    auto qs_dnd_switch = qc.dnd_switch;
+    auto qs_dark_switch = qc.dark_switch;
+    auto qs_bright_val = qc.bright_val;
+    auto qs_bright_slider = qc.bright_slider;
+    auto qs_vol_val = qc.vol_val;
+    auto qs_vol_slider = qc.vol_slider;
+    auto vol_preset_row = qc.vol_preset_row;
 
     // ── Keyboard Backlight ── (carved into buildKeyboardBacklightPanel; aliases
     // keep the card/broadcast/timer references unchanged)
     buildKeyboardBacklightPanel(ctx);
     auto& kb_bl_switch    = ctx.kb_bl_switch;
     auto& update_kb_bl_ui = ctx.update_kb_bl_ui;
-
-    // Volume preset buttons
-    static constexpr int kVolPresets[] = {25, 50, 75, 100};
-    static constexpr int kNumVolPresets = 4;
-    auto vol_preset_btns = std::make_shared<
-        std::array<std::shared_ptr<ButtonWidget>, kNumVolPresets>>();
-
-    auto apply_vol_preset = [qs_vol_slider, qs_vol_val, vol_preset_btns](int idx) {
-        g_vol_preset = idx;
-        saveVolPreset();
-        int level = kVolPresets[idx];
-        qs_vol_slider->setValue(static_cast<float>(level));
-        qs_vol_val->setText(std::format("{}%", level));
-        if (g_shell_xbus) {
-            AudioVolumeRequest req{};
-            req.volume_ = static_cast<uint32_t>(level);
-            req.muted_  = 0xFF;
-            g_shell_xbus->Call("com.freebsdx.Audio",
-                static_cast<uint32_t>(AudioOpcode::SetVolume),
-                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        }
-        for (int i = 0; i < kNumVolPresets; ++i) {
-            if (i == idx) (*vol_preset_btns)[i]->setBackgroundColor(ThemeRole::AccentFill, 0.95f);
-            else          (*vol_preset_btns)[i]->setBackgroundColor(ThemeRole::Surface);
-        }
-    };
-
-    auto vol_preset_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{});
-    for (int i = 0; i < kNumVolPresets; ++i) {
-        int pi = i;
-        auto btn = std::make_shared<ButtonWidget>(
-            std::format("{}%", kVolPresets[i]),
-            [apply_vol_preset, pi]() { apply_vol_preset(pi); });
-        btn->setFixedSize(58, 28);
-        btn->setFontSize(11.0f);
-        btn->setBackgroundColor(ThemeRole::Surface);
-        (*vol_preset_btns)[i] = btn;
-        vol_preset_row->addChild(btn);
-        if (i < kNumVolPresets - 1) vol_preset_row->addChild(std::make_shared<Spacer>(4, 1));
-    }
 
     // ── Battery Saver toggle ── (carved into buildBatterySaverPanel; aliases
     // keep the card/broadcast references unchanged)
@@ -1105,91 +1032,11 @@ int main() {
         if (g_shell_again) LOG_INFO("Started again after a crash: picking the session up");
         loadRecentFiles();
         loadRecentQueries();
-        // Initial Wi-Fi SSID and BT device list
-        xbus.Call("com.freebsdx.Network",
-            static_cast<uint32_t>(NetworkOpcode::GetStatus), {},
-            [](const XBusMessage& r) {
-                NetworkStatus n{};
-                std::memcpy(&n, r.payload_, sizeof(n));
-                if (n.is_connected_ && n.current_ssid_[0])
-                    g_wifi_ssid = std::string(n.current_ssid_);
-            });
-        if (rebuild_bt_devices && *rebuild_bt_devices) (*rebuild_bt_devices)();
-        // Initial Bluetooth adapter state
-        xbus.Call("com.freebsdx.Bluetooth",
-            static_cast<uint32_t>(BluetoothOpcode::GetState), {},
-            [update_bt_ui](const XBusMessage& r) {
-                BluetoothState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_bt_ui(st);
-            });
-        // Initial Night Light state
-        xbus.Call("com.freebsdx.NightLight",
-            static_cast<uint32_t>(NightLightOpcode::GetState), {},
-            [update_nl_ui](const XBusMessage& r) {
-                NightLightState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_nl_ui(st);
-            });
-        // Initial keyboard backlight state
-        xbus.Call("com.freebsdx.KeyboardBacklight",
-            static_cast<uint32_t>(KeyboardBacklightOpcode::GetState), {},
-            [update_kb_bl_ui](const XBusMessage& r) {
-                KeyboardBacklightState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_kb_bl_ui(st);
-            });
-        // Initial airplane mode state
-        xbus.Call("com.freebsdx.AirplaneMode",
-            static_cast<uint32_t>(AirplaneModeOpcode::GetState), {},
-            [update_ap_ui](const XBusMessage& r) {
-                AirplaneModeState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_ap_ui(st);
-            });
-        // Initial audio output sink list
-        if (rebuild_aout && *rebuild_aout) (*rebuild_aout)();
-        // Initial syslog entries
-        // Initial mic mute state
-        xbus.Call("com.freebsdx.MicMute",
-            static_cast<uint32_t>(MicMuteOpcode::GetState), {},
-            [update_mic_mute_ui](const XBusMessage& r) {
-                MicMuteState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_mic_mute_ui(st);
-            });
-        // Initial reduce motion state
-        xbus.Call("com.freebsdx.ReduceMotion",
-            static_cast<uint32_t>(ReduceMotionOpcode::GetState), {},
-            [update_reduce_motion_ui](const XBusMessage& r) {
-                ReduceMotionState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_reduce_motion_ui(st);
-            });
-        // Initial wake lock state
-        xbus.Call("com.freebsdx.WakeLock",
-            static_cast<uint32_t>(WakeLockOpcode::GetState), {},
-            [update_wl_ui](const XBusMessage& r) {
-                WakeLockState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_wl_ui(st);
-            });
-        // Initial mono audio state
-        xbus.Call("com.freebsdx.MonoAudio",
-            static_cast<uint32_t>(MonoAudioOpcode::GetState), {},
-            [update_monoaud_ui](const XBusMessage& r) {
-                MonoAudioState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_monoaud_ui(st);
-            });
-        // Initial color filter state
-        xbus.Call("com.freebsdx.ColorFilter",
-            static_cast<uint32_t>(ColorFilterOpcode::GetState), {},
-            [update_cf_ui](const XBusMessage& r) {
-                ColorFilterState st{};
-                std::memcpy(&st, r.payload_, sizeof(st));
-                update_cf_ui(st);
-            });
+        // What each quick setting is now: Wi-Fi, Bluetooth, Night Light, keyboard backlight,
+        // airplane mode, sound outputs, mic, reduce motion, wake lock, mono audio, colour
+        // filter. (shell_initial_state.cc)
+        askInitialState(xbus, {rebuild_bt_devices, update_bt_ui, update_nl_ui, update_kb_bl_ui, update_ap_ui, rebuild_aout,
+                               update_mic_mute_ui, update_reduce_motion_ui, update_wl_ui, update_monoaud_ui, update_cf_ui});
         loadAppUses();
 
         // Audio player for notification chime (kept alive for the session)

@@ -325,6 +325,33 @@ struct SecondWidgets {
     std::function<void(const WakeLockState&)> update_wl_ui;
 };
 void startEverySecond(XBusClient& xbus, const SecondWidgets& w);   // starts its thread
+// Quick settings' plain controls (shell_quick_controls.cc).
+struct QuickControls {
+    std::shared_ptr<SwitchWidget> dnd_switch, dark_switch;
+    std::shared_ptr<TextWidget> bright_val;
+    std::shared_ptr<SliderWidget> bright_slider;
+    std::shared_ptr<TextWidget> vol_val;
+    std::shared_ptr<SliderWidget> vol_slider;
+    std::shared_ptr<FlexRow> vol_preset_row;
+};
+QuickControls buildQuickControls();
+// Once the XBus is up: what each quick setting is now (shell_initial_state.cc).
+struct InitialStateHandles {
+    std::shared_ptr<std::function<void()>> rebuild_bt_devices;
+    std::function<void(const BluetoothState&)> update_bt_ui;
+    std::function<void(const NightLightState&)> update_nl_ui;
+    std::function<void(const KeyboardBacklightState&)> update_kb_bl_ui;
+    std::function<void(const AirplaneModeState&)> update_ap_ui;
+    std::shared_ptr<std::function<void()>> rebuild_aout;
+    std::function<void(const MicMuteState&)> update_mic_mute_ui;
+    std::function<void(const ReduceMotionState&)> update_reduce_motion_ui;
+    std::function<void(const WakeLockState&)> update_wl_ui;
+    std::function<void(const MonoAudioState&)> update_monoaud_ui;
+    std::function<void(const ColorFilterState&)> update_cf_ui;
+};
+void askInitialState(XBusClient& xbus, const InitialStateHandles& h);
+extern int g_vol_preset;              // (main.cc) the volume preset chosen, -1 none
+void saveVolPreset() noexcept;
 extern std::mutex g_child_pids_mtx;                   // (main.cc) programs started, pid → name
 extern std::map<pid_t, std::string> g_child_pids;
 extern std::atomic<bool> g_freeze_for_test;           // (main.cc) SIGUSR2: freeze, for a test
