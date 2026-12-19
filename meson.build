@@ -26,6 +26,8 @@ src_files = [
   'src/shell_vkb.cc',
   'src/shell_file_chooser.cc',
   'src/shell_quick_note.cc',
+  'src/shell_every_second.cc',
+  'src/shell_popup_keys.cc',
   'src/shell_shortcuts.cc',
   'src/shell_cards.cc',
   'src/shell_color_picker.cc',

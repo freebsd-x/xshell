@@ -1,0 +1,161 @@
+// Once a second, on the UI thread (a widget changed from another one, while it's being
+// drawn, crashed the shell): the clock, and what the network, theme, brightness, sound
+// and Bluetooth say; every 30 s the wake lock and battery, every hour the disks and
+// updates; and the notices that come of them. (Moved out of main()'s XBus connect
+// handler as it was.)
+#include "shell_panels.h"
+#include "xkit/application.h"
+#include "xshell/shell_sandbox.h"
+#include "shared/icons.h"
+#include <atomic>
+#include <chrono>
+#include <cstring>
+#include <ctime>
+#include <format>
+#include <iostream>
+#include <mutex>
+#include <set>
+#include <thread>
+#include <sys/wait.h>
+#include <unistd.h>
+
+namespace {
+std::atomic<int> g_last_batt_warned{100};
+std::set<std::string> g_warned_disks;
+}  // namespace
+
+void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
+    auto clock_w = w.clock_w; auto net_btn = w.net_btn; auto qp_conn_w = w.qp_conn_w; auto qp_ip_w = w.qp_ip_w;
+    auto qp_signal_w = w.qp_signal_w; auto qp_disc_btn = w.qp_disc_btn; auto qs_wifi_switch = w.qs_wifi_switch;
+    auto qs_bright_slider = w.qs_bright_slider; auto qs_bright_val = w.qs_bright_val; auto qs_vol_slider = w.qs_vol_slider;
+    auto qs_vol_val = w.qs_vol_val; auto vol_btn = w.vol_btn; auto qs_bt_switch = w.qs_bt_switch; auto bt_btn = w.bt_btn;
+    auto qs_dark_switch = w.qs_dark_switch; auto update_upd_btn = w.update_upd_btn; auto update_battery = w.update_battery;
+    auto update_wl_ui = w.update_wl_ui;
+    const auto every_second = [&xbus, clock_w, net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, qs_wifi_switch, qs_bright_slider, qs_bright_val,
+                               qs_vol_slider, qs_vol_val, vol_btn, qs_bt_switch, bt_btn, qs_dark_switch, update_upd_btn, update_battery, update_wl_ui](uint32_t tick) {
+        const auto ask = [&xbus](const char* service, auto op, std::function<void(const XBusMessage&)> then) { xbus.Call(service, static_cast<uint32_t>(op), {}, std::move(then)); };
+        const std::time_t now = std::time(nullptr);
+        std::tm at{};
+        ::localtime_r(&now, &at);
+        char ts[16];
+        std::strftime(ts, sizeof(ts), XApplication::hour12() ? "%I:%M %p" : "%H:%M", &at);
+        clock_w->setText(ts);
+        shellSettingsSecond();
+
+        ask("com.freebsdx.Network", NetworkOpcode::GetStatus, [net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, qs_wifi_switch](const XBusMessage& r) {
+            NetworkStatus n{};
+            std::memcpy(&n, r.payload_, sizeof(n));
+            const bool wifi = n.is_connected_ && n.current_ssid_[0];
+            const std::string name = wifi ? n.current_ssid_ : "Ethernet", bars = wifi ? signalBars(n.signal_strength_) : ICON_NETWORK;
+            net_btn->setText(!n.is_connected_ ? ICON_BLOCK : bars.empty() ? name : wifi ? bars + " " + name : bars);
+            net_btn->setAccessibilityLabel(!n.is_connected_ ? "Not connected" : "Connected: " + name);
+            qp_conn_w->setText(n.is_connected_ ? ICON_DOT " " + name : ICON_RING " Not connected");
+            qp_ip_w->setText(n.is_connected_ ? n.ip_address_ : "");
+            qp_signal_w->setText(wifi && n.signal_strength_ < 0 ? std::format("{}  {} dBm", signalBars(n.signal_strength_), n.signal_strength_) : "");
+            qp_disc_btn->setVisibility(wifi);
+            qs_wifi_switch->setValue(wifi);
+        });
+        ask("com.freebsdx.Theme", ThemeOpcode::GetTheme, [qs_dark_switch](const XBusMessage& r) {
+            ThemeState s{};
+            std::memcpy(&s, r.payload_, sizeof(s));
+            g_accent_idx = s.accent_idx_;
+            g_shell_dark = s.dark_mode_ != 0;
+            qs_dark_switch->setValue(g_shell_dark);
+        });
+        ask("com.freebsdx.Backlight", BacklightOpcode::GetBrightness, [qs_bright_slider, qs_bright_val](const XBusMessage& r) {
+            BacklightState s{};
+            std::memcpy(&s, r.payload_, sizeof(s));
+            qs_bright_slider->setValue(static_cast<float>(s.level_));
+            qs_bright_val->setText(std::format("{}%", s.level_));
+        });
+        ask("com.freebsdx.Audio", AudioOpcode::GetVolume, [qs_vol_slider, qs_vol_val, vol_btn](const XBusMessage& r) {
+            AudioVolumeState s{};
+            std::memcpy(&s, r.payload_, sizeof(s));
+            qs_vol_slider->setValue(static_cast<float>(s.volume_));
+            qs_vol_val->setText(std::format("{}%", s.volume_));
+            vol_btn->setText(s.muted_ ? ICON_MUTE : ICON_VOLUME);
+        });
+        ask("com.freebsdx.Bluetooth", BluetoothOpcode::GetState, [qs_bt_switch, bt_btn](const XBusMessage& r) {
+            BluetoothState s{};
+            std::memcpy(&s, r.payload_, sizeof(s));
+            qs_bt_switch->setValue(s.enabled_ != 0);
+            bt_btn->setVisibility(s.enabled_ != 0);          // (off: nothing to show)
+        });
+
+        if (tick % 30 == 0) {
+            ask("com.freebsdx.WakeLock", WakeLockOpcode::GetState, [update_wl_ui](const XBusMessage& r) {
+                WakeLockState s{};
+                std::memcpy(&s, r.payload_, sizeof(s));
+                update_wl_ui(s);
+            });
+            ask("com.freebsdx.Power", PowerOpcode::GetPowerState, [update_battery](const XBusMessage& r) {
+                PowerState s{};
+                std::memcpy(&s, r.payload_, sizeof(s));
+                (*update_battery)(s);
+                if (s.battery_state_ == 1) g_last_batt_warned.store(100);      // charging: warned anew
+                if (s.battery_state_ != 0) return;
+                const int left = static_cast<int>(s.battery_life_), warned = g_last_batt_warned.load();
+                if (!((left <= 5 && warned > 5) || (left <= 10 && warned > 10) || (left <= 20 && warned > 20))) return;
+                g_last_batt_warned.store(left);
+                postNotice("Battery", std::format("Battery low: {}%", left), left <= 5 ? "Plug in now, or the computer shuts down." : "Plug in soon.");
+            });
+        }
+        if (g_dnd_suppressed_count && !g_dnd) {                  // Do Not Disturb is over
+            const uint32_t count = g_dnd_suppressed_count.exchange(0);
+            std::string from;
+            {
+                std::lock_guard<std::mutex> lk(g_dnd_digest_mtx);
+                for (const auto& [app, _] : g_dnd_suppressed_apps) from += (from.empty() ? "From " : ", ") + app;
+                g_dnd_suppressed_apps.clear();
+            }
+            noticeHere("System", std::to_string(count) + (count == 1 ? " notification" : " notifications") + " while Do Not Disturb was on",
+                       from.empty() ? "They're in the list." : from);
+        }
+
+        // Programs that ended, and how.
+        std::vector<std::string> crashed;
+        {
+            std::lock_guard<std::mutex> lk(g_child_pids_mtx);
+            // Apps exit as children of the launcher, which reports them; login items
+            // (started before the sandbox) are our own.
+            std::vector<std::pair<pid_t, int>> gone = fbx::xshell::sandbox::exited();
+            int how = 0;
+            for (pid_t p; (p = waitpid(-1, &how, WNOHANG)) > 0;) gone.emplace_back(p, how);
+            for (const auto& [pid, status] : gone) {
+                const auto it = g_child_pids.find(pid);
+                if (it == g_child_pids.end()) continue;
+                if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) crashed.push_back(it->second);
+                g_child_pids.erase(it);
+            }
+        }
+        for (const auto& name : crashed) postNotice("System", "App crashed: " + name, "The application exited unexpectedly.");
+
+        if (tick % 3600 == 0) {
+            ask("com.freebsdx.Disk", DiskOpcode::ListZpools, [](const XBusMessage& r) {
+                ZpoolListPage pg{};
+                std::memcpy(&pg, r.payload_, sizeof(pg));
+                const uint64_t total = pg.pool_.used_bytes_ + pg.pool_.free_bytes_;
+                if (!pg.count_ || !total) return;
+                const int used = static_cast<int>(pg.pool_.used_bytes_ / (total / 100 + 1));
+                const std::string name(pg.pool_.name_, ::strnlen(pg.pool_.name_, sizeof(pg.pool_.name_)));
+                if (used < 85) g_warned_disks.erase(name);
+                else if (used >= 90 && g_warned_disks.insert(name).second) postNotice("Storage", "Little room left on " + name, std::format("{}% of it is used.", used));
+            });
+            ask("com.freebsdx.Update", UpdateOpcode::CheckForUpdates, [update_upd_btn](const XBusMessage& r) {
+                UpdateAvailableState s{};
+                std::memcpy(&s, r.payload_, sizeof(s));
+                update_upd_btn(s.count_);
+            });
+        }
+    };
+    std::thread([every_second] {
+        auto waiting = std::make_shared<std::atomic<bool>>(false);   // one at a time, if the UI is busy
+        for (uint32_t tick = 1;; ++tick) {
+            if (g_freeze_for_test.exchange(false))
+                XApplication::post([] { std::cerr << "[xshell] Frozen, for a test\n"; for (;;) ::pause(); });
+            if (!waiting->exchange(true))
+                XApplication::post([every_second, waiting, tick] { waiting->store(false); every_second(tick); });
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+    }).detach();
+}

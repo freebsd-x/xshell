@@ -114,3 +114,135 @@ ClipboardWidgets buildClipboardHistory() {
 
     return {ch_entries, ch_list_col_ptr, ch_clear_btn, ch_selected_text, ch_xform_status, ch_overlay};
 }
+
+// What the clipboard history does once the XBus is up: draws its entries, pastes one,
+// Clear all, and loads the history a page at a time. (Moved out of main()'s XBus
+// connect handler as it was.)
+ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xbus) {
+    auto ch_entries = ch.entries; auto ch_list_col_ptr = ch.list_col_ptr; auto ch_clear_btn = ch.clear_btn;
+    auto ch_selected_text = ch.selected_text; auto ch_xform_status = ch.xform_status; auto ch_overlay = ch.overlay;
+    auto rebuild_ch = std::make_shared<std::function<void()>>();
+    *rebuild_ch = [ch_entries, ch_list_col_ptr, ch_overlay,
+                   ch_selected_text, ch_xform_status, &xbus]() {
+        auto lc_base = *ch_list_col_ptr;
+        if (!lc_base) return;
+        auto lc = std::dynamic_pointer_cast<FlexColumn>(lc_base);
+        if (!lc) return;
+        lc->clearChildren();
+
+        if (ch_entries->empty()) {
+            auto empty_lbl = std::make_shared<TextWidget>("No clipboard history", 13.0f);
+            empty_lbl->setColor(ThemeRole::TextSecondary);
+            empty_lbl->setPadding(16);
+            lc->addChild(empty_lbl);
+            return;
+        }
+
+        // Detect whether a clipboard entry is an image file path
+        auto is_image_path = [](const std::string& t) -> bool {
+            if (t.empty() || t[0] != '/') return false;
+            if (t.find('\n') != std::string::npos) return false;
+            const char* exts[] = { ".png", ".jpg", ".jpeg", ".gif",
+                                   ".webp", ".bmp", nullptr };
+            for (int i = 0; exts[i]; ++i) {
+                size_t el = std::strlen(exts[i]);
+                if (t.size() >= el &&
+                    t.compare(t.size() - el, el, exts[i]) == 0)
+                    return true;
+            }
+            return false;
+        };
+
+        for (const auto& [id, text] : *ch_entries) {
+            std::string entry_text = text;
+            auto paste_and_close = [entry_text, ch_overlay, ch_selected_text,
+                                    ch_xform_status, &xbus]() {
+                *ch_selected_text = entry_text;
+                ch_xform_status->setText("");
+                char buf[256] = {};
+                std::strncpy(buf, entry_text.c_str(), sizeof(buf) - 1);
+                xbus.Call("com.freebsdx.Clipboard", 0x01,
+                          {reinterpret_cast<const uint8_t*>(buf), sizeof(buf)},
+                          [](const XBusMessage&){});
+                ch_overlay->setVisibility(false);
+            };
+
+            if (is_image_path(text)) {
+                // Render a thumbnail with the file path below it
+                auto thumb = std::make_shared<ImageWidget>(text);
+                thumb->setFixedSize(0, 100);
+                thumb->setFitMode(ImageFitMode::Contain);
+
+                auto path_lbl = std::make_shared<TextWidget>(
+                    text.substr(text.rfind('/') + 1), 11.0f);
+                path_lbl->setColor(ThemeRole::TextSecondary);
+                path_lbl->setPadding(4);
+
+                auto card_col = std::make_shared<FlexColumn>(
+                    std::vector<std::shared_ptr<Widget>>{ thumb, path_lbl });
+                card_col->setBackgroundColor(ThemeRole::Surface);
+
+                auto row = std::make_shared<ButtonWidget>(card_col, paste_and_close);
+                row->setPadding(0);
+                lc->addChild(row);
+            } else {
+                // Plain text preview — first 60 chars, newlines → spaces
+                std::string preview;
+                size_t count = 0;
+                for (char c : text) {
+                    if (count >= 60) { preview += "..."; break; }
+                    preview += (c == '\n') ? ' ' : c;
+                    ++count;
+                }
+                auto row = std::make_shared<ButtonWidget>(preview, paste_and_close);
+                row->setFixedSize(0, 42);
+                row->setPadding(14);
+                row->setFontSize(13.0f);
+                lc->addChild(row);
+            }
+        }
+        // Keep the action-center clipboard panel in sync
+    };
+
+    // Wire Clear All button now that xbus is available
+    ch_clear_btn->onClick([ch_entries, ch_list_col_ptr, ch_overlay, rebuild_ch, &xbus]() {
+        xbus.Call("com.freebsdx.ClipboardHistory",
+                  static_cast<uint32_t>(ClipboardHistoryOpcode::Clear), {},
+                  [ch_entries, rebuild_ch](const XBusMessage&) {
+                      ch_entries->clear();
+                      if (*rebuild_ch) (*rebuild_ch)();
+                  });
+    });
+
+    // Initial load of clipboard history
+    auto load_ch_page = std::make_shared<std::function<void(uint32_t)>>();
+    *load_ch_page = [ch_entries, rebuild_ch, load_ch_page, &xbus](uint32_t page) {
+        ClipHistoryPageRequest req{};
+        req.page_ = page;
+        xbus.Call("com.freebsdx.ClipboardHistory",
+                  static_cast<uint32_t>(ClipboardHistoryOpcode::GetPage),
+                  {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
+                  [page, ch_entries, rebuild_ch, load_ch_page](const XBusMessage& ack) {
+                      ClipHistoryPage pg{};
+                      std::memcpy(&pg, ack.payload_, sizeof(pg));
+                      if (pg.valid_) {
+                          pg.entry_.text_[sizeof(pg.entry_.text_) - 1] = '\0';
+                          ch_entries->emplace_back(pg.entry_.id_,
+                                                   std::string(pg.entry_.text_));
+                      }
+                      if (pg.has_more_ && *load_ch_page)
+                          (*load_ch_page)(page + 1);
+                      else if (*rebuild_ch)
+                          (*rebuild_ch)();
+                  });
+    };
+    (*load_ch_page)(0);
+
+    auto reload_ch = std::make_shared<std::function<void()>>();
+    *reload_ch = [ch_entries, load_ch_page]() {
+        ch_entries->clear();
+        if (*load_ch_page) (*load_ch_page)(0);
+    };
+
+    return {rebuild_ch, reload_ch};
+}

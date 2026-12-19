@@ -294,6 +294,7 @@ struct ColorPickerWidgets {
     std::shared_ptr<ContainerWidget> overlay;
 };
 ColorPickerWidgets buildColorPicker();
+void wireColorPicker(const ColorPickerWidgets& cpk, XBusClient& xbus);   // once the XBus is up
 // Clipboard History Overlay (shell_clipboard.cc): what main() and the XBus handler use of it.
 struct ClipboardWidgets {
     std::shared_ptr<std::vector<std::pair<uint32_t, std::string>>> entries;
@@ -304,6 +305,34 @@ struct ClipboardWidgets {
     std::shared_ptr<ContainerWidget> overlay;
 };
 ClipboardWidgets buildClipboardHistory();
+// Once a second (shell_every_second.cc): the handles it sets.
+struct SecondWidgets {
+    std::shared_ptr<TextWidget> clock_w;
+    std::shared_ptr<ButtonWidget> net_btn;
+    std::shared_ptr<TextWidget> qp_conn_w, qp_ip_w, qp_signal_w;
+    std::shared_ptr<ButtonWidget> qp_disc_btn;
+    std::shared_ptr<SwitchWidget> qs_wifi_switch;
+    std::shared_ptr<SliderWidget> qs_bright_slider;
+    std::shared_ptr<TextWidget> qs_bright_val;
+    std::shared_ptr<SliderWidget> qs_vol_slider;
+    std::shared_ptr<TextWidget> qs_vol_val;
+    std::shared_ptr<ButtonWidget> vol_btn;
+    std::shared_ptr<SwitchWidget> qs_bt_switch;
+    std::shared_ptr<ButtonWidget> bt_btn;
+    std::shared_ptr<SwitchWidget> qs_dark_switch;
+    std::function<void(uint32_t)> update_upd_btn;
+    std::shared_ptr<std::function<void(const PowerState&)>> update_battery;
+    std::function<void(const WakeLockState&)> update_wl_ui;
+};
+void startEverySecond(XBusClient& xbus, const SecondWidgets& w);   // starts its thread
+extern std::mutex g_child_pids_mtx;                   // (main.cc) programs started, pid → name
+extern std::map<pid_t, std::string> g_child_pids;
+extern std::atomic<bool> g_freeze_for_test;           // (main.cc) SIGUSR2: freeze, for a test
+struct ClipboardLoaders {
+    std::shared_ptr<std::function<void()>> rebuild;   // draws the entries there are
+    std::shared_ptr<std::function<void()>> reload;    // reads them all again
+};
+ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xbus);   // once the XBus is up
 void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_ptr<FlexColumn>& vkb_panel);   // shell_vkb.cc
 SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const std::string& id)> pinned, std::function<void(const SearchApp&)> pin);
 uint32_t timesOpened(const std::string& exec);    // (main.cc counts them)
