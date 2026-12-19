@@ -1,0 +1,125 @@
+// Two cards the compositor asks for: Screen Time's "Time's up" (an app's daily limit), and
+// the first-use permission question (g_show_times_up, g_show_consent). (Moved out of main.cc as it was.)
+#include "shell_panels.h"
+#include "shared/icons.h"
+#include <cstring>
+#include <sstream>
+#include <string>
+
+CardWidgets buildCards() {
+    // ── Screen Time "Time's up" card ─────────────────────────────────────────
+    // Shown when an app reaches its daily limit (AppTimeLimit LimitReached):
+    // close the app now, or allow 15 more minutes today.
+    auto tu_app_id = std::make_shared<std::string>();
+    auto tu_title  = std::make_shared<TextWidget>("Time's up", 17.0f);
+    tu_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    auto tu_msg = std::make_shared<TextWidget>("", 12.0f);
+    tu_msg->setColor({0.75f, 0.78f, 0.86f, 1.0f});
+    auto tu_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
+    auto tu_send = [tu_app_id, tu_overlay_ptr](AppTimeLimitOpcode op, uint32_t minutes) {
+        if (*tu_overlay_ptr) (*tu_overlay_ptr)->setVisibility(false);
+        if (!g_shell_xbus || tu_app_id->empty()) return;
+        AppTimeLimitAppRequest req{};
+        std::strncpy(req.app_id_, tu_app_id->c_str(), sizeof(req.app_id_) - 1);
+        req.minutes_ = minutes;
+        g_shell_xbus->Call("com.freebsdx.AppTimeLimit", static_cast<uint32_t>(op),
+                           {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
+    };
+    auto tu_more_btn = std::make_shared<ButtonWidget>("15 more minutes",
+        [tu_send]() { tu_send(AppTimeLimitOpcode::Extend, 15); });
+    auto tu_close_btn = std::make_shared<ButtonWidget>("Close app",
+        [tu_send]() { tu_send(AppTimeLimitOpcode::CloseApp, 0); });
+    auto tu_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
+        std::make_shared<Spacer>(1, 1, true),
+        tu_more_btn, std::make_shared<Spacer>(10, 1), tu_close_btn
+    });
+    auto tu_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
+        tu_title, std::make_shared<Spacer>(1, 8), tu_msg, std::make_shared<Spacer>(1, 16), tu_btn_row
+    });
+    tu_col->setPadding(16);
+    // Bound the rows to the card's width; otherwise the button row's flexible
+    // spacer grows to the column's unbounded 100000 px and the buttons land
+    // off-screen.
+    tu_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+    auto tu_overlay = std::make_shared<ContainerWidget>(tu_col);
+    tu_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
+    tu_overlay->setFixedSize(420, 150);
+    tu_overlay->setVisibility(false);
+    *tu_overlay_ptr = tu_overlay;
+
+    // ── First-use permission card ────────────────────────────────────────────
+    // A sandboxed app asked for the camera / microphone / screen for the first
+    // time; its request waits until the user answers here (SetPermission).
+    auto pc_app_id = std::make_shared<std::string>();
+    auto pc_perm   = std::make_shared<uint32_t>(0);
+    auto pc_title  = std::make_shared<TextWidget>("", 16.0f);
+    pc_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    auto pc_msg = std::make_shared<TextWidget>("", 12.0f);
+    pc_msg->setColor({0.75f, 0.78f, 0.86f, 1.0f});
+    auto pc_hosts = std::make_shared<FlexColumn>();   // network: each host it asks for
+    auto pc_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
+    auto pc_answer = [pc_app_id, pc_perm, pc_overlay_ptr](bool allow) {
+        if (*pc_overlay_ptr) (*pc_overlay_ptr)->setVisibility(false);
+        if (!g_shell_xbus || pc_app_id->empty()) return;
+        AppSandboxPermRequest req{};
+        std::strncpy(req.identifier_, pc_app_id->c_str(), sizeof(req.identifier_) - 1);
+        req.permission_ = *pc_perm;
+        req.allowed_    = allow ? 1u : 0u;
+        g_shell_xbus->Call("com.freebsdx.AppSandbox", static_cast<uint32_t>(AppSandboxOpcode::SetPermission),
+                           {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
+    };
+    auto pc_deny_btn  = std::make_shared<ButtonWidget>("Don't Allow", [pc_answer]() { pc_answer(false); });
+    auto pc_allow_btn = std::make_shared<ButtonWidget>("Allow", [pc_answer]() { pc_answer(true); });
+    auto pc_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
+        std::make_shared<Spacer>(1, 1, true),
+        pc_deny_btn, std::make_shared<Spacer>(10, 1), pc_allow_btn
+    });
+    auto pc_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
+        pc_title, std::make_shared<Spacer>(1, 8), pc_msg, pc_hosts,
+        std::make_shared<Spacer>(1, 16), pc_btn_row
+    });
+    pc_col->setPadding(16);
+    pc_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+    auto pc_overlay = std::make_shared<ContainerWidget>(pc_col);
+    pc_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
+    pc_overlay->setFixedSize(460, 150);
+    pc_overlay->setVisibility(false);
+    *pc_overlay_ptr = pc_overlay;
+    g_show_consent = [pc_app_id, pc_perm, pc_title, pc_msg, pc_hosts, pc_overlay](const AppSandboxConsentRequest& r) {
+        char id[sizeof(r.identifier_) + 1]{}, name[sizeof(r.display_name_) + 1]{};
+        std::memcpy(id, r.identifier_, sizeof(r.identifier_));
+        std::memcpy(name, r.display_name_, sizeof(r.display_name_));
+        const char* what = r.permission_ == 1 ? "your camera"
+                         : r.permission_ == 2 ? "your microphone"
+                         : r.permission_ == 5 ? "your screen (screen capture)"
+                                              : "a protected resource";
+        *pc_app_id = id;
+        *pc_perm   = r.permission_;
+        const std::string app = name[0] ? name : id;
+        pc_title->setText("Allow " + app + "?");
+        pc_msg->setText(r.permission_ == 0 ? app + " would like to send and receive data with:" : app + " would like to use " + what + ".");
+        char detail[sizeof(r.detail_) + 1]{};
+        std::memcpy(detail, r.detail_, sizeof(r.detail_));
+        std::istringstream lines(r.permission_ == 0 ? detail : "");
+        size_t n = 0;
+        pc_hosts->clearChildren();
+        for (std::string line; n < 4 && std::getline(lines, line); ++n) {
+            auto h = std::make_shared<TextWidget>(line, 12.0f);
+            h->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+            pc_hosts->addChild(h);
+        }
+        pc_overlay->setFixedSize(460, 150 + 18 * static_cast<float>(n));
+        pc_overlay->setVisibility(true);
+    };
+    g_show_times_up = [tu_app_id, tu_msg, tu_overlay](const AppTimeLimitReached& r) {
+        char id[sizeof(r.app_id_) + 1]{}, name[sizeof(r.app_name_) + 1]{};
+        std::memcpy(id, r.app_id_, sizeof(r.app_id_));
+        std::memcpy(name, r.app_name_, sizeof(r.app_name_));
+        *tu_app_id = id;
+        tu_msg->setText(std::string(name[0] ? name : id) + " has reached today's " +
+                        std::to_string(r.limit_minutes_) + "-minute limit.");
+        tu_overlay->setVisibility(true);
+    };
+
+    return {tu_overlay, pc_overlay};
+}

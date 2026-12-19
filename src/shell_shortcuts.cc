@@ -1,0 +1,97 @@
+// The keyboard shortcut help (Super+/). (Moved out of main.cc as it was.)
+#include "shell_panels.h"
+#include "shared/icons.h"
+
+ShortcutsWidgets buildShortcutsHelp() {
+    // ── Keyboard shortcut help overlay (Super+/) ─────────────────────────────
+    // Static table of all system shortcuts; toggled by ShortcutHelpToggle broadcast.
+    auto make_sc_row = [](const std::string& key, const std::string& desc) {
+        auto key_lbl = std::make_shared<TextWidget>(key, 12.0f);
+        key_lbl->setColor({0.95f, 0.85f, 0.40f, 1.0f}); // amber for keys
+        key_lbl->setFixedSize(180, 18);
+        auto desc_lbl = std::make_shared<TextWidget>(desc, 12.0f);
+        desc_lbl->setColor(ThemeRole::Text);
+        auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
+            key_lbl, std::make_shared<Spacer>(12, 1), desc_lbl
+        });
+        row->setPadding(3);
+        return row;
+    };
+
+    struct ScSection {
+        std::string title;
+        std::vector<std::pair<std::string,std::string>> entries;
+    };
+    std::vector<ScSection> sc_sections = {
+        { "Windows",  { {"Super + " ICON_ARROW_UP,          "Maximise window"},
+                        {"Super + " ICON_ARROW_DOWN,          "Restore window"},
+                        {"Super + " ICON_ARROW_LEFT " / " ICON_ARROW_RIGHT,      "Snap window left / right"},
+                        {"Super + Z",          "Snap layouts"},
+                        {"Super + Shift + " ICON_ARROW_LEFT "/" ICON_ARROW_RIGHT,"Move window to next output"},
+                        {"Super + Q",          "Close focused window"},
+                        {"Super + A",          "Cycle window layout"},
+                        {"Super + [ / ]",      "Tiling: narrower / wider main column"} } },
+        { "Apps",     { {"Super + Space",       "Spotlight search"},
+                        {"Super + V",           "Clipboard history"},
+                        {"Super + .",           "Emoji and symbols"},
+                        {"Super + C",           "Notification centre"},
+                        {"Super + P",           "Colour picker"},
+                        {"Super + /",           "This shortcut guide"} } },
+        { "System",   { {"Super + L",            "Lock screen"},
+                        {"Print Screen",        "Full-screen screenshot"},
+                        {"Shift + Print Screen","Region screenshot"},
+                        {"Alt + Tab",           "Switch windows (forward)"},
+                        {"Alt + Shift + Tab",   "Switch windows (backward)"},
+                        {"Ctrl + Alt + Esc",    "Force-quit focused app"},
+                        {"Super + F3",          "Toggle compositor debug HUD"} } },
+        { "Media",    { {"Volume Up / Down",    "Adjust system volume"},
+                        {"Mute",                "Toggle mute"},
+                        {"Brightness Up / Down","Adjust screen brightness"},
+                        {"Play / Pause",        "Media playback toggle"},
+                        {"Next / Prev",         "Next / previous track"} } },
+    };
+
+    auto sc_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
+    sc_col->setGap(2.0f);
+
+    for (const auto& sec : sc_sections) {
+        auto hdr_lbl = std::make_shared<TextWidget>(sec.title, 11.0f);
+        hdr_lbl->setColor(ThemeRole::AccentText);
+        sc_col->addChild(std::make_shared<Spacer>(1, 8));
+        sc_col->addChild(hdr_lbl);
+        sc_col->addChild(std::make_shared<DividerWidget>());
+        for (const auto& [k, d] : sec.entries)
+            sc_col->addChild(make_sc_row(k, d));
+    }
+
+    auto sc_title = std::make_shared<TextWidget>("Keyboard Shortcuts", 16.0f);
+    sc_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    auto sc_close_btn = std::make_shared<ButtonWidget>(ICON_CLOSE, [](){});
+    sc_close_btn->setFontSize(14.0f);
+    sc_close_btn->setPadding(6);
+
+    auto sc_header_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
+        sc_title, std::make_shared<Spacer>(1, 1, true), sc_close_btn
+    });
+    sc_header_row->setPadding(12);
+
+    auto sc_scroll = std::make_shared<ScrollViewWidget>(sc_col);
+    sc_scroll->setFixedSize(520, 420);
+
+    auto sc_panel_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
+        sc_header_row,
+        std::make_shared<DividerWidget>(),
+        sc_scroll
+    });
+
+    auto shortcuts_overlay = std::make_shared<ContainerWidget>(sc_panel_col);
+    shortcuts_overlay->setBackgroundColor(ThemeRole::Background, 0.97f);
+    shortcuts_overlay->setFixedSize(560, 500);
+    shortcuts_overlay->setVisibility(false);
+
+    *sc_close_btn = ButtonWidget(sc_close_btn->child(), [shortcuts_overlay]() {
+        shortcuts_overlay->setVisibility(false);
+    });
+
+    return {shortcuts_overlay};
+}

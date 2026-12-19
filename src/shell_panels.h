@@ -245,6 +245,66 @@ struct SnapWidgets {
 SnapWidgets buildSnap(std::function<const std::vector<fbx::xshell::bar::Win>&()> windows);
 
 // `pinned`: whether an app is on the taskbar; `pin` puts it there or takes it off.
+// The file chooser (shell_file_chooser.cc): what main() and the XBus handler use of it.
+struct FileChooserWidgets {
+    std::shared_ptr<ContainerWidget> overlay;
+    std::shared_ptr<uint32_t>        request_id;
+    std::shared_ptr<std::string>     current_path, filter_mime;
+    std::shared_ptr<bool>            save_mode;
+    std::shared_ptr<TextWidget>      title_w;
+    std::shared_ptr<ButtonWidget>    ok_btn, cancel_btn, back_btn;
+    std::shared_ptr<TextInputWidget> save_field;
+    std::shared_ptr<TextWidget>      sel_w;
+    std::shared_ptr<std::string>     selected;
+    std::shared_ptr<std::function<void(const std::string&)>> rebuild;
+};
+FileChooserWidgets buildFileChooser();
+// Quick Note Scratchpad overlay (Super+N) (shell_quick_note.cc): what main() and the XBus handler use of it.
+struct QuickNoteWidgets {
+    std::shared_ptr<ContainerWidget> overlay;
+};
+QuickNoteWidgets buildQuickNote();
+// Keyboard shortcut help overlay (Super+/) (shell_shortcuts.cc): what main() and the XBus handler use of it.
+struct ShortcutsWidgets {
+    std::shared_ptr<ContainerWidget> overlay;
+};
+ShortcutsWidgets buildShortcutsHelp();
+// Screen Time "Time's up" card (shell_cards.cc): what main() and the XBus handler use of it.
+struct CardWidgets {
+    std::shared_ptr<ContainerWidget> times_up;
+    std::shared_ptr<ContainerWidget> consent;
+};
+CardWidgets buildCards();
+// Color Picker overlay (Super+P) (shell_color_picker.cc): what main() and the XBus handler use of it.
+struct ColorPickerWidgets {
+    std::shared_ptr<float> h;
+    std::shared_ptr<float> s;
+    std::shared_ptr<float> v;
+    std::shared_ptr<std::vector<std::array<float, 3>>> recent;
+    std::shared_ptr<std::function<void()>> update;
+    std::shared_ptr<FlexRow> swatch;
+    std::shared_ptr<TextWidget> hex_lbl;
+    std::shared_ptr<TextWidget> rgb_lbl;
+    std::shared_ptr<TextWidget> h_lbl;
+    std::shared_ptr<TextWidget> s_lbl;
+    std::shared_ptr<TextWidget> v_lbl;
+    std::shared_ptr<FlexRow> recent_row;
+    std::shared_ptr<ButtonWidget> copy_hex_btn;
+    std::shared_ptr<ButtonWidget> copy_rgb_btn;
+    std::shared_ptr<ContainerWidget> overlay;
+};
+ColorPickerWidgets buildColorPicker();
+// Clipboard History Overlay (shell_clipboard.cc): what main() and the XBus handler use of it.
+struct ClipboardWidgets {
+    std::shared_ptr<std::vector<std::pair<uint32_t, std::string>>> entries;
+    std::shared_ptr<std::shared_ptr<Widget>> list_col_ptr;
+    std::shared_ptr<ButtonWidget> clear_btn;
+    std::shared_ptr<std::string> selected_text;
+    std::shared_ptr<TextWidget> xform_status;
+    std::shared_ptr<ContainerWidget> overlay;
+};
+ClipboardWidgets buildClipboardHistory();
+void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_ptr<FlexColumn>& vkb_panel);   // shell_vkb.cc
 SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const std::string& id)> pinned, std::function<void(const SearchApp&)> pin);
 uint32_t timesOpened(const std::string& exec);    // (main.cc counts them)
 extern std::vector<std::string> g_recent_queries;

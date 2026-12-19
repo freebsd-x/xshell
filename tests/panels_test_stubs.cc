@@ -31,6 +31,8 @@ std::array<uint32_t, 24> g_app_hourly;
 std::string g_scratch_note;
 std::vector<PomoLogEntry> g_pomo_log;
 std::mutex g_pomo_log_mtx;
+std::function<void(const AppTimeLimitReached&)> g_show_times_up;
+std::function<void(const AppSandboxConsentRequest&)> g_show_consent;
 
 // ── Persistence / launch helpers (no-ops in tests) ───────────────────────────
 void saveWpRotate() noexcept {}
@@ -44,6 +46,7 @@ void postNotice(const std::string&, const std::string&, const std::string&, cons
 void openPath(const std::string&) {}
 int fbx::xshell::sandbox::openFile(const std::string&) noexcept { return -1; }
 bool fbx::xshell::sandbox::list(const std::string&, std::vector<fbx::xshell::sandbox::Entry>&) noexcept { return false; }
+bool fbx::xshell::sandbox::exists(const std::string&) noexcept { return false; }
 void noticeAsks(const std::string&, const std::string&, const std::string&, std::vector<std::pair<std::string, std::function<void()>>>) {}
 void openIn(const std::string&, const std::string&) {}
 
