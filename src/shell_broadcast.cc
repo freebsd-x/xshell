@@ -315,6 +315,12 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                         const ssize_t n = fd.isValid() ? ::pread(fd.get(), path, sizeof(path) - 1, 0) : 0;
                         if (n > 0) file_path.assign(path, ::strnlen(path, static_cast<size_t>(n)));
                     }
+                    // "file": a file opened with the app that opens its kind (the
+                    // compositor's, for a finished download the Browser asks it to open).
+                    if (app_id == "file") {
+                        if (file_path.starts_with('/')) openPath(file_path);
+                        return;
+                    }
                     // "ask:…": one app asking another to ask the person something
                     // (the Assistant, Settings "ask:dark=1"): to its window if it's open.
                     if (file_path.starts_with("ask:")) {
