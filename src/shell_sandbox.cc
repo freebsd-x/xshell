@@ -119,6 +119,7 @@ void sendText(int fd, const std::string& s) {
 // ---- folders ----------------------------------------------------------------
 
 int g_state = -1;   // ~/.local/state/freebsdx/shell
+std::string g_state_dir;   // its path
 int g_root = -1;    // "/", read-only
 
 // The shell's state files, once ~/.freebsdx-<name>.
@@ -221,6 +222,7 @@ void openFolders() noexcept {
         std::filesystem::create_directories(dir, ec);
         ::chmod(dir.c_str(), 0700);
         g_state = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (g_state >= 0) g_state_dir = dir;
     }
     if (g_state >= 0 && home && *home) {
         for (const char* name : kStateNames) {
@@ -254,6 +256,10 @@ std::string readState(std::string_view name) noexcept {
     if (!readAll(fd, out)) out.clear();
     ::close(fd);
     return out;
+}
+
+std::string statePath(std::string_view name) noexcept {
+    return g_state_dir.empty() ? std::string() : g_state_dir + "/" + std::string(name);
 }
 
 bool writeState(std::string_view name, std::string_view data) noexcept {

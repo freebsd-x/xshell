@@ -30,6 +30,22 @@ static void noticeUpdates(const UpdateAvailableState& st) {
             (void)fbx::xshell::sandbox::writeState("updates-told", "");
         return;
     }
+    // Clicked, the notice opens a Terminal on this: pkg asks for the password and
+    // to go ahead, and the window stays (no exit) so what it said can be read.
+    // (The names go through a quoted here-document: printed, never run.)
+    const bool script = fbx::xshell::sandbox::writeState("pkg-upgrade.sh",
+        "# Written by the desktop's update notice.\n"
+        "cat <<'FBX_UPDATES_END'\n"
+        "Out of date:\n" + (names.empty() ? std::to_string(st.count_) + " package(s)" : names) + "\n"
+        "\nUpdating with: sudo pkg upgrade\n"
+        "(it asks for your password, then whether to go ahead)\n"
+        "FBX_UPDATES_END\n"
+        "echo\n"
+        "sudo pkg upgrade\n"
+        "echo\n"
+        "echo \"Done. Close this window when you've read it.\"\n");
+    const std::string opens_path = script ? fbx::xshell::sandbox::statePath("pkg-upgrade.sh") : "";
+
     const std::string told = std::to_string(st.count_) + "\n" + names;
     if (fbx::xshell::sandbox::readState("updates-told") == told) return;
     (void)fbx::xshell::sandbox::writeState("updates-told", told);
@@ -42,7 +58,7 @@ static void noticeUpdates(const UpdateAvailableState& st) {
         if (nl > at) lines.push_back(names.substr(at, nl - at));
         at = nl + 1;
     }
-    const std::string how = "To update: sudo pkg upgrade";
+    const std::string how = opens_path.empty() ? "To update: sudo pkg upgrade" : "Click to update in a Terminal";
     std::string title, message;
     if (lines.empty()) {                               // (a service that doesn't say which)
         title = "Software Updates Available";
@@ -61,7 +77,8 @@ static void noticeUpdates(const UpdateAvailableState& st) {
         if (st.count_ > shown) message += ", and " + std::to_string(st.count_ - shown) + " more";
         message += ". " + how;
     }
-    postNotice("App Manager", title, message, "com.freebsdx.appmanager");
+    if (opens_path.empty()) postNotice("App Manager", title, message);
+    else postNotice("App Manager", title, message, "com.freebsdx.terminal", opens_path);
 }
 
 // ── The input method's choices (Hanja) ────────────────────────────────────────

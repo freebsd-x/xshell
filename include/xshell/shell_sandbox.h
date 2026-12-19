@@ -46,6 +46,9 @@ void openFolders() noexcept;
 std::string readState(std::string_view name) noexcept;
 // Replace the state file `name` with `data` (written beside it, then renamed).
 bool writeState(std::string_view name, std::string_view data) noexcept;
+// The state file `name`'s path, for a program the shell starts (the shell itself
+// reaches it only through readState/writeState); "" without a state folder.
+std::string statePath(std::string_view name) noexcept;
 
 // Read-only file system access by absolute path.
 struct Entry {
