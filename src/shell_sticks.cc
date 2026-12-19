@@ -1,5 +1,5 @@
-// USB sticks and memory cards: what's said when one is plugged in, opened, ejected, or taken
-// out too early. (The compositor looks after them: com.freebsdx.Sticks.)
+// USB sticks, memory cards, phones and cameras: what's said when one is plugged in, opened,
+// ejected, or taken out too early. (The compositor looks after them: com.freebsdx.Sticks.)
 #include "shell_panels.h"
 #include "shared/personal_data.h"
 #include <cstring>
@@ -7,6 +7,7 @@
 namespace {
 
 constexpr const char* kApp = "USB sticks and cards";
+constexpr const char* kDevices = "Phones and cameras";
 
 template <size_t N> std::string text(const char (&s)[N]) { return std::string(s, ::strnlen(s, N)); }
 
@@ -35,10 +36,38 @@ void open(const std::string& dev, const std::string& name) {
     });
 }
 
+// A phone or camera: no parts, nothing to repair; a phone shows nothing while it's locked.
+void deviceEvent(const StickEvent& e, StickKind kind, const std::string& dev, const std::string& name, const std::string& path) {
+    const bool phone = kind == StickKind::Phone;
+    const std::pair<std::string, std::function<void()>> out{"Eject", [dev, name] { eject(dev, name); }};
+    switch (e.kind_) {
+        case StickEventKind::Came:
+            noticeAsks(kDevices, name + " is connected", phone ? "Unlock it, and on it choose File transfer, to see its photos and files."
+                                                               : "Open it to see its photos.",
+                       {{"Open", [dev, name] { open(dev, name); }}, out});
+            break;
+        case StickEventKind::Opened:
+            noticeAsks(kDevices, name + " is open in Files", phone ? "If it looks empty, unlock the phone. Eject it before you unplug it."
+                                                                   : "Eject it before you unplug it.",
+                       {{"Show Files", [path] { openIn("com.freebsdx.files", path); }}, out});
+            break;
+        case StickEventKind::Failed:
+            noticeAsks(kDevices, name + " can't be opened", phone ? "Unlock the phone, and on it choose File transfer. Then open it again."
+                                                                  : "Turn the camera on. Then open it again.",
+                       {{"Open", [dev, name] { open(dev, name); }}});
+            break;
+        case StickEventKind::Lost:
+            postNotice(kDevices, name + " was unplugged while open", "Files that were being copied may be incomplete. Next time, press Eject first.");
+            break;
+    }
+}
+
 }  // namespace
 
 void stickEvent(const StickEvent& e) {
     const std::string dev = text(e.stick_.dev_), name = text(e.stick_.name_), path = text(e.stick_.path_);
+    const auto kind = static_cast<StickKind>(e.stick_.kind_);
+    if (kind == StickKind::Phone || kind == StickKind::Camera) return deviceEvent(e, kind, dev, name, path);
     const std::string more = e.volumes_ > 1 ? " It has " + std::to_string(e.volumes_) + " parts; all of them are in Files." : "";
     const std::pair<std::string, std::function<void()>> out{"Eject", [dev, name] { eject(dev, name); }};
     switch (e.kind_) {
