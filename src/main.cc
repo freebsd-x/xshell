@@ -256,13 +256,11 @@ std::string g_scratch_note;
 std::vector<PomoLogEntry> g_pomo_log;
 std::mutex                g_pomo_log_mtx;
 
-// Signal bars from dBm: ≥ -50 = full, -50..-65 = good, -65..-80 = medium, < -80 = weak
+// The Wi-Fi icon at the signal's strength, from dBm: above -50 all three arcs, above -65
+// two, above -80 one, else the dot alone (the arcs not reached are drawn faint).
 std::string signalBars(int32_t dbm) noexcept {
     if (dbm >= 0) return "";   // unknown
-    if (dbm > -50) return ICON_WIFI;
-    if (dbm > -65) return ICON_WIFI_3;
-    if (dbm > -80) return ICON_WIFI_2;
-    return ICON_SPARK_1;
+    return fbx::shared::iconAt(ICON_WIFI, dbm > -50 ? 1.0 : dbm > -65 ? 0.67 : dbm > -80 ? 0.34 : 0.0);
 }
 
 // Bundle executable → manifest identifier, filled at app discovery. Passed to
@@ -730,7 +728,7 @@ int main() {
         g_shell_xbus->Call("com.freebsdx.Audio",
             static_cast<uint32_t>(AudioOpcode::SetVolume),
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        (*show_osd)(ICON_VOLUME, static_cast<int>(v));
+        (*show_osd)(fbx::shared::iconAt(ICON_VOLUME, v / 100.0), static_cast<int>(v));
     });
 
     // ── Updates button ── (carved into buildUpdatesButtonPanel; aliases keep

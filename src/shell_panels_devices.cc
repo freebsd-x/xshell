@@ -428,8 +428,8 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
             icon = ICON_BOLT;
         else if (ps.battery_state_ == 2)    // full / on AC
             icon = ICON_BOLT;
-        else                                 // discharging
-            icon = ICON_BATTERY;
+        else                                 // discharging: as full as it is
+            icon = fbx::shared::iconAt(ICON_BATTERY, ps.battery_life_ / 100.0);
         bat_btn->setText(std::format("{}{:d}%", icon, ps.battery_life_));
         // Tint red below 20 %
         if (ps.battery_state_ == 0 && ps.battery_life_ <= 20)

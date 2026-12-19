@@ -73,7 +73,7 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
             std::memcpy(&s, r.payload_, sizeof(s));
             qs_vol_slider->setValue(static_cast<float>(s.volume_));
             qs_vol_val->setText(std::format("{}%", s.volume_));
-            vol_btn->setText(s.muted_ ? ICON_MUTE : ICON_VOLUME);
+            vol_btn->setText(s.muted_ ? ICON_MUTE : fbx::shared::iconAt(ICON_VOLUME, s.volume_ / 100.0));
         });
         ask("com.freebsdx.Bluetooth", BluetoothOpcode::GetState, [qs_bt_switch, bt_btn](const XBusMessage& r) {
             BluetoothState s{};

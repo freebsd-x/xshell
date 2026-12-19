@@ -523,7 +523,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 msg.opcode_ == static_cast<uint32_t>(AudioOpcode::VolumeChanged)) {
                 AudioVolumeState st{};
                 std::memcpy(&st, msg.payload_, sizeof(st));
-                const std::string icon = st.muted_ ? ICON_MUTE : ICON_VOLUME;
+                const std::string icon = st.muted_ ? ICON_MUTE : fbx::shared::iconAt(ICON_VOLUME, st.volume_ / 100.0);
                 (*show_osd)(icon, static_cast<int>(st.volume_));
             }
 
