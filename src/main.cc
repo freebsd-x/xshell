@@ -784,7 +784,7 @@ int main() {
         ctx.widgets = buildBoard(std::move(board_apps));
     }
     auto taskbar = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        ctx.widgets.button, std::make_shared<Spacer>(10, 1),
+        std::make_shared<Spacer>(14, 1), ctx.widgets.button, std::make_shared<Spacer>(10, 1),
         start_place, std::make_shared<Spacer>(20, 1),
         bar.icons, std::make_shared<Spacer>(1, 1, true),
         capture.mark,
@@ -796,16 +796,13 @@ int main() {
         updates_btn, std::make_shared<Spacer>(6, 1),
         bat_btn, std::make_shared<Spacer>(4, 1),
         notif_tbar_btn, std::make_shared<Spacer>(8, 1),
-        clock_btn
+        clock_btn, std::make_shared<Spacer>(14, 1)
     });
-    // Modern floating bar: inset from the screen edges, rounded corners, and a
-    // darker translucent "glass" fill instead of an edge-to-edge slab.
+    // The bar along the whole bottom edge, in a translucent "glass" fill. (Its ends
+    // kept in from the screen's edges by a spacer each, where the floating bar's were.)
     taskbar->setPadding(8);
     taskbar->setBackgroundColor(ThemeRole::Background, 0.88f);
-    taskbar->setBorderRadius(20.0f);
     taskbar->setCrossAxisAlignment(CrossAxisAlignment::Center);
-    // Inset 14px left/right so the rounded bar floats free of the screen edges.
-    taskbar->setMargin(0.0f, 14.0f, 0.0f, 14.0f);
 
     // ── The search window ── (shell_search.cc)
     std::vector<SearchApp> search_apps;
@@ -925,8 +922,6 @@ int main() {
     auto desktop = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<Spacer>(1, 1, true),
         taskbar,
-        // Lift the floating bar clear of the very bottom edge.
-        std::make_shared<Spacer>(1, 12)
     });
     // Stretch children to the column's width (the screen width). Without this the
     // taskbar row is laid out with the unbounded cross-axis sentinel (100000px),
