@@ -315,6 +315,13 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                         const ssize_t n = fd.isValid() ? ::pread(fd.get(), path, sizeof(path) - 1, 0) : 0;
                         if (n > 0) file_path.assign(path, ::strnlen(path, static_cast<size_t>(n)));
                     }
+                    // "ask:…": one app asking another to ask the person something
+                    // (the Assistant, Settings "ask:dark=1"): to its window if it's open.
+                    if (file_path.starts_with("ask:")) {
+                        for (const auto& app : apps)
+                            if (app.identifier == app_id) { openIn(app_id, file_path); break; }
+                        return;
+                    }
                     for (const auto& app : apps) {
                         if (app.identifier == app_id) {
                             launchApp(app.executable_path, file_path);
