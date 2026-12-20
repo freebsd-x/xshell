@@ -16,6 +16,7 @@ static constexpr uint32_t K_A=30,K_S=31,K_D=32,K_F=33,K_G=34,K_H=35,K_J=36,K_K=3
 static constexpr uint32_t K_SEMI=39,K_APOS=40;
 static constexpr uint32_t K_Z=44,K_X=45,K_C=46,K_V=47,K_B=48,K_N=49,K_M=50;
 static constexpr uint32_t K_COMMA=51,K_DOT=52,K_SLASH=53,K_SPACE=57;
+static constexpr uint32_t K_HANGEUL=122;   // 한/영: the input method switches Korean and English
 static constexpr uint32_t K_1=2,K_2=3,K_3=4,K_4=5,K_5=6,K_6=7,K_7=8,K_8=9,K_9=10,K_0=11;
 // modifier bits (protocol.h: bit0=Shift, bit1=Ctrl, bit2=Alt, bit3=CapsLock)
 static constexpr uint32_t MOD_SHIFT = 1u;
@@ -66,7 +67,8 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
             card->setBackgroundColor(ThemeRole::SurfaceRaised);
-            card->setAlignment(Alignment::Center);
+            card->setMainAxisAlignment(MainAxisAlignment::Center);
+            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
             card->setFixedSize(68, 50);
             row1.push_back(std::make_shared<ButtonWidget>(card,
                 [vkb_send, kc=k.kc, mods](){ vkb_send(kc, mods); }));
@@ -77,7 +79,8 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
             std::make_shared<TextWidget>(ICON_BACKSPACE, 16.0f)  // ⌫
         });
         bs_card->setBackgroundColor({0.28f, 0.18f, 0.18f, 1.0f});
-        bs_card->setAlignment(Alignment::Center);
+        bs_card->setMainAxisAlignment(MainAxisAlignment::Center);
+        bs_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         bs_card->setFixedSize(90, 50);
         row1.push_back(std::make_shared<ButtonWidget>(bs_card,
             [vkb_send](){ vkb_send(K_BACKSPACE, 0); }));
@@ -102,7 +105,8 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
             card->setBackgroundColor(ThemeRole::SurfaceRaised);
-            card->setAlignment(Alignment::Center);
+            card->setMainAxisAlignment(MainAxisAlignment::Center);
+            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
             card->setFixedSize(70, 50);
             row2.push_back(std::make_shared<ButtonWidget>(card,
                 [vkb_send, kc=kc, mods2](){ vkb_send(kc, mods2); }));
@@ -124,7 +128,8 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         caps_card->setBackgroundColor(vkb_caps
             ? Color{0.3f, 0.5f, 0.3f, 1.0f}
             : shellTheme().surfaceRaised);
-        caps_card->setAlignment(Alignment::Center);
+        caps_card->setMainAxisAlignment(MainAxisAlignment::Center);
+        caps_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         caps_card->setFixedSize(90, 50);
         auto rebuild_ref = rebuild_vkb;
         row3.push_back(std::make_shared<ButtonWidget>(caps_card, [rebuild_ref]() {
@@ -143,7 +148,8 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
             card->setBackgroundColor(ThemeRole::SurfaceRaised);
-            card->setAlignment(Alignment::Center);
+            card->setMainAxisAlignment(MainAxisAlignment::Center);
+            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
             card->setFixedSize(70, 50);
             row3.push_back(std::make_shared<ButtonWidget>(card,
                 [vkb_send, kc=kc, mods2](){ vkb_send(kc, mods2); }));
@@ -154,7 +160,8 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
             std::make_shared<TextWidget>(ICON_ENTER, 16.0f)  // ↵
         });
         enter_card->setBackgroundColor(ThemeRole::Surface);
-        enter_card->setAlignment(Alignment::Center);
+        enter_card->setMainAxisAlignment(MainAxisAlignment::Center);
+        enter_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         enter_card->setFixedSize(100, 50);
         row3.push_back(std::make_shared<ButtonWidget>(enter_card,
             [vkb_send](){ vkb_send(K_ENTER, 0); }));
@@ -174,7 +181,8 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         lshift_card->setBackgroundColor(vkb_shift
             ? ThemeRole::AccentSubtle
             : ThemeRole::SurfaceRaised);
-        lshift_card->setAlignment(Alignment::Center);
+        lshift_card->setMainAxisAlignment(MainAxisAlignment::Center);
+        lshift_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         lshift_card->setFixedSize(100, 50);
         row4.push_back(std::make_shared<ButtonWidget>(lshift_card, [rebuild_ref]() {
             vkb_shift = !vkb_shift;
@@ -192,7 +200,8 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
                 std::make_shared<TextWidget>(lbl, 14.0f)
             });
             card->setBackgroundColor(ThemeRole::SurfaceRaised);
-            card->setAlignment(Alignment::Center);
+            card->setMainAxisAlignment(MainAxisAlignment::Center);
+            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
             card->setFixedSize(70, 50);
             row4.push_back(std::make_shared<ButtonWidget>(card,
                 [vkb_send, kc=kc, mods2](){ vkb_send(kc, mods2); }));
@@ -208,21 +217,24 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         sym_card->setBackgroundColor(vkb_sym
             ? Color{0.4f, 0.3f, 0.1f, 1.0f}
             : shellTheme().surfaceRaised);
-        sym_card->setAlignment(Alignment::Center);
+        sym_card->setMainAxisAlignment(MainAxisAlignment::Center);
+        sym_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         sym_card->setFixedSize(90, 50);
 
         auto space_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>("SPACE", 13.0f)
         });
         space_card->setBackgroundColor(ThemeRole::SurfaceRaised);
-        space_card->setAlignment(Alignment::Center);
+        space_card->setMainAxisAlignment(MainAxisAlignment::Center);
+        space_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         space_card->setFixedSize(520, 50);
 
         auto hide_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>(ICON_KEYBOARD ICON_SMALL_DOWN, 13.0f)  // ⌨▾
         });
         hide_card->setBackgroundColor(ThemeRole::SurfaceRaised);
-        hide_card->setAlignment(Alignment::Center);
+        hide_card->setMainAxisAlignment(MainAxisAlignment::Center);
+        hide_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         hide_card->setFixedSize(80, 50);
 
         std::vector<std::shared_ptr<Widget>> row5;
@@ -230,6 +242,18 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
             vkb_sym = !vkb_sym;
             if (rebuild_ref && *rebuild_ref) (*rebuild_ref)();
         }));
+        row5.push_back(sp(8));
+        // 한/영: Korean or English, as the key on a Korean keyboard (in a text field).
+        auto lang_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
+            std::make_shared<TextWidget>("\uD55C/\uC601", 14.0f)
+        });
+        lang_card->setBackgroundColor(ThemeRole::SurfaceRaised);
+        lang_card->setMainAxisAlignment(MainAxisAlignment::Center);
+        lang_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
+        lang_card->setFixedSize(90, 50);
+        auto lang_key = std::make_shared<ButtonWidget>(lang_card, [vkb_send](){ vkb_send(K_HANGEUL, 0); });
+        lang_key->setAccessibilityLabel("Korean or English");
+        row5.push_back(lang_key);
         row5.push_back(sp(8));
         row5.push_back(std::make_shared<ButtonWidget>(space_card,
             [vkb_send](){ vkb_send(K_SPACE, 0); }));
