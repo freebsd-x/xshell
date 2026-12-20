@@ -1062,6 +1062,7 @@ int main() {
                 PowerState ps{};
                 std::memcpy(&ps, r.payload_, sizeof(ps));
                 (*update_battery)(ps);
+                onBatteryReading(ps);   // (started on a low battery: told now, not in half a minute)
             });
 
         // ── Notifications: those there are, and the muted apps ───────────────

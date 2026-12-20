@@ -312,8 +312,7 @@ struct Quick {
             std::string says;
             if (s.battery_state_ != 3) {
                 says = std::format(ICON_BATTERY "  {}%", std::min(s.battery_life_, 100u));
-                if (s.battery_state_ == 1) says += "  charging";
-                else if (!s.on_ac_ && s.time_remaining_ != 0xFFFFFFFFu) says += std::format("  {} h {:02} min left", s.time_remaining_ / 60, s.time_remaining_ % 60);
+                if (const std::string t = batteryTime(s); !t.empty()) says += "  " + t;
             }
             battery->setText(says);
         } else return;

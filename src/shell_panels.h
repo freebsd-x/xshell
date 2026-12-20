@@ -90,6 +90,13 @@ extern int  g_ns_sched_end;
 extern int g_theme_preset;
 extern bool g_bat_saver;
 extern uint32_t g_bat_saver_prev_lock;
+// Battery Saver on or off as if its switch were pressed (the battery at 10%, or
+// plugged in again after that); set by buildBatterySaverPanel.
+extern std::function<void(bool)> g_set_bat_saver;
+// "3 h 10 min left", "charging, full in 1 h 05 min" (empty: nothing known).
+std::string batteryTime(const fbx::shared::PowerState& ps);
+// A battery reading: low-battery notices and Battery Saver (shell_every_second.cc).
+void onBatteryReading(const fbx::shared::PowerState& ps);
 extern int  g_keymap_idx;
 extern std::array<uint32_t, 24> g_app_hourly;
 extern std::string g_scratch_note;

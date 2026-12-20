@@ -403,6 +403,18 @@ void buildKeyboardBacklightPanel(ShellContext& ctx) {
     };
 }
 
+std::string batteryTime(const PowerState& ps) {
+    const auto hm = [](uint32_t m) {
+        return m >= 60 ? std::format("{} h {:02} min", m / 60, m % 60) : std::format("{} min", m);
+    };
+    if (ps.battery_state_ == 1)
+        return ps.time_to_full_ != 0xFFFFFFFFu ? "charging, full in " + hm(ps.time_to_full_) : "charging";
+    if (ps.battery_state_ == 2) return ps.battery_life_ >= 99 ? "full" : "plugged in, not charging";
+    if (ps.critical_) return "nearly empty: plug in now";
+    if (ps.time_remaining_ != 0xFFFFFFFFu) return hm(ps.time_remaining_) + " left";
+    return {};
+}
+
 void buildBatteryIndicatorPanel(ShellContext& ctx) {
     // Hidden when battery_state_ == 3 (absent / desktop with no battery).
     // Shows "🔋75%" when discharging, "⚡75%" when charging, "⚡" when full/AC.
@@ -470,6 +482,8 @@ void buildMicMutePanel(ShellContext& ctx) {
 
 namespace { uint32_t g_bat_saver_prev_bright = 100; }   // (the UI thread's)
 
+std::function<void(bool)> g_set_bat_saver;
+
 void buildBatterySaverPanel(ShellContext& ctx) {
     ctx.bat_saver_switch = std::make_shared<SwitchWidget>(false);
     ctx.bat_saver_lbl    = std::make_shared<TextWidget>("Battery Saver", 12.0f);
@@ -534,4 +548,10 @@ void buildBatterySaverPanel(ShellContext& ctx) {
         std::make_shared<Spacer>(1, 1, true),
         ctx.bat_saver_switch
     });
+    g_set_bat_saver = [sw = std::weak_ptr<SwitchWidget>(ctx.bat_saver_switch)](bool on) {
+        const auto s = sw.lock();
+        if (!s || s->value() == on) return;
+        s->setValue(on);
+        if (s->onChanged()) s->onChanged()(on);
+    };
 }

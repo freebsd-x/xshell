@@ -22,8 +22,40 @@
 
 namespace {
 std::atomic<int> g_last_batt_warned{100};
+// Battery Saver: put on by the battery at 10% (once each time it runs down: turned
+// off by hand, it stays off), and off again on being plugged in if it was.
+std::atomic<bool> g_saver_by_battery{false}, g_saver_done{false};
+
 std::set<std::string> g_warned_disks;
 }  // namespace
+
+// Each battery reading (asked for every 30 s, and each change the compositor tells):
+// the low-battery notices, and Battery Saver on at 10% and off when plugged in.
+void onBatteryReading(const PowerState& s) {
+    if (s.battery_state_ == 1 || s.battery_state_ == 2 || s.on_ac_) {   // plugged in: warned anew
+        g_last_batt_warned.store(100);
+        g_saver_done.store(false);
+        if (g_saver_by_battery.exchange(false) && g_set_bat_saver) {
+            g_set_bat_saver(false);
+            fbx::event::info("Battery Saver off: plugged in");
+        }
+    }
+    if (s.battery_state_ != 0) return;
+    const int left = static_cast<int>(s.battery_life_), warned = g_last_batt_warned.load();
+    const bool saver_now = left <= 10 && !g_bat_saver && !g_saver_done.exchange(true) && g_set_bat_saver;
+    if (saver_now) {
+        g_set_bat_saver(true);
+        g_saver_by_battery.store(true);
+        fbx::event::info(std::format("Battery Saver on: battery at {}%", left));
+    }
+    const bool critical = s.critical_ != 0 || left <= 5;
+    if (!((critical && warned > 5) || (left <= 10 && warned > 10) || (left <= 20 && warned > 20))) return;
+    g_last_batt_warned.store(critical ? std::min(left, 5) : left);
+    postNotice("Battery", std::format("Battery low: {}%", left),
+               critical ? "Plug in now: the computer goes to sleep in a minute, keeping what's open."
+               : left <= 10 ? (g_bat_saver ? "Battery Saver is on. Plug in soon." : "Plug in soon.")
+               : "Plug in soon.");
+}
 
 void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
     auto clock_w = w.clock_w; auto net_btn = w.net_btn; auto qp_conn_w = w.qp_conn_w; auto qp_ip_w = w.qp_ip_w;
@@ -93,12 +125,7 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
                 PowerState s{};
                 std::memcpy(&s, r.payload_, sizeof(s));
                 (*update_battery)(s);
-                if (s.battery_state_ == 1) g_last_batt_warned.store(100);      // charging: warned anew
-                if (s.battery_state_ != 0) return;
-                const int left = static_cast<int>(s.battery_life_), warned = g_last_batt_warned.load();
-                if (!((left <= 5 && warned > 5) || (left <= 10 && warned > 10) || (left <= 20 && warned > 20))) return;
-                g_last_batt_warned.store(left);
-                postNotice("Battery", std::format("Battery low: {}%", left), left <= 5 ? "Plug in now, or the computer shuts down." : "Plug in soon.");
+                onBatteryReading(s);
             });
         }
         if (g_dnd_suppressed_count && !g_dnd) {                  // Do Not Disturb is over

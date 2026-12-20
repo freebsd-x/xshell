@@ -539,6 +539,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 PowerState ps{};
                 std::memcpy(&ps, msg.payload_, sizeof(ps));
                 (*update_battery)(ps);
+                onBatteryReading(ps);
             }
 
             // Updates available — refresh badge and post one notification
