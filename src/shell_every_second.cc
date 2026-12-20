@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstring>
 #include <ctime>
+#include "shared/event_log.h"
 #include <format>
 #include <iostream>
 #include <mutex>
@@ -124,7 +125,12 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
             for (const auto& [pid, status] : gone) {
                 const auto it = g_child_pids.find(pid);
                 if (it == g_child_pids.end()) continue;
-                if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) crashed.push_back(it->second);
+                if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+                    crashed.push_back(it->second);
+                    fbx::event::warn(std::format("App ended badly: {} (pid {}, {})", it->second, pid,
+                                                 WIFSIGNALED(status) ? std::string(strsignal(WTERMSIG(status)))
+                                                                     : "exit status " + std::to_string(WEXITSTATUS(status))));
+                }
                 g_child_pids.erase(it);
             }
         }
