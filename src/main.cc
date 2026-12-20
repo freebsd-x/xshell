@@ -957,7 +957,7 @@ int main() {
     });
     behind->setVisibility(false);
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
-        wallpaper, behind, desktop, start_menu, search_portal, qs_panel, action_center, ctx.widgets.window, snap.assist, bar.popup, snap.panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, emoji.window, bar.switcher, capture.preview, capture.area, capture.bar, capture.counting
+        wallpaper, behind, desktop, start_menu, search_portal, qs_panel, action_center, ctx.widgets.window, snap.assist, bar.popup, snap.panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, emoji.window, bar.all, bar.switcher, capture.preview, capture.area, capture.bar, capture.counting
     });
     root_overlay->setAlignment(Alignment::Center);
 
@@ -970,9 +970,9 @@ int main() {
     const std::vector<std::shared_ptr<Widget>> kb_popups{
         search_portal, start_menu, action_center, qs_panel, ch_overlay, cp_overlay,
         notes_overlay, shortcuts_overlay, fc_overlay, print_overlay, pc_overlay, tu_overlay, ring_overlay, emoji.window, capture.bar, capture.area, snap.keys,
-        ctx.widgets.window};
+        ctx.widgets.window, bar.all};
     const std::vector<std::shared_ptr<Widget>> esc_order{
-        emoji.window, shortcuts_overlay, notes_overlay, cp_overlay, ch_overlay, search_portal,
+        bar.all, emoji.window, shortcuts_overlay, notes_overlay, cp_overlay, ch_overlay, search_portal,
         start_menu, action_center, qs_panel, ctx.widgets.window};
     installPopupKeys(ctx, {start, behind, search_for, emoji, search, action_center, fc, taskbar, start_row, start_btn, start_place,
                            logo_on_dark, logo_on_light, bar, capture, snap, kb_popups, esc_order});

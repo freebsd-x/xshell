@@ -335,29 +335,8 @@ struct Quick {
     }
 };
 
-class RenderBehind : public RenderNode {
-public:
-    RenderBehind() { setTakesPointer(true); }
-    [[nodiscard]] Size performLayout(const Constraints& c) noexcept override { return c.clamp({c.max_width_, c.max_height_}); }
-    void paintSelf(fbx::xrender::DisplayList&, Offset) noexcept override {}
-};
-class BehindElement : public Element {
-public:
-    explicit BehindElement(std::shared_ptr<BehindWidget> w) { renderNode_ = std::make_shared<RenderBehind>(); widget_ = std::move(w); }
-    void mount(std::shared_ptr<Element> p) noexcept override { parent_ = p; renderNode_->setOwnerElement(shared_from_this()); }
-    void update(std::shared_ptr<Widget> w) noexcept override { widget_ = std::move(w); }
-    void unmount() noexcept override { parent_.reset(); }
-    [[nodiscard]] bool handleEvent(const InputMessage& e) noexcept override {
-        if (!(e.type_ == InputEventType::MouseButton && e.char_value_ != 0) && e.type_ != InputEventType::TouchDown) return false;
-        if (const auto go = static_cast<BehindWidget&>(*widget_).pressed) go();
-        XApplication::requestFrame();
-        return true;
-    }
-};
 
 }  // namespace
-
-std::shared_ptr<Element> BehindWidget::createElement() noexcept { return std::make_shared<BehindElement>(std::static_pointer_cast<BehindWidget>(shared_from_this())); }
 
 QuickWidgets buildQuick(QuickParts parts) {
     auto* q = new Quick;                             // (as long as the desktop runs)

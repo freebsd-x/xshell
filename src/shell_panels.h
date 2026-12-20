@@ -157,10 +157,12 @@ struct SearchApp { std::string name, exec, id, icon; };
 // The taskbar's icons, with the windows of each, and Alt+Tab (shell_taskbar.cc).
 struct TaskbarWidgets {
     std::shared_ptr<Widget> icons, popup, switcher;
+    std::shared_ptr<Widget> all;                               // all the windows (three fingers up)
     std::function<void()> frame;                               // before each frame
     std::function<void(const WindowRow&)> sees;
     std::function<void(uint32_t)> switcherAt;                  // Alt+Tab is at this window
     std::function<void()> switcherEnd;
+    std::function<void(bool)> allWindows;                      // ShellOpcode::AllWindows
     std::function<bool(const std::string& id)> pinned;
     std::function<void(const std::string& id)> pin;            // or takes it off
     std::function<const std::vector<fbx::xshell::bar::Win>&()> windows;   // the one used last first

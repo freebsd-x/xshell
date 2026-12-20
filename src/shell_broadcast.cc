@@ -365,6 +365,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     bar.switcherAt(id);
                 } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::SwitcherDismiss)) {
                     bar.switcherEnd();
+                } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::AllWindows)) {
+                    uint32_t on = 0;
+                    std::memcpy(&on, msg.payload_, sizeof(on));
+                    bar.allWindows(on != 0);
                 } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::SnapPanel) ||
                            msg.opcode_ == static_cast<uint32_t>(ShellOpcode::SnapAssist)) {
                     if (ctx.snap.heard) ctx.snap.heard(msg);

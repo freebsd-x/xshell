@@ -146,6 +146,12 @@ struct Bar {
     std::shared_ptr<FlexRow> row = std::make_shared<FlexRow>();
     std::shared_ptr<IconRowWidget> around;
     std::shared_ptr<FlexColumn> popup = std::make_shared<FlexColumn>(), switcher = std::make_shared<FlexColumn>();
+    // All the windows (three fingers up): over the screen, dimmed; a click on one brings
+    // it to the front, on nothing (or Esc, or three fingers down) puts it away.
+    std::shared_ptr<FlexColumn> view_card = std::make_shared<FlexColumn>();
+    std::shared_ptr<ContainerWidget> view_dim = std::make_shared<ContainerWidget>(1, 1);
+    std::shared_ptr<StackWidget> view;
+    bool view_was = false;
 
     size_t hover = kNo, held = kNo;
     float  held_at = 0;
@@ -409,7 +415,7 @@ struct Bar {
         middle->setFixedSize(wide, high);
         middle->setMainAxisAlignment(MainAxisAlignment::Center);
         middle->setCrossAxisAlignment(CrossAxisAlignment::Center);
-        auto b = std::make_shared<ButtonWidget>(middle, [this, id = w.id] { close(); tell(WindowOpcode::Raise, id); });
+        auto b = std::make_shared<ButtonWidget>(middle, [this, id = w.id] { close(); endView(); tell(WindowOpcode::Raise, id); });
         b->setBackgroundColor(kNone);
         b->setPadding(0);
         b->setAccessibilityLabel(w.title);
@@ -534,12 +540,53 @@ struct Bar {
         XApplication::requestFrame();
     }
 
+    // ── All the windows ──
+    void showView() {
+        close();
+        endSwitcher();
+        if (windows.empty()) { told(false); return; }
+        int sw = 0, sh = 0;
+        XApplication::windowSize(sw, sh);
+        const size_t n = windows.size();
+        float wide = n <= 2 ? 440.0f : n <= 4 ? 360.0f : n <= 9 ? 280.0f : n <= 16 ? 210.0f : 160.0f;
+        const float most = static_cast<float>(sw) * 0.9f;
+        wide = std::min(wide, most - 48.0f);
+        const auto across = std::max<size_t>(1, static_cast<size_t>((most - 28.0f) / (wide + 28.0f)));
+        view_card->clearChildren();
+        for (size_t i = 0; i < n; i += across) {
+            auto line = std::make_shared<FlexRow>(Widgets{});
+            line->setGap(12);
+            for (size_t k = i; k < std::min(n, i + across); ++k) line->addChild(tile(windows[k], wide, wide * 0.62f, true, true));
+            view_card->addChild(line);
+        }
+        view_dim->setFixedSize(static_cast<float>(sw), static_cast<float>(sh));
+        view->setVisibility(true);
+        view_was = true;
+        XApplication::announce(n == 1 ? "1 window" : std::to_string(n) + " windows");
+        XApplication::requestFrame();
+    }
+    void endView() {
+        if (!view->isVisible()) return;
+        view->setVisibility(false);
+        view_card->clearChildren();
+        XApplication::requestFrame();
+    }
+    // The compositor is told it's over (however it went: a window picked, Esc, a click
+    // on nothing), so three fingers down then shows the desktop again.
+    static void told(bool open) {
+        if (!g_shell_xbus) return;
+        uint32_t on = open ? 1u : 0u;
+        g_shell_xbus->Call("com.freebsdx.Shell", static_cast<uint32_t>(ShellOpcode::AllWindows),
+                           {reinterpret_cast<const uint8_t*>(&on), sizeof(on)}, nullptr);
+    }
+
     void sees(const WindowRow& r) {
         auto list = rows.take(r);
         if (!list || *list == windows) return;
         windows = std::move(*list);
         if (changed) changed(windows);
         build();
+        if (view->isVisible()) showView();               // (one closed from it, or opened)
         if (popup->isVisible()) {                       // one closed, or a title changed
             for (size_t i = 0; i < groups.size(); ++i) if (groups[i].key == popped && !groups[i].windows.empty()) { const bool h = by_hover; show(i); by_hover = h; return; }
             close();
@@ -550,6 +597,12 @@ struct Bar {
     bool asked = false;
     void frame() {
         if (!asked && g_shell_xbus) { asked = true; load(); }      // what's pinned, what's open already
+        if (view_was && !view->isVisible()) {
+            view_was = false;
+            view_card->clearChildren();
+            told(false);
+        }
+        if (view->isVisible() && windows.empty()) endView();      // (the last one closed in it)
         float x = 0, y = 0;
         XApplication::cursorPosition(x, y);
         const auto now = Clock::now();
@@ -610,7 +663,29 @@ struct Bar {
     size_t had_ = 0;                                    //  that they've gone, too)
 };
 
+class RenderBehind : public RenderNode {
+public:
+    RenderBehind() { setTakesPointer(true); }
+    [[nodiscard]] Size performLayout(const Constraints& c) noexcept override { return c.clamp({c.max_width_, c.max_height_}); }
+    void paintSelf(fbx::xrender::DisplayList&, Offset) noexcept override {}
+};
+class BehindElement : public Element {
+public:
+    explicit BehindElement(std::shared_ptr<BehindWidget> w) { renderNode_ = std::make_shared<RenderBehind>(); widget_ = std::move(w); }
+    void mount(std::shared_ptr<Element> p) noexcept override { parent_ = p; renderNode_->setOwnerElement(shared_from_this()); }
+    void update(std::shared_ptr<Widget> w) noexcept override { widget_ = std::move(w); }
+    void unmount() noexcept override { parent_.reset(); }
+    [[nodiscard]] bool handleEvent(const InputMessage& e) noexcept override {
+        if (!(e.type_ == InputEventType::MouseButton && e.char_value_ != 0) && e.type_ != InputEventType::TouchDown) return false;
+        if (const auto go = static_cast<BehindWidget&>(*widget_).pressed) go();
+        XApplication::requestFrame();
+        return true;
+    }
+};
+
 }  // namespace
+
+std::shared_ptr<Element> BehindWidget::createElement() noexcept { return std::make_shared<BehindElement>(std::static_pointer_cast<BehindWidget>(shared_from_this())); }
 
 std::shared_ptr<Widget> windowPicture(uint32_t id, float w, float h) { return std::make_shared<PictureWidget>(id, w, h); }
 
@@ -634,10 +709,21 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
     b->switcher->setGap(8);
     b->switcher->setCrossAxisAlignment(CrossAxisAlignment::Center);
     b->switcher->setStackAnchor(StackAnchor::Center);
+    b->view_card->setBackgroundColor(kNone);
+    b->view_card->setGap(14);
+    b->view_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
+    b->view_card->setStackAnchor(StackAnchor::Center);
+    b->view_dim->setBackgroundColor({0.02f, 0.03f, 0.05f, 0.62f});
+    b->view_dim->setStackAnchor(StackAnchor::TopLeft);
+    auto away = std::make_shared<BehindWidget>([b] { b->endView(); });
+    away->setStackAnchor(StackAnchor::TopLeft);
+    b->view = std::make_shared<StackWidget>(Widgets{b->view_dim, away, b->view_card});
+    b->view->setVisibility(false);
     g_pins_changed = [b](size_t i, const std::string& value) { b->pinsChanged(i, value); };
-    return {b->around, b->popup, b->switcher,
+    return {b->around, b->popup, b->switcher, b->view,
             [b] { b->frame(); },
             [b](const WindowRow& r) { b->sees(r); }, [b](uint32_t id) { b->showSwitcher(id); }, [b] { b->endSwitcher(); },
+            [b](bool open) { if (open) b->showView(); else b->endView(); },
             [b](const std::string& id) { return b->isPinned(id); }, [b](const std::string& id) { b->pin(id); },
             [b]() -> const std::vector<bar::Win>& { return b->windows; }};
 }
