@@ -527,9 +527,9 @@ int main() {
     // ── Quick Settings Panel ─────────────────────────────────────────────────
     auto qs_wifi_switch = std::make_shared<SwitchWidget>(false);
     qs_wifi_switch->setOnChanged([](bool on) {
-        if (!g_shell_xbus || on) return;  // on=true means reconnect (handled by Network service)
+        if (!g_shell_xbus) return;   // on again: back to the saved network
         g_shell_xbus->Call("com.freebsdx.Network",
-            static_cast<uint32_t>(NetworkOpcode::Disconnect), {}, nullptr);
+            static_cast<uint32_t>(on ? NetworkOpcode::Reconnect : NetworkOpcode::Disconnect), {}, nullptr);
     });
 
     auto qs_bt_switch = std::make_shared<SwitchWidget>(false);
@@ -652,8 +652,11 @@ int main() {
     });
     const auto qs_panel = ctx.quick.window;
 
-    // Network indicator button — shows signal bars + SSID; click toggles qs_panel
-    auto net_btn = std::make_shared<ButtonWidget>(ICON_CLOSE, [qs_panel]() {
+    // Network indicator button — shows signal bars + SSID; opens Quick Settings on
+    // Wi-Fi's networks (the sound icon on the sound outputs; battery on its tiles).
+    const auto qs_next = ctx.quick.next;
+    auto net_btn = std::make_shared<ButtonWidget>(ICON_CLOSE, [qs_panel, qs_next]() {
+        if (!qs_panel->isVisible() && qs_next) qs_next(1);
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
     net_btn->setPadding(6);
@@ -666,8 +669,9 @@ int main() {
     bt_btn->setPadding(6);
     bt_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
 
-    // Volume button — toggles qs_panel
-    auto vol_btn = std::make_shared<ButtonWidget>(ICON_VOLUME, [qs_panel]() {
+    // Volume button — Quick Settings, on the sound outputs (with the volume)
+    auto vol_btn = std::make_shared<ButtonWidget>(ICON_VOLUME, [qs_panel, qs_next]() {
+        if (!qs_panel->isVisible() && qs_next) qs_next(3);
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
     vol_btn->setPadding(6);

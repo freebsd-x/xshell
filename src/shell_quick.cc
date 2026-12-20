@@ -20,6 +20,7 @@ using Widgets = std::vector<std::shared_ptr<Widget>>;
 constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.66f, 0.68f, 0.74f, 1}, kCard{0.10f, 0.11f, 0.16f, 0.97f},
                 kButton{1, 1, 1, 0.08f};
 constexpr float kWide = 102, kHigh = 64, kGap = 8;
+constexpr float kMore = 34;   // a tile's "›" part
 constexpr size_t kAcross = 3;
 
 const std::string kSettings = "com.freebsdx.settings";
@@ -48,6 +49,7 @@ struct Quick {
     std::vector<std::string> chosen;                 // their ids
     bool loaded = false, editing = false, light = true, wifi = true;   // what the computer has
     enum class At { Home, Wifi, Bluetooth, Sound } at = At::Home;
+    At next = At::Home;                       // what it opens on (QuickWidgets::next)
 
     std::shared_ptr<FlexColumn> window = std::make_shared<FlexColumn>();
     std::shared_ptr<TextWidget> battery = std::make_shared<TextWidget>("", 13.0f);
@@ -65,7 +67,6 @@ struct Quick {
     bool has(const Tile& t) const { return t.id == "keylight" ? light : t.id != "wifi" || wifi; }
 
     void press(Tile& t) {
-        if (t.id == "wifi" && !isOn(t)) { go(At::Wifi); return; }    // (on, with a network chosen)
         if (t.sw) {
             const bool now = !t.sw->value();
             t.sw->setValue(now);
@@ -100,9 +101,10 @@ struct Quick {
     void opened() {
         if (!loaded) load();
         editing = false;
-        at = At::Home;
+        at = std::exchange(next, At::Home);
         ask();
         show();
+        if (at == At::Wifi && parts.scan) parts.scan();
     }
     void ask() {
         if (!g_shell_xbus) return;
@@ -157,8 +159,12 @@ struct Quick {
                 break;
             case At::Sound:
                 head("Sound comes out of", "sound", nullptr);
+                // (The sound icon opens it here.) In a row, as on the tiles' page: it
+                // grows along the row there, and alone in the column it grew tall.
+                parts.volume->setFlexGrow(1.0f);
+                window->addChild(line({parts.volume}, 6));
                 window->addChild(parts.output_name);
-                window->addChild(parts.outputs);
+                scrolled(parts.outputs);           // (a computer with many: its head went off the screen)
                 break;
         }
         colour();
@@ -225,14 +231,17 @@ struct Quick {
             save();
             colour();
         });
-        t.shown->setFixedSize(arrow ? kWide - 26 : kWide, kHigh);
+        // The "›" (its list) is a third of the tile, as in Windows 11: a thin strip at
+        // the edge made a tap for Wi-Fi's networks turn Wi-Fi off.
+        t.shown->setFixedSize(arrow ? kWide - kMore - 2 : kWide, kHigh);
         t.shown->setBorderRadius(10);
         t.shown->setPadding(6);
         auto row = std::make_shared<FlexRow>(Widgets{t.shown});
         t.arrow.reset();
         if (arrow) {
             t.arrow = small(ICON_CHEVRON_RIGHT, "More about " + t.name, t.more);
-            t.arrow->setFixedSize(24, kHigh);
+            t.arrow->setFixedSize(kMore, kHigh);
+            t.arrow->setBorderRadius(10);
             t.arrow->setPadding(2);
             t.arrow->setFontSize(12);
             row->setGap(2);
@@ -302,7 +311,13 @@ struct Quick {
             KeyboardBacklightState s{};
             read(s);
             if (std::exchange(light, s.available_ != 0) != light && window->isVisible() && at == At::Home) show();
-        } else if (from == "com.freebsdx.Network" && (is(NetworkOpcode::GetStatus) || is(NetworkOpcode::NetworkChanged))) {
+        } else if (from == "com.freebsdx.Network" && is(NetworkOpcode::NetworkChanged)) {
+            // (It says only that something changed: its payload is empty, and read as a
+            // status it said there was no Wi-Fi, so turning it off hid the tile.)
+            if (g_shell_xbus)
+                g_shell_xbus->Call("com.freebsdx.Network", static_cast<uint32_t>(NetworkOpcode::GetStatus), {},
+                                   [this](const XBusMessage& r) { heard(r); });
+        } else if (from == "com.freebsdx.Network" && is(NetworkOpcode::GetStatus)) {
             NetworkStatus s{};
             read(s);
             if (std::exchange(wifi, s.wifi_ != 0) != wifi && window->isVisible() && at == At::Home) show();
@@ -388,5 +403,6 @@ QuickWidgets buildQuick(QuickParts parts) {
     q->window->setStackAnchor(StackAnchor::BottomRight);
     q->window->setMargin(0, 14, 76, 0);              // over the taskbar
     q->window->setVisibility(false);
-    return {q->window, [q] { q->opened(); }, [q] { q->frame(); }, [q](const XBusMessage& m) { q->heard(m); }};
+    return {q->window, [q] { q->opened(); }, [q] { q->frame(); }, [q](const XBusMessage& m) { q->heard(m); },
+            [q](int page) { q->next = page >= 0 && page <= 3 ? static_cast<Quick::At>(page) : Quick::At::Home; }};
 }

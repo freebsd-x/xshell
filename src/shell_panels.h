@@ -203,6 +203,9 @@ struct QuickWidgets {
     std::shared_ptr<Widget> window;
     std::function<void()> opened, frame;                          // when it's been shown; before each frame
     std::function<void(const XBusMessage&)> heard;
+    // The page it opens on next (0 its tiles, 1 Wi-Fi's networks, 2 Bluetooth, 3 the
+    // sound outputs): the taskbar's Wi-Fi and sound icons open it on theirs.
+    std::function<void(int)> next;
 };
 QuickWidgets buildQuick(QuickParts parts);
 
