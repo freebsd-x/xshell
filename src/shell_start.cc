@@ -421,6 +421,10 @@ struct Start {
             button("Cancel", "Cancel", kButton, [this] { leaving(nullptr, nullptr); });
         } else {
             button(ICON_LOCK, "Lock", kButton, [this] { close(); tell("com.freebsdx.Lock", static_cast<uint32_t>(LockOpcode::Lock)); });
+            button(ICON_PERSON, "Sign Out", kButton, [this] {
+                yes_ = "Sign Out";
+                leaving("Save your work first. Sign out?", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); });
+            });
             button(ICON_MOON, "Sleep", kButton, [this] { close(); tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Suspend)); });
             button(ICON_RESET, "Restart", kButton, [this] {
                 yes_ = "Restart";
