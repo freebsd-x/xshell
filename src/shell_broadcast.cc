@@ -595,13 +595,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
-            // Audio sink plugged/unplugged — rebuild output pill row
-            if (std::strcmp(msg.service_name_, "com.freebsdx.AudioOutput") == 0 &&
-                msg.opcode_ == static_cast<uint32_t>(AudioOutputOpcode::SinkChanged)) {
-                if (rebuild_aout && *rebuild_aout) (*rebuild_aout)();
-                return;
-            }
-
             // Reduce motion toggled externally (e.g. Accessibility settings)
             if (std::strcmp(msg.service_name_, "com.freebsdx.ReduceMotion") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(ReduceMotionOpcode::StateChanged)) {
