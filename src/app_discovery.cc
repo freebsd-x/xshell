@@ -3,6 +3,7 @@
 #include <iostream>
 #include <fstream>
 #include <filesystem>
+#include <unistd.h>
 #include <algorithm>
 #include <climits>
 #include <cstdlib>
@@ -146,8 +147,10 @@ std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& ap
                 for (const auto& cand : candidates) {
                     if (cand.empty()) continue;
                     std::error_code ec;
-                    if (std::filesystem::exists(cand, ec) &&
-                        !std::filesystem::is_directory(cand, ec)) {
+                    // A program that can be run: a file with its execute bit, not just a
+                    // name (a copy left without it, or a folder, would be a dead icon).
+                    if (std::filesystem::is_regular_file(cand, ec) &&
+                        ::access(cand.c_str(), X_OK) == 0) {
                         exec_path = cand;
                         break;
                     }
