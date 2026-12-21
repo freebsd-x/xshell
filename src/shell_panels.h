@@ -347,6 +347,12 @@ struct QuickControls {
     std::shared_ptr<FlexRow> vol_preset_row;
 };
 QuickControls buildQuickControls();
+// The volume and mute last seen (shell_broadcast.cc): Audio's VolumeChanged also comes
+// when an output or input comes, goes or is chosen, and shows the volume only when it
+// changed. volumeChanged() records it and says whether it did.
+void volumeSeen(uint32_t volume, uint32_t muted) noexcept;
+bool volumeChanged(uint32_t volume, uint32_t muted) noexcept;
+
 // Once the XBus is up: what each quick setting is now (shell_initial_state.cc).
 struct InitialStateHandles {
     std::shared_ptr<std::function<void()>> rebuild_bt_devices;

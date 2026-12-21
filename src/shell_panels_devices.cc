@@ -60,10 +60,8 @@ static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
 }
 
 // Audio Output sink selector. A "current sink" name label + a pills row; rebuild_aout
-// pages com.freebsdx.AudioOutput ListSinks and builds one pill button per sink
-// (active one highlighted; clicking sets the active sink then re-triggers the
-// rebuild). The per-sink pill buttons are built inside the rebuild. Behaviour
-// identical to the former inline block.
+// pages com.freebsdx.Audio ListSinks (as Settings does) and builds one pill button per
+// output (the one in use highlighted; clicking makes it Audio's output, then rebuilds).
 void buildAudioOutputPanel(ShellContext& ctx) {
     ctx.aout_name_lbl  = std::make_shared<TextWidget>("—", 11.0f);
     ctx.aout_name_lbl->setColor(ThemeRole::TextSecondary);
@@ -74,40 +72,44 @@ void buildAudioOutputPanel(ShellContext& ctx) {
     ctx.aout_pills_row->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
 
     ctx.rebuild_aout = std::make_shared<std::function<void()>>();
+    // Audio's outputs (the list Settings shows: FreeBSD's by what each is, headphones
+    // while they play), every page, one an output; one pressed becomes Audio's output.
     *ctx.rebuild_aout = [aout_name_lbl = ctx.aout_name_lbl, aout_pills_row = ctx.aout_pills_row,
-                     ra_weak = std::weak_ptr<std::function<void()>>(ctx.rebuild_aout)]() {
+                         ra_weak = std::weak_ptr<std::function<void()>>(ctx.rebuild_aout)]() {
         if (!g_shell_xbus) return;
-        aout_pills_row->clearChildren();
-        g_shell_xbus->Call("com.freebsdx.AudioOutput",
-            static_cast<uint32_t>(AudioOutputOpcode::ListSinks),
-            {reinterpret_cast<const uint8_t*>((const uint32_t[]){0}), sizeof(uint32_t)},
-            [aout_name_lbl, aout_pills_row, ra_weak](const XBusMessage& r) {
-                AudioSinkPage sp{};
-                std::memcpy(&sp, r.payload_, sizeof(sp));
-                for (uint32_t i = 0; i < sp.count_; ++i) {
-                    const auto& e = sp.entries_[i];
-                    if (e.active_) aout_name_lbl->setText(std::string(e.name_));
-                    auto btn = std::make_shared<ButtonWidget>(std::string(e.name_));
-                    btn->setFontSize(10.0f);
-                    btn->setBackgroundColor(e.active_
-                        ? ThemeRole::AccentFill
-                        : ThemeRole::Surface);
-                    char sink_id[12]{};
-                    std::memcpy(sink_id, e.id_, sizeof(sink_id));
-                    btn->onClick([sink_id, ra_weak]() {
-                        if (!g_shell_xbus) return;
-                        AudioSinkSelectRequest req{};
-                        std::memcpy(req.id_, sink_id, sizeof(sink_id));
-                        g_shell_xbus->Call("com.freebsdx.AudioOutput",
-                            static_cast<uint32_t>(AudioOutputOpcode::SetActiveSink),
-                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                            [ra_weak](const XBusMessage&) {
-                                if (auto ra = ra_weak.lock()) if (*ra) (*ra)();
-                            });
-                    });
-                    aout_pills_row->addChild(btn);
-                }
-            });
+        auto got = std::make_shared<std::vector<AudioDevice>>();
+        auto fetch = std::make_shared<std::function<void(uint32_t)>>();
+        *fetch = [aout_name_lbl, aout_pills_row, ra_weak, got,
+                  wf = std::weak_ptr<std::function<void(uint32_t)>>(fetch)](uint32_t page) {
+            g_shell_xbus->Call("com.freebsdx.Audio", static_cast<uint32_t>(AudioOpcode::ListSinks),
+                {reinterpret_cast<const uint8_t*>(&page), sizeof(page)},
+                [aout_name_lbl, aout_pills_row, ra_weak, got, f = wf.lock(), page](const XBusMessage& r) {   // (f: alive while a page is asked for)
+                    AudioDevicePage pg{};
+                    std::memcpy(&pg, r.payload_, sizeof(pg));
+                    if (pg.valid_) got->push_back(pg.device_);
+                    if (pg.valid_ && pg.has_more_ && page < 16 && f) { (*f)(page + 1); return; }
+                    aout_pills_row->clearChildren();
+                    for (const auto& d : *got) {
+                        const bool on = (d.is_default_ & 1u) != 0;
+                        if (on) aout_name_lbl->setText(std::string(d.name_));
+                        auto btn = std::make_shared<ButtonWidget>(std::string(d.name_));
+                        btn->setFontSize(10.0f);
+                        btn->setBackgroundColor(on ? ThemeRole::AccentFill : ThemeRole::Surface);
+                        btn->onClick([path = std::string(d.path_), ra_weak]() {
+                            if (!g_shell_xbus) return;
+                            AudioDeviceRequest req{};
+                            std::strncpy(req.path_, path.c_str(), sizeof(req.path_) - 1);
+                            g_shell_xbus->Call("com.freebsdx.Audio", static_cast<uint32_t>(AudioOpcode::SetDefaultSink),
+                                {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
+                                [ra_weak](const XBusMessage&) {
+                                    if (auto ra = ra_weak.lock()) if (*ra) (*ra)();
+                                });
+                        });
+                        aout_pills_row->addChild(btn);
+                    }
+                });
+        };
+        (*fetch)(0);
     };
 }
 

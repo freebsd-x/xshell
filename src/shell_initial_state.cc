@@ -52,6 +52,13 @@ void askInitialState(XBusClient& xbus, const InitialStateHandles& h) {
         });
     // Initial audio output sink list
     if (rebuild_aout && *rebuild_aout) (*rebuild_aout)();
+    // The volume as it is: the pop-up shows changes from it.
+    xbus.Call("com.freebsdx.Audio", static_cast<uint32_t>(AudioOpcode::GetVolume), {},
+        [](const XBusMessage& r) {
+            AudioVolumeState st{};
+            std::memcpy(&st, r.payload_, sizeof(st));
+            volumeSeen(st.volume_, st.muted_);
+        });
     // Initial syslog entries
     // Initial mic mute state
     xbus.Call("com.freebsdx.MicMute",

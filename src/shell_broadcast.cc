@@ -7,6 +7,7 @@
 // (moved verbatim) the names it always used. It only reads them, as the
 // non-mutable lambda did.
 #include "shell_panels.h"
+#include <atomic>
 #include "xkit/application.h"
 #include "xkit/overlay.h"
 #include <algorithm>
@@ -533,8 +534,11 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 msg.opcode_ == static_cast<uint32_t>(AudioOpcode::VolumeChanged)) {
                 AudioVolumeState st{};
                 std::memcpy(&st, msg.payload_, sizeof(st));
-                const std::string icon = st.muted_ ? ICON_MUTE : fbx::shared::iconAt(ICON_VOLUME, st.volume_ / 100.0);
-                (*show_osd)(icon, static_cast<int>(st.volume_));
+                if (volumeChanged(st.volume_, st.muted_)) {
+                    const std::string icon = st.muted_ ? ICON_MUTE : fbx::shared::iconAt(ICON_VOLUME, st.volume_ / 100.0);
+                    (*show_osd)(icon, static_cast<int>(st.volume_));
+                }
+                if (rebuild_aout && *rebuild_aout) (*rebuild_aout)();   // (an output came, went, or was chosen)
             }
 
             // Power state changed — update battery indicator
@@ -672,4 +676,17 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 update_monoaud_ui(st);
                 return;
             }
+}
+
+namespace {
+std::atomic<int64_t> g_volume_seen{-1};   // volume | muted << 8; -1: not yet
+}
+
+void volumeSeen(uint32_t volume, uint32_t muted) noexcept {
+    g_volume_seen = static_cast<int64_t>(volume) | static_cast<int64_t>(muted ? 1 : 0) << 8;
+}
+
+bool volumeChanged(uint32_t volume, uint32_t muted) noexcept {
+    const int64_t now = static_cast<int64_t>(volume) | static_cast<int64_t>(muted ? 1 : 0) << 8;
+    return g_volume_seen.exchange(now) != now;
 }
