@@ -540,6 +540,7 @@ struct ShellContext {
     std::shared_ptr<ContainerWidget> ch_overlay;
     std::shared_ptr<Widget> emoji_window;
     std::shared_ptr<Widget> start_menu;
+    std::function<void()> hide_keyboard;   // the on-screen keyboard put away (a press on the bare desktop)
     QuickWidgets quick;
     BoardWidgets widgets;
     CalendarWidgets calendar;

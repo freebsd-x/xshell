@@ -850,6 +850,10 @@ int main() {
 
     // ── Virtual Keyboard Panel ── (shell_vkb.cc; fills vkb_anchor and vkb_panel, declared above)
     buildVirtualKeyboard(vkb_anchor, vkb_panel);
+    ctx.hide_keyboard = [vkb_anchor, vkb_panel] {
+        if (vkb_anchor) vkb_anchor->setVisibility(false);
+        if (vkb_panel) vkb_panel->setVisibility(false);
+    };
 
     // ── File Chooser Overlay ── (shell_file_chooser.cc)
     const FileChooserWidgets fc = buildFileChooser();
