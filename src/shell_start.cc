@@ -34,7 +34,23 @@ std::string cutTo(const std::string& s, size_t most) {
     if (s.size() <= most) return s;
     size_t n = most;
     while (n && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;
-    return s.substr(0, n) + "…";
+        return s.substr(0, n) + "…";
+}
+
+// As much of `s` as fits in `room` px at `size`, with "…" if it was cut. (Counted in
+// pixels, not bytes: a Korean letter is three bytes and about one Latin capital wide.)
+std::string fitTo(const std::string& s, float room, float size) {
+    const float fs = size * fbx::xkit::textScale();
+    const auto width = [fs](const std::string& t) { return fbx::xrender::FontManager::measureText(t, fs); };
+    if (width(s) <= room) return s;
+    size_t n = s.size();
+    while (n) {
+        do --n; while (n && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80);
+        std::string cut = s.substr(0, n);
+        while (!cut.empty() && cut.back() == ' ') cut.pop_back();
+        if (width(cut + "…") <= room) return cut + "…";
+    }
+    return "…";
 }
 
 // Around the pinned icons: it takes the pointer for all of them, so one can be dragged
@@ -280,7 +296,7 @@ struct Start {
                 grid->addChild(line);
                 rows.emplace_back();
             }
-            auto label = std::make_shared<TextWidget>(cutTo(a.name, 13), 12.0f);
+                        auto label = std::make_shared<TextWidget>(fitTo(a.name, kWide - 8, 12.0f), 12.0f);
             label->setColor(kWhite);
             auto in = std::make_shared<FlexColumn>(Widgets{picture(a, 40), std::make_shared<Spacer>(1, 7), label});
             in->setCrossAxisAlignment(CrossAxisAlignment::Center);
