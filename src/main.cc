@@ -433,7 +433,9 @@ int main() {
         apps.insert(apps.end(), found.begin(), found.end());
     }
     // Shown in the desktop's language ("Settings" → "설정"), as the catalog has it.
-    for (auto& a : apps) a.name = tr(a.name);
+    // (Search finds each by its English name too: "terminal" finds 터미널.)
+    std::map<std::string, std::string> english_name;
+    for (auto& a : apps) { english_name[a.identifier] = a.name; a.name = tr(a.name); }
     for (const auto& a : apps)
         if (!a.identifier.empty()) g_app_ids[a.executable_path] = a.identifier;
 
@@ -828,7 +830,7 @@ int main() {
 
     // ── The search window ── (shell_search.cc)
     std::vector<SearchApp> search_apps;
-    for (const auto& app : apps) search_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
+    for (const auto& app : apps) search_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path, english_name[app.identifier]});
     const SearchWidgets search = buildSearch(
         std::move(search_apps),
         bar.pinned, [pin = bar.pin](const SearchApp& a) { pin(a.id); });

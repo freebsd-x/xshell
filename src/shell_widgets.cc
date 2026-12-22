@@ -67,6 +67,13 @@ std::tm localNow() {
     ::localtime_r(&now, &t);
     return t;
 }
+// A day in the desktop's language: `english` as before, or Korean's parts.
+std::string day(const char* english, unsigned korean_parts) {
+    const std::tm t = localNow();
+    std::string s = fbx::xkit::localTime(t, english, korean_parts, false);
+    while (s.find("  ") != std::string::npos) s.erase(s.find("  "), 1);   // (%e's space)
+    return s;
+}
 std::string stamp(const char* format) {
     const std::tm t = localNow();
     char b[64]{};
@@ -445,7 +452,7 @@ struct Board {
         if (weather) {
             button_icon->setText(field(weather->icon_, sizeof(weather->icon_)));
             button_temp->setText(board::degrees(weather->temp_c_, weather->temp_f_, fahrenheit));
-            button->setAccessibilityLabel("Widgets. " + board::weatherSays(weather->temp_c_, weather->temp_f_, fahrenheit,
+            button->setAccessibilityLabel(tr("Widgets") + ". " + board::weatherSays(weather->temp_c_, weather->temp_f_, fahrenheit,
                                                                           field(weather->condition_, sizeof(weather->condition_))));
         } else {
             button_icon->setText(ICON_APPS);
@@ -459,15 +466,15 @@ struct Board {
 
     void show() {
         time_text->setText(stamp("%H:%M"));
-        date_text->setText(stamp("%A, %e %B"));
-        add_button->setText(adding ? "Done" : ICON_PLUS "  Add widgets");
-        add_button->setAccessibilityLabel(adding ? "Done adding widgets" : "Add widgets");
+        date_text->setText(day("%A, %e %B", fbx::xkit::kMonthDay | fbx::xkit::kWeekday));
+        add_button->setText(adding ? tr("Done") : ICON_PLUS "  " + tr("Add widgets"));
+        add_button->setAccessibilityLabel(tr(adding ? "Done adding widgets" : "Add widgets"));
         cards_col->clearChildren();
         cards.clear();
         live = {};
         if (adding) { showAdding(); XApplication::requestFrame(); return; }
         if (items.empty()) {
-            auto none = text("No widgets. Choose Add widgets to put some here.", 13, kDim);
+            auto none = text(tr("No widgets. Choose Add widgets to put some here."), 13, kDim);
             none->setMargin(20, 0, 0, 0);
             cards_col->addChild(none);
         }
@@ -487,20 +494,20 @@ struct Board {
     }
 
     void showAdding() {
-        auto heading = text("Choose the widgets on the board", 14, kWhite, 600);
+        auto heading = text(tr("Choose the widgets on the board"), 14, kWhite, 600);
         cards_col->addChild(heading);
         for (Kind k : board::kAll) {
             const bool on = board::has(items, k);
-            auto words = std::make_shared<FlexColumn>(Widgets{text(board::nameOf(k), 14, kWhite), text(whatOf(k), 11, kDim)});
+            auto words = std::make_shared<FlexColumn>(Widgets{text(tr(board::nameOf(k)), 14, kWhite), text(tr(whatOf(k)), 11, kDim)});
             words->setGap(3);
             words->setFlexGrow(1);
-            auto act = std::make_shared<ButtonWidget>(on ? "Remove" : "Add", [this, k, on] {
+            auto act = std::make_shared<ButtonWidget>(tr(on ? "Remove" : "Add"), [this, k, on] {
                 if (on) board::remove(items, k); else board::add(items, k);
                 keep();
-                XApplication::announce(std::string(board::nameOf(k)) + (on ? " removed" : " added"));
+                XApplication::announce(fbx::xkit::trf(on ? "{0} removed" : "{0} added", {tr(board::nameOf(k))}));
                 show();
             });
-            act->setAccessibilityLabel(std::string(on ? "Remove " : "Add ") + board::nameOf(k));
+            act->setAccessibilityLabel(fbx::xkit::trf(on ? "Remove {0}" : "Add {0}", {tr(board::nameOf(k))}));
             if (on) act->setBackgroundColor(kSoft);
             else    act->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
             act->setFixedSize(84, 32);
@@ -521,7 +528,7 @@ struct Board {
         const board::Item it = items[i];
         const float w = it.size == Size::Small ? kHalf : kFull, h = it.size == Size::Large ? 2 * kUnit + kGap : kUnit;
         const float inner = w - 2 * kCardPad;
-        auto name = text(board::nameOf(it.kind), 12, kDim);
+        auto name = text(tr(board::nameOf(it.kind)), 12, kDim);
         auto top_words = std::make_shared<FlexRow>(Widgets{text(iconOf(it.kind), 13, kDim), name, grow()});
         top_words->setGap(7);
         top_words->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -541,7 +548,7 @@ struct Board {
         auto more = std::make_shared<ButtonWidget>(ICON_MORE, [this, i] { pick(i); menu(i); });
         more->setBackgroundColor(kNone);
         more->setPadding(2);
-        more->setAccessibilityLabel("More options for " + std::string(board::nameOf(it.kind)));
+        more->setAccessibilityLabel(fbx::xkit::trf("More options for {0}", {tr(board::nameOf(it.kind))}));
         auto top = std::make_shared<FlexRow>(Widgets{grip, more});
         top->setCrossAxisAlignment(CrossAxisAlignment::Center);
 
@@ -574,8 +581,8 @@ struct Board {
         switch (it.kind) {
         case Kind::Weather: {
             if (!weather) {
-                col->addChild(text("The weather isn't known yet.", 13, kWhite));
-                col->addChild(text(small ? "Open Weather" : "Open Weather to choose your place", 11, kDim));
+                col->addChild(text(tr("The weather isn't known yet."), 13, kWhite));
+                col->addChild(text(tr(small ? "Open Weather" : "Open Weather to choose your place"), 11, kDim));
                 return opens(col);
             }
             const WeatherCondition& c = *weather;
@@ -587,7 +594,7 @@ struct Board {
             if (!small) {
                 const int feels_f = c.feels_c_ * 9 / 5 + 32;
                 auto side = std::make_shared<FlexColumn>(Widgets{text(shorten(cond, 26), 13, kWhite),
-                    text("Feels like " + board::degrees(c.feels_c_, feels_f, fahrenheit), 11, kDim)});
+                    text(fbx::xkit::trf("Feels like {0}", {board::degrees(c.feels_c_, feels_f, fahrenheit)}), 11, kDim)});
                 side->setGap(2);
                 side->setMargin(0, 0, 0, 10);
                 now->addChild(side);
@@ -601,28 +608,28 @@ struct Board {
                 row->setGap(8);
                 for (size_t d = 0; d < show_days; ++d) {
                     const WeatherForecastDay& day = days[d];
-                    const std::string label = d == 0 ? "Today" : d == 1 ? "Tomorrow" : shorten(field(day.date_, sizeof(day.date_)), 10);
+                    const std::string label = d == 0 ? tr("Today") : d == 1 ? tr("Tomorrow") : shorten(field(day.date_, sizeof(day.date_)), 10);
                     auto one = std::make_shared<FlexColumn>(Widgets{text(label, 11, kDim), text(field(day.icon_, sizeof(day.icon_)), 18, kWhite),
                         text(board::degrees(day.max_c_, day.max_f_, fahrenheit) + " " + board::degrees(day.min_c_, day.min_f_, fahrenheit), 11, kWhite)});
                     one->setGap(2);
                     one->setFixedSize((inner - 16) / 3, 0);
                     row->addChild(one);
                 }
-                if (large) col->addChild(text("Humidity " + std::to_string(c.humidity_) + "%  ·  Wind " + std::to_string(c.wind_kph_) + " km/h " +
-                                              field(c.wind_dir_, sizeof(c.wind_dir_)) + "  ·  UV " + std::to_string(c.uv_index_), 11, kDim));
+                if (large) col->addChild(text(fbx::xkit::trf("Humidity {0}%  ·  Wind {1} km/h {2}  ·  UV {3}", {std::to_string(c.humidity_), std::to_string(c.wind_kph_),
+                                              field(c.wind_dir_, sizeof(c.wind_dir_)), std::to_string(c.uv_index_)}), 11, kDim));
                 col->addChild(row);
             }
             return opens(col);
         }
         case Kind::Calendar: {
-            col->addChild(text(stamp(small ? "%a %e %b" : "%A, %e %B"), small ? 14 : 16, kWhite, 600));
+            col->addChild(text(small ? day("%a %e %b", fbx::xkit::kMonthDay | fbx::xkit::kShortDay) : day("%A, %e %B", fbx::xkit::kMonthDay | fbx::xkit::kWeekday), small ? 14 : 16, kWhite, 600));
             const size_t most = small ? 2 : large ? 8 : 3;
             const auto next = board::upcoming(events, today(), minuteNow(), most);
             if (!events_known) col->addChild(text("…", 12, kDim));
-            else if (next.empty()) col->addChild(text(small ? "Nothing else" : "Nothing else this week", 12, kDim));
+            else if (next.empty()) col->addChild(text(tr(small ? "Nothing else" : "Nothing else this week"), 12, kDim));
             for (const auto& e : next) {
-                std::string when = e.all_day ? "All day" : hhmm(e.start);
-                if (e.day != today()) when = (e.day == today() + 1 ? std::string("Tomorrow") : std::string("Later")) + (small ? "" : " " + when);
+                std::string when = e.all_day ? tr("All day") : hhmm(e.start);
+                if (e.day != today()) when = tr(e.day == today() + 1 ? "Tomorrow" : "Later") + (small ? "" : " " + when);
                 auto line = std::make_shared<FlexRow>(Widgets{[&] { auto t = text(when, 11, kWhite); t->setColor(ThemeRole::AccentText); return t; }(), text(shorten(e.title, small ? 12 : 34), 12, kWhite)});
                 line->setGap(8);
                 col->addChild(line);
@@ -633,7 +640,7 @@ struct Board {
             auto here = text(stamp("%H:%M"), small ? 26 : 30, kWhite, 600);
             live.clocks.emplace_back(here, -1);
             col->addChild(here);
-            if (cities.empty()) { col->addChild(text(small ? "Add cities in Clock" : "Choose cities in Clock to see them here", 11, kDim)); return opens(col); }
+            if (cities.empty()) { col->addChild(text(tr(small ? "Add cities in Clock" : "Choose cities in Clock to see them here"), 11, kDim)); return opens(col); }
             const size_t most = small ? 1 : large ? kMostCities : 3;
             const int64_t now = std::time(nullptr);
             const int here_offset = static_cast<int>(localNow().tm_gmtoff);
@@ -650,13 +657,13 @@ struct Board {
         }
         case Kind::Notes: {
             if (!notes_known) col->addChild(text("…", 12, kDim));
-            else if (notes.empty()) col->addChild(text("No notes yet", 12, kDim));
+            else if (notes.empty()) col->addChild(text(tr("No notes yet"), 12, kDim));
             const size_t most = small ? 1 : large ? 4 : 2;
             for (size_t n = 0; n < std::min(most, notes.size()); ++n) {
                 const NoteEntry& e = notes[n];
                 std::string title = field(e.title_, sizeof(e.title_));
                 const std::string body = field(e.body_, sizeof(e.body_));
-                if (title.empty()) title = body.empty() ? "Untitled" : body;
+                if (title.empty()) title = body.empty() ? tr("Untitled") : body;
                 auto words = std::make_shared<FlexColumn>(Widgets{text(shorten(title, small ? 14 : 36), 13, kWhite)});
                 if (!small && !body.empty() && body != title) words->addChild(text(shorten(body, 44), 11, kDim));
                 words->setGap(2);
@@ -664,10 +671,10 @@ struct Board {
                 b->setBackgroundColor(kSoft);
                 b->setPadding(6);
                 b->setFixedSize(inner, 0);
-                b->setAccessibilityLabel("Note: " + title);
+                b->setAccessibilityLabel(fbx::xkit::trf("Note: {0}", {title}));
                 col->addChild(b);
             }
-            auto fresh = std::make_shared<ButtonWidget>(ICON_PLUS "  New note", [this] { launch("com.freebsdx.notes", "new"); });
+            auto fresh = std::make_shared<ButtonWidget>(ICON_PLUS "  " + tr("New note"), [this] { launch("com.freebsdx.notes", "new"); });
             fresh->setBackgroundColor(kNone);
             fresh->setColor(ThemeRole::AccentText);
             fresh->setPadding(2);
@@ -676,8 +683,8 @@ struct Board {
         }
         case Kind::Photos: {
             if (photo.px.empty()) {
-                col->addChild(text(photo_none ? "No pictures yet" : "…", 13, kWhite));
-                if (photo_none) col->addChild(text(small ? "Put some in Pictures" : "Pictures in your Pictures folder are shown here", 11, kDim));
+                col->addChild(text(photo_none ? tr("No pictures yet") : "…", 13, kWhite));
+                if (photo_none) col->addChild(text(tr(small ? "Put some in Pictures" : "Pictures in your Pictures folder are shown here"), 11, kDim));
                 return opens(col);
             }
             const float most_w = inner, most_h = std::max(20.0f, room - (small ? 0 : 18));
@@ -691,16 +698,16 @@ struct Board {
         }
         case Kind::Music: {
             const std::string title = field(music.title_, sizeof(music.title_)), artist = field(music.artist_, sizeof(music.artist_));
-            auto words = std::make_shared<FlexColumn>(Widgets{text(title.empty() ? "Nothing playing" : shorten(title, small ? 14 : 34), 14, kWhite, 600)});
+            auto words = std::make_shared<FlexColumn>(Widgets{text(title.empty() ? tr("Nothing playing") : shorten(title, small ? 14 : 34), 14, kWhite, 600)});
             if (!artist.empty()) words->addChild(text(shorten(artist, small ? 16 : 40), 11, kDim));
             words->setGap(2);
             col->addChild(opens(words));
             auto play = std::make_shared<ButtonWidget>(music.is_playing_ ? ICON_PAUSE : ICON_PLAY, [this] {
                 tellMusic(music.is_playing_ ? MediaPlayerOpcode::Pause : MediaPlayerOpcode::Play);
             });
-            play->setAccessibilityLabel(music.is_playing_ ? "Pause" : "Play");
+            play->setAccessibilityLabel(tr(music.is_playing_ ? "Pause" : "Play"));
             auto next = std::make_shared<ButtonWidget>(ICON_SKIP_NEXT, [this] { tellMusic(MediaPlayerOpcode::Next); });
-            next->setAccessibilityLabel("Next");
+            next->setAccessibilityLabel(tr("Next"));
             for (const auto& b : {play, next}) { b->setBackgroundColor(kSoft); b->setFixedSize(44, 32); }
             auto controls = std::make_shared<FlexRow>(Widgets{play, next});
             controls->setGap(8);
@@ -709,7 +716,7 @@ struct Board {
         }
         case Kind::System: {
             live.bar_w = small ? inner - 4 : inner - 150;
-            const auto line = [&](const char* what, std::shared_ptr<TextWidget>& value, std::shared_ptr<Widget>& bar) {
+            const auto line = [&](const std::string& what, std::shared_ptr<TextWidget>& value, std::shared_ptr<Widget>& bar) {
                 value = text("", 12, kWhite);
                 auto fill = std::make_shared<FlexRow>(Widgets{});
                 fill->setBackgroundColor(ThemeRole::Accent);
@@ -736,10 +743,10 @@ struct Board {
                     col->addChild(one);
                 }
             };
-            line("Processor", live.cpu, live.cpu_bar);
-            line("Memory", live.mem, live.mem_bar);
-            if (!small || it.size == Size::Large) line("Disk", live.disk, live.disk_bar);
-            if (battery >= 0 && (!small || large)) line("Battery", live.bat, live.bat_bar);
+            line(tr("Processor"), live.cpu, live.cpu_bar);
+            line(tr("Memory"), live.mem, live.mem_bar);
+            if (!small || it.size == Size::Large) line(tr("Disk"), live.disk, live.disk_bar);
+            if (battery >= 0 && (!small || large)) line(tr("Battery"), live.bat, live.bat_bar);
             showSystem(false);
             return opens(col);
         }
@@ -771,17 +778,18 @@ struct Board {
         switch (items[i].kind) {
             case Kind::Weather:
                 return weather ? board::weatherSays(weather->temp_c_, weather->temp_f_, fahrenheit, field(weather->condition_, sizeof(weather->condition_)))
-                               : "Weather, not known yet";
+                               : tr("Weather, not known yet");
             case Kind::Calendar: {
                 const size_t n = board::upcoming(events, today(), minuteNow(), 99).size();
-                return "Calendar, " + stamp("%A, %e %B") + ", " + (n ? std::to_string(n) + (n == 1 ? " event" : " events") + " coming" : "nothing coming");
+                const std::string coming = n ? fbx::xkit::trf(n == 1 ? "{0} event coming" : "{0} events coming", {std::to_string(n)}) : tr("nothing coming");
+                return fbx::xkit::trf("Calendar, {0}, {1}", {day("%A, %e %B", fbx::xkit::kMonthDay | fbx::xkit::kWeekday), coming});
             }
-            case Kind::Clock: return "Clock, " + stamp("%H:%M");
-            case Kind::Notes: return "Notes, " + std::to_string(notes.size()) + (notes.size() == 1 ? " note" : " notes");
-            case Kind::Photos: return photo.path.empty() ? "Photos, no pictures" : "Photos, " + photo.path.substr(photo.path.rfind('/') + 1);
+            case Kind::Clock: return tr("Clock") + ", " + stamp("%H:%M");
+            case Kind::Notes: return fbx::xkit::trf(notes.size() == 1 ? "Notes, {0} note" : "Notes, {0} notes", {std::to_string(notes.size())});
+            case Kind::Photos: return photo.path.empty() ? tr("Photos, no pictures") : tr("Photos") + ", " + photo.path.substr(photo.path.rfind('/') + 1);
             case Kind::Music: {
                 const std::string t = field(music.title_, sizeof(music.title_)), a = field(music.artist_, sizeof(music.artist_));
-                return t.empty() ? "Now playing, nothing" : "Now playing, " + t + (a.empty() ? "" : " by " + a);
+                return t.empty() ? tr("Now playing, nothing") : a.empty() ? fbx::xkit::trf("Now playing, {0}", {t}) : fbx::xkit::trf("Now playing, {0} by {1}", {t, a});
             }
             case Kind::System: return board::systemSays(std::max(cpu, 0), std::max(mem, 0), std::max(disk, 0), battery);
         }
@@ -792,7 +800,7 @@ struct Board {
 
     void launch(const std::string& id, const std::string& file = "") {
         const auto it = exec.find(id);
-        if (it == exec.end()) { XApplication::announce("That app isn't installed"); return; }
+        if (it == exec.end()) { XApplication::announce(tr("That app isn't installed")); return; }
         window->setVisibility(false);
         launchApp(it->second, file);
     }
@@ -816,22 +824,22 @@ struct Board {
         if (i >= items.size() || i >= cards.size()) return;
         const Kind k = items[i].kind;
         std::vector<MenuItem> m;
-        m.push_back({.label = std::string("Open ") + appName(board::appOf(k)), .on_tap = [this, i] { open(i); }});
+        m.push_back({.label = fbx::xkit::trf("Open {0}", {tr(appName(board::appOf(k)))}), .on_tap = [this, i] { open(i); }});
         m.push_back(MenuItem::sep());
         for (Size s : {Size::Small, Size::Medium, Size::Large}) {
-            const std::string word = board::sizeName(s);
-            m.push_back({.label = (items[i].size == s ? ICON_CHECK " " : "    ") + std::string(1, static_cast<char>(std::toupper(word[0]))) + word.substr(1),
-                         .on_tap = [this, k, s, word] { board::resize(items, k, s); keep(); show(); XApplication::announce(std::string(board::nameOf(k)) + " is " + word + " now"); }});
+            const std::string word = board::sizeName(s), shown = tr(std::string(1, static_cast<char>(std::toupper(word[0]))) + word.substr(1));
+            m.push_back({.label = (items[i].size == s ? ICON_CHECK " " : "    ") + shown,
+                         .on_tap = [this, k, s, shown] { board::resize(items, k, s); keep(); show(); XApplication::announce(fbx::xkit::trf("{0} is {1} now", {tr(board::nameOf(k)), shown})); }});
         }
         m.push_back(MenuItem::sep());
-        if (i > 0) m.push_back({.label = "Move up", .on_tap = [this, i] { moveTo(i, i - 1); }});
-        if (i + 1 < items.size()) m.push_back({.label = "Move down", .on_tap = [this, i] { moveTo(i, i + 1); }});
-        m.push_back({.label = "Remove widget", .on_tap = [this, k] {
+        if (i > 0) m.push_back({.label = tr("Move up"), .on_tap = [this, i] { moveTo(i, i - 1); }});
+        if (i + 1 < items.size()) m.push_back({.label = tr("Move down"), .on_tap = [this, i] { moveTo(i, i + 1); }});
+        m.push_back({.label = tr("Remove widget"), .on_tap = [this, k] {
             board::remove(items, k);
             current = kNo;
             keep();
             show();
-            XApplication::announce(std::string(board::nameOf(k)) + " removed");
+            XApplication::announce(fbx::xkit::trf("{0} removed", {tr(board::nameOf(k))}));
         }});
         const auto node = cards[i].grip->lock();
         if (node) {
@@ -850,7 +858,7 @@ struct Board {
         current = to;
         keep();
         show();
-        XApplication::announce(std::string(board::nameOf(k)) + " moved to place " + std::to_string(to + 1) + " of " + std::to_string(items.size()));
+        XApplication::announce(fbx::xkit::trf("{0} moved to place {1} of {2}", {tr(board::nameOf(k)), std::to_string(to + 1), std::to_string(items.size())}));
     }
 
     void released(float x, float y) {

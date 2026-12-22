@@ -232,16 +232,19 @@ struct Search {
     void showFound(const std::string& want) {
         std::vector<Hit> app, setting, note, person, event, file;
         best(app, 5, apps, [&](const SearchApp& a) {
-            const int m = find::match(want, find::folded(a.name));
+            const int m = std::max(find::match(want, find::folded(a.name)), a.english.empty() || a.english == a.name ? 0 : find::match(want, find::folded(a.english)));
             return Hit{m ? m + find::oftenOpened(timesOpened(a.exec)) : 0, a.icon, a.name, "", [exec = a.exec] { launchApp(exec); }, a.id};
         });
         best(setting, 4, find::kSettings, [&](const find::Setting& s) {
             // (An app and a setting alike: the app.)
-            return Hit{find::match(want, s) - 3, ICON_SETTINGS, s.label, "Settings", [&s] { openIn(s.app, s.section); }, {}};
+            // (By its name in the desktop's language too: 소리 finds Sound.)
+            const std::string shown = fbx::xkit::tr(s.label);
+            const int m = std::max(find::match(want, s), shown != s.label ? find::match(want, find::folded(shown)) : 0);
+            return Hit{m - 3, ICON_SETTINGS, shown, fbx::xkit::tr("Settings"), [&s] { openIn(s.app, s.section); }, {}};
         });
         best(note, 4, notes, [&](const personal::Note& n) {
             const int in_title = find::match(want, find::folded(n.title)), in_body = in_title ? 0 : find::match(want, find::folded(n.body));
-            return Hit{in_title ? in_title - 5 : in_body ? 35 : 0, ICON_NOTE, cutTo(n.title.empty() ? n.body : n.title, 50), n.title.empty() ? "Note" : cutTo(n.body, 40),
+            return Hit{in_title ? in_title - 5 : in_body ? 35 : 0, ICON_NOTE, cutTo(n.title.empty() ? n.body : n.title, 50), n.title.empty() ? fbx::xkit::tr("Note") : cutTo(n.body, 40),
                        [id = n.id] { openIn("com.freebsdx.notes", "note:" + std::to_string(id)); }, {}};
         });
         best(person, 4, people, [&](const personal::Contact& c) {
@@ -269,7 +272,7 @@ struct Search {
         best(event, 4, days, [&](const auto& d) {
             const personal::Event& e = *d.second;
             const int m = std::max(find::match(want, find::folded(e.title)), find::match(want, find::folded(e.place)) ? 40 : 0);
-            return Hit{m ? m - 5 - (d.first < now ? 10 : 0) : 0, ICON_CALENDAR, cutTo(e.title.empty() ? "Event" : e.title, 50), dayName(d.first, now) + (e.all_day ? "" : std::format(" {:02}:{:02}", e.start / 60, e.start % 60)),
+            return Hit{m ? m - 5 - (d.first < now ? 10 : 0) : 0, ICON_CALENDAR, cutTo(e.title.empty() ? fbx::xkit::tr("Event") : e.title, 50), dayName(d.first, now) + (e.all_day ? "" : std::format(" {:02}:{:02}", e.start / 60, e.start % 60)),
                        [id = e.id, day = d.first] { openIn("com.freebsdx.calendar", "event:" + std::to_string(id) + "@" + personal::dayText(day)); }, {}};
         });
         const char* home = std::getenv("HOME");
@@ -277,13 +280,13 @@ struct Search {
         for (const auto& f : files) {
             const size_t slash = f.path.rfind('/');
             std::string in = f.path.substr(0, slash);
-            if (!root.empty() && in.starts_with(root)) in = in.size() == root.size() ? "Home" : in.substr(root.size() + 1);
+            if (!root.empty() && in.starts_with(root)) in = in.size() == root.size() ? fbx::xkit::tr("Home") : in.substr(root.size() + 1);
             file.push_back({1, f.folder ? ICON_FOLDER : ICON_FILE, cutTo(f.path.substr(slash + 1), 50), cutTo(in, 40), [path = f.path, folder = f.folder] { if (!folder) rememberFile(path); openPath(path); }, {}});
         }
 
         if (const auto s = sum::of(typed)) {
             head("CALCULATOR");
-            add({100, ICON_CALCULATOR, cutTo(s->shown, 70), "Enter copies it", [v = s->value] {
+            add({100, ICON_CALCULATOR, cutTo(s->shown, 70), fbx::xkit::tr("Enter copies it"), [v = s->value] {
                 struct { char text[252]; uint8_t pad[4]; } r{};
                 personal::put(r.text, v);
                 if (g_shell_xbus) g_shell_xbus->Call("com.freebsdx.Clipboard", 0x01, {reinterpret_cast<const uint8_t*>(&r), sizeof(r)}, nullptr);
@@ -309,7 +312,7 @@ struct Search {
         section("EVENTS", event);
         section("FILES", file);
         head("WEB");
-        add({1, ICON_GLOBE, "Search DuckDuckGo for “" + cutTo(std::string(sum::trimmed(typed)), 40) + "”", "", [q = typed] {
+        add({1, ICON_GLOBE, fbx::xkit::trf("Search DuckDuckGo for “{0}”", {cutTo(std::string(sum::trimmed(typed)), 40)}), "", [q = typed] {
             std::string url = "https://duckduckgo.com/?q=";
             for (const char c : q) {
                 if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' || c == '~') url += c;
@@ -320,15 +323,16 @@ struct Search {
     }
     static std::string dayName(int day, int now) {
         static constexpr const char* kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-        if (day == now) return "Today";
-        if (day == now + 1) return "Tomorrow";
+        if (day == now) return fbx::xkit::tr("Today");
+        if (day == now + 1) return fbx::xkit::tr("Tomorrow");
         const auto d = personal::dateOf(day);
+        if (fbx::xkit::korean()) return std::format("{}월 {}일", d.month, d.day);
         return std::format("{} {}", d.day, kMonths[d.month - 1]);
     }
 
     // ── The rows ────────────────────────────────────────────────────────────
     void head(const std::string& name) {
-        auto t = std::make_shared<TextWidget>(name, 10.0f);
+        auto t = std::make_shared<TextWidget>(fbx::xkit::tr(name), 10.0f);
         t->setColor(ThemeRole::AccentText);
         t->setFontWeight(600);
         t->setMargin(results->children().empty() ? 0.0f : 10.0f, 0, 2, 8);
@@ -336,7 +340,7 @@ struct Search {
     }
     void add(const Hit& h, bool closes = true) {
         std::shared_ptr<Widget> icon;
-        if (h.icon.starts_with("/")) {
+        if (h.icon.find('/') != std::string::npos) {   // (a picture: installed, /…; from a build folder, ./apps/…)
             auto picture = std::make_shared<ImageWidget>(h.icon);
             picture->setFixedSize(22, 22);
             icon = picture;
@@ -372,7 +376,7 @@ struct Search {
         });
         p->setBackgroundColor(kNone);
         p->setPadding(7);
-        p->setAccessibilityLabel((on ? "Take off the taskbar: " : "Keep on the taskbar: ") + h.name);
+        p->setAccessibilityLabel(fbx::xkit::trf(on ? "Take off the taskbar: {0}" : "Keep on the taskbar: {0}", {h.name}));
         auto row = std::make_shared<FlexRow>(Widgets{b, p});
         row->setCrossAxisAlignment(CrossAxisAlignment::Center);
         results->addChild(row);
@@ -386,7 +390,7 @@ SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const 
     s->apps = std::move(apps);
     s->pinned = std::move(pinned);
     s->pin = std::move(pin);
-    s->input->setPlaceholder(ICON_SEARCH "  Search apps, files, notes, people, settings…");
+    s->input->setPlaceholder(ICON_SEARCH "  " + fbx::xkit::tr("Search apps, files, notes, people, settings…"));
     s->input->setFixedSize(0, 40);
     s->input->setFontSize(16.0f);
     s->input->setOnChanged([s](const std::string& t) { s->changed(t); });
