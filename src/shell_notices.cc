@@ -4,6 +4,7 @@
 #include "shared/personal_data.h"
 #include "xshell/shell_sandbox.h"
 #include "xkit/text_call.h"
+#include "xkit/translator.h"
 #include "xkit/text_edit.h"
 #include "xrender/font_manager.h"
 #include <cstring>
@@ -143,15 +144,15 @@ struct Notices {
             auto group = std::make_shared<FlexColumn>();
             group->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
             group->setGap(6);
-            auto head = std::make_shared<FlexRow>(Widgets{label(app.empty() ? "Other programs" : app, 12.0f, kDim, 600), std::make_shared<Spacer>(1, 1, true)});
+            auto head = std::make_shared<FlexRow>(Widgets{label(app.empty() ? tr("Other programs") : app, 12.0f, kDim, 600), std::make_shared<Spacer>(1, 1, true)});
             head->setCrossAxisAlignment(CrossAxisAlignment::Center);
             head->setGap(6);
-            if (!app.empty()) head->addChild(small("Mute", "Mute " + app, [app] {
+            if (!app.empty()) head->addChild(small(tr("Mute"), trf("Mute {0}", {app}), [app] {
                 NotifAppMuteRequest r{};
                 personal::put(r.app_name_, app);
                 call(NotificationOpcode::MuteApp, r);
             }));
-            head->addChild(small("Clear", "Clear those from " + (app.empty() ? std::string("other programs") : app), [this, app] { clearApp(app); }));
+            head->addChild(small(tr("Clear"), trf("Clear those from {0}", {app.empty() ? tr("other programs") : app}), [this, app] { clearApp(app); }));
             group->addChild(head);
             for (auto it = all.rbegin(); it != all.rend(); ++it) if (it->app == app) group->addChild(entry(*it));
             list->addChild(group);
@@ -176,7 +177,7 @@ struct Notices {
         body->setFlexGrow(1.0f);
         body->setAccessibilityLabel(n.title + ". " + n.message);
 
-        auto top = std::make_shared<FlexRow>(Widgets{body, small(ICON_CLOSE, "Clear: " + n.title, [this, id = n.id] { clear(id); })});
+        auto top = std::make_shared<FlexRow>(Widgets{body, small(ICON_CLOSE, trf("Clear: {0}", {n.title}), [this, id = n.id] { clear(id); })});
         top->setGap(6);
         // One choice per notice: clear it (or click it to open what it's about).
         auto card = std::make_shared<FlexColumn>(Widgets{top, label(clock(n.when), 11.0f, kDim)});
@@ -211,7 +212,7 @@ struct Notices {
         body->setFlexGrow(1.0f);
         body->setAccessibilityLabel(title + ". " + message);
         // Away from the corner, not from the list.
-        auto row = std::make_shared<FlexRow>(Widgets{body, small(ICON_CLOSE, "Hide", [this, number] { take(number); })});
+        auto row = std::make_shared<FlexRow>(Widgets{body, small(ICON_CLOSE, tr("Hide"), [this, number] { take(number); })});
         row->setGap(8);
         auto all = std::make_shared<FlexColumn>(Widgets{row});
         all->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
@@ -340,12 +341,12 @@ void onNotices(std::function<void(uint32_t, const std::vector<std::string>&, con
 
 NoticeWidgets buildNotices() {
     Notices& n = notices();
-    n.none = label("No notifications", 14.0f, kDim);
+    n.none = label(tr("No notifications"), 14.0f, kDim);
     n.cards->setGap(10);
     n.cards->setStackAnchor(StackAnchor::BottomRight);
     n.cards->setMargin(0, 14, 76, 0);                  // (over the taskbar)
     n.cards->setVisibility(false);
-    auto clear = std::make_shared<ButtonWidget>("Clear All", [] { call(NotificationOpcode::Clear, NotificationClear{}); });
-    auto header = std::make_shared<FlexRow>(Widgets{label("Notifications", 18.0f, kWhite), std::make_shared<Spacer>(1, 1, true), clear});
+    auto clear = std::make_shared<ButtonWidget>(tr("Clear All"), [] { call(NotificationOpcode::Clear, NotificationClear{}); });
+    auto header = std::make_shared<FlexRow>(Widgets{label(tr("Notifications"), 18.0f, kWhite), std::make_shared<Spacer>(1, 1, true), clear});
     return {header, n.none, n.list, n.cards};          // (the panel they're in scrolls)
 }

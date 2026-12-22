@@ -4,6 +4,7 @@
 #include "shell_windows.h"
 #include "shared/icons.h"
 #include "xkit/application.h"
+#include "xkit/translator.h"
 #include "xkit/sign_in.h"
 #include "xkit/element.h"
 #include "xkit/menu.h"
@@ -212,16 +213,16 @@ struct Start {
         XApplication::requestFrame();
     }
     void showHome() {
-        body->addChild(head("Pinned", "All apps  " ICON_CHEVRON_RIGHT, [this] { all = true; show(); }));
+        body->addChild(head(fbx::xkit::tr("Pinned"), fbx::xkit::tr("All apps") + "  " ICON_CHEVRON_RIGHT, [this] { all = true; show(); }));
         fillGrid();
         body->addChild(around);
         std::vector<std::pair<std::string, std::string>> files;
         for (const auto& f : g_recent_files)
             if (files.size() < kRecent && fbx::xshell::sandbox::exists(f.second)) files.push_back(f);
         body->addChild(std::make_shared<Spacer>(1, 10));
-        body->addChild(head("Used lately"));
+        body->addChild(head(fbx::xkit::tr("Used lately")));
         if (files.empty()) {
-            auto t = std::make_shared<TextWidget>("Files you open come here.", 13.0f);
+            auto t = std::make_shared<TextWidget>(fbx::xkit::tr("Files you open come here."), 13.0f);
             t->setColor(kDim);
             t->setMargin(2, 0, 0, 4);
             body->addChild(t);
@@ -252,7 +253,7 @@ struct Start {
         const char* home = std::getenv("HOME");
         if (!home || !*home || !in.starts_with(home)) return in.empty() ? "/" : in;
         const std::string rest = in.substr(std::strlen(home));
-        return rest.empty() ? "Home" : rest[0] == '/' ? rest.substr(1) : in;
+        return rest.empty() ? fbx::xkit::tr("Home") : rest[0] == '/' ? rest.substr(1) : in;
     }
     std::shared_ptr<ButtonWidget> add(const std::shared_ptr<FlexRow>& line, const std::shared_ptr<Widget>& in, float w, float h,
                                       const std::string& says, std::function<void()> open) {
@@ -288,13 +289,13 @@ struct Start {
             if (i == held) b->setBackgroundColor(kLit);
         }
         if (pinned.empty()) {
-            auto t = std::make_shared<TextWidget>(loaded ? "Nothing is pinned. In All apps, press an app with the right button." : "", 13.0f);
+            auto t = std::make_shared<TextWidget>(loaded ? fbx::xkit::tr("Nothing is pinned. In All apps, press an app with the right button.") : std::string(), 13.0f);
             t->setColor(kDim);
             grid->addChild(t);
         }
     }
     void showAll() {
-        body->addChild(head("All apps", ICON_CHEVRON_LEFT "  Back", [this] { all = false; show(); }));
+        body->addChild(head(fbx::xkit::tr("All apps"), ICON_CHEVRON_LEFT "  " + fbx::xkit::tr("Back"), [this] { all = false; show(); }));
         std::string letter;
         for (const SearchApp& a : apps) {
             size_t n = 1;
@@ -325,12 +326,12 @@ struct Start {
         const SearchApp* a = appOf(id);
         if (!a) return;
         std::vector<MenuItem> items;
-        items.push_back({.label = "Open", .on_tap = [this, exec = a->exec] { open(exec); }});
+        items.push_back({.label = fbx::xkit::tr("Open"), .on_tap = [this, exec = a->exec] { open(exec); }});
         items.push_back(MenuItem::sep());
         const bool on = isPinned(id);
-        if (on && !all && pinned.front() != id) items.push_back({.label = "Move to the Front", .on_tap = [this, id] { moveTo(id, 0); save(); show(); }});
-        items.push_back({.label = on ? "Unpin from Start" : "Pin to Start", .on_tap = [this, id, on] { pin(id, !on); }});
-        items.push_back({.label = bar.pinned(id) ? "Unpin from Taskbar" : "Pin to Taskbar", .on_tap = [this, id] { bar.pin(id); }});
+        if (on && !all && pinned.front() != id) items.push_back({.label = fbx::xkit::tr("Move to the Front"), .on_tap = [this, id] { moveTo(id, 0); save(); show(); }});
+        items.push_back({.label = fbx::xkit::tr(on ? "Unpin from Start" : "Pin to Start"), .on_tap = [this, id, on] { pin(id, !on); }});
+        items.push_back({.label = fbx::xkit::tr(bar.pinned(id) ? "Unpin from Taskbar" : "Pin to Taskbar"), .on_tap = [this, id] { bar.pin(id); }});
         Menu::showAt(x, y, std::move(items));
         XApplication::requestFrame();
     }
@@ -448,26 +449,26 @@ struct Start {
         line->addChild(std::make_shared<Spacer>(1, 1, true));
         if (ask) {
             button(yes_, yes_, kDanger, [this, yes = std::move(yes)] { close(); yes(); });
-            button("Cancel", "Cancel", kButton, [this] { leaving(nullptr, nullptr); });
+            button(fbx::xkit::tr("Cancel"), fbx::xkit::tr("Cancel"), kButton, [this] { leaving(nullptr, nullptr); });
         } else {
-            way(ICON_LOCK, "Lock", [this] { close(); tell("com.freebsdx.Lock", static_cast<uint32_t>(LockOpcode::Lock)); });
+            way(ICON_LOCK, fbx::xkit::tr("Lock"), [this] { close(); tell("com.freebsdx.Lock", static_cast<uint32_t>(LockOpcode::Lock)); });
             if (can_switch)
-                way(ICON_SWAP, "Switch user", [this] {
+                way(ICON_SWAP, fbx::xkit::tr("Switch user"), [this] {
                     close();
                     tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SwitchUser));
                 });
-            way(ICON_PERSON, "Sign Out", [this] {
-                yes_ = "Sign Out";
+            way(ICON_PERSON, fbx::xkit::tr("Sign Out"), [this] {
+                yes_ = fbx::xkit::tr("Sign Out");
                 leaving("Save your work first. Sign out?", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); });
             });
-            way(ICON_MOON, "Sleep", [this] { close(); tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Suspend)); });
-            way(ICON_RESET, "Restart", [this] {
-                yes_ = "Restart";
+            way(ICON_MOON, fbx::xkit::tr("Sleep"), [this] { close(); tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Suspend)); });
+            way(ICON_RESET, fbx::xkit::tr("Restart"), [this] {
+                yes_ = fbx::xkit::tr("Restart");
                 ask_ = othersSay("Restart");
                 leaving(ask_.empty() ? "Save your work first. Restart the computer?" : ask_.c_str(), [] { tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Reboot)); });
             });
-            way(ICON_POWER, "Shut Down", [this] {
-                yes_ = "Shut Down";
+            way(ICON_POWER, fbx::xkit::tr("Shut Down"), [this] {
+                yes_ = fbx::xkit::tr("Shut Down");
                 ask_ = othersSay("Shut down");
                 leaving(ask_.empty() ? "Save your work first. Shut the computer down?" : ask_.c_str(), [] { tell("com.freebsdx.System", 0x02u); });
             });
@@ -482,8 +483,9 @@ struct Start {
     // Someone else signed in (switching user) would lose what they haven't saved.
     std::string othersSay(const char* what) const {
         if (others == 0) return "";
-        return (others == 1 ? std::string("Someone else is signed in") : std::to_string(others) + " others are signed in") +
-               ": unsaved work is lost. " + what + " anyway?";
+        const std::string who = others == 1 ? fbx::xkit::tr("Someone else is signed in")
+                                            : fbx::xkit::trf("{0} others are signed in", {std::to_string(others)});
+        return fbx::xkit::trf("{0}: unsaved work is lost. {1} anyway?", {who, fbx::xkit::tr(what)});
     }
     std::string yes_, ask_;
     bool can_switch = false, asking = false;
@@ -505,7 +507,7 @@ StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::fu
         s->name = full.substr(0, full.find(','));
         if (s->name.empty() || s->name.find('&') != std::string::npos) s->name = pw->pw_name;
     }
-    s->input->setPlaceholder(ICON_SEARCH "  Search apps, files, notes, people, settings…");
+    s->input->setPlaceholder(ICON_SEARCH "  " + fbx::xkit::tr("Search apps, files, notes, people, settings…"));
     s->input->setFixedSize(0, 40);
     s->input->setFontSize(15.0f);
     s->input->setOnChanged([s](const std::string& t) { if (!t.empty()) { s->close(); s->search(t); } });

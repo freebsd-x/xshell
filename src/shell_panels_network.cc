@@ -21,8 +21,8 @@ static void sayWifiProblem(const XBusMessage& r) {
     res.message_[sizeof(res.message_) - 1] = '\0';
     NotificationPayload note{};
     note.timeout_ms_ = 6000;
-    std::strncpy(note.app_name_, "Wi-Fi", sizeof(note.app_name_) - 1);
-    std::strncpy(note.title_, "Saved network not changed", sizeof(note.title_) - 1);
+    std::strncpy(note.app_name_, tr("Wi-Fi").c_str(), sizeof(note.app_name_) - 1);
+    std::strncpy(note.title_, tr("Saved network not changed").c_str(), sizeof(note.title_) - 1);
     std::strncpy(note.message_, res.message_, sizeof(note.message_) - 1);
     g_shell_xbus->Call("com.freebsdx.Notification", static_cast<uint32_t>(NotificationOpcode::Post),
                        {reinterpret_cast<const uint8_t*>(&note), sizeof(note)}, nullptr);
@@ -38,7 +38,7 @@ static void sayWifiProblem(const XBusMessage& r) {
 // (they hit the card/broadcast/timer/OnConnect sites). Behaviour identical to the
 // former inline block.
 void buildNetworkWifiPanel(ShellContext& ctx) {
-    ctx.qp_conn_w   = std::make_shared<TextWidget>(ICON_RING " Not connected", 13.0f);
+    ctx.qp_conn_w   = std::make_shared<TextWidget>(ICON_RING " " + tr("Not connected"), 13.0f);
     ctx.qp_ip_w     = std::make_shared<TextWidget>("", 12.0f);
     ctx.qp_signal_w = std::make_shared<TextWidget>("", 12.0f);
     ctx.qp_bw_w     = std::make_shared<TextWidget>("", 12.0f);
@@ -62,8 +62,8 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     auto wifi_ssid_lbl       = std::make_shared<TextWidget>("", 11.0f);
     wifi_ssid_lbl->setColor(ThemeRole::AccentText);
     auto wifi_pass_input     = std::make_shared<TextInputWidget>();
-    wifi_pass_input->setPlaceholder("Password (empty if saved)");
-    auto wifi_join_btn = std::make_shared<ButtonWidget>("Join",
+    wifi_pass_input->setPlaceholder(tr("Password (empty if saved)"));
+    auto wifi_join_btn = std::make_shared<ButtonWidget>(tr("Join"),
         [wifi_connect_col = ctx.wifi_connect_col, wifi_selected_ssid, wifi_pass_input]() {
             if (!g_shell_xbus || wifi_selected_ssid->empty()) return;
             WifiConnectRequest req{};
@@ -76,7 +76,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
         });
     wifi_join_btn->setBackgroundColor({0.18f, 0.45f, 0.22f, 1.0f});
     wifi_join_btn->setFixedSize(60, 28);
-    auto wifi_cancel_btn = std::make_shared<ButtonWidget>("Cancel",
+    auto wifi_cancel_btn = std::make_shared<ButtonWidget>(tr("Cancel"),
         [wifi_connect_col = ctx.wifi_connect_col]() { wifi_connect_col->setVisibility(false); });
     wifi_cancel_btn->setFixedSize(60, 28);
     auto wifi_join_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -139,7 +139,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                                     {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
                             } else {
                                 *wifi_selected_ssid = ssid;
-                                wifi_ssid_lbl->setText("Connect to: " + ssid);
+                                wifi_ssid_lbl->setText(trf("Connect to: {0}", {ssid}));
                                 wifi_pass_input->setText("");
                                 wifi_connect_col->setVisibility(true);
                             }
@@ -161,7 +161,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
             });
     };
 
-    ctx.qp_disc_btn = std::make_shared<ButtonWidget>("Disconnect", []() {
+    ctx.qp_disc_btn = std::make_shared<ButtonWidget>(tr("Disconnect"), []() {
         if (!g_shell_xbus) return;
         g_shell_xbus->Call("com.freebsdx.Network",
             static_cast<uint32_t>(NetworkOpcode::Disconnect), {}, nullptr);

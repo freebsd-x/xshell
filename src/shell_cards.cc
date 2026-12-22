@@ -11,7 +11,7 @@ CardWidgets buildCards() {
     // Shown when an app reaches its daily limit (AppTimeLimit LimitReached):
     // close the app now, or allow 15 more minutes today.
     auto tu_app_id = std::make_shared<std::string>();
-    auto tu_title  = std::make_shared<TextWidget>("Time's up", 17.0f);
+    auto tu_title  = std::make_shared<TextWidget>(tr("Time's up"), 17.0f);
     tu_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
     auto tu_msg = std::make_shared<TextWidget>("", 12.0f);
     tu_msg->setColor({0.75f, 0.78f, 0.86f, 1.0f});
@@ -25,9 +25,9 @@ CardWidgets buildCards() {
         g_shell_xbus->Call("com.freebsdx.AppTimeLimit", static_cast<uint32_t>(op),
                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     };
-    auto tu_more_btn = std::make_shared<ButtonWidget>("15 more minutes",
+    auto tu_more_btn = std::make_shared<ButtonWidget>(tr("15 more minutes"),
         [tu_send]() { tu_send(AppTimeLimitOpcode::Extend, 15); });
-    auto tu_close_btn = std::make_shared<ButtonWidget>("Close app",
+    auto tu_close_btn = std::make_shared<ButtonWidget>(tr("Close app"),
         [tu_send]() { tu_send(AppTimeLimitOpcode::CloseApp, 0); });
     auto tu_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<Spacer>(1, 1, true),
@@ -68,8 +68,8 @@ CardWidgets buildCards() {
         g_shell_xbus->Call("com.freebsdx.AppSandbox", static_cast<uint32_t>(AppSandboxOpcode::SetPermission),
                            {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     };
-    auto pc_deny_btn  = std::make_shared<ButtonWidget>("Don't Allow", [pc_answer]() { pc_answer(false); });
-    auto pc_allow_btn = std::make_shared<ButtonWidget>("Allow", [pc_answer]() { pc_answer(true); });
+    auto pc_deny_btn  = std::make_shared<ButtonWidget>(tr("Don't Allow"), [pc_answer]() { pc_answer(false); });
+    auto pc_allow_btn = std::make_shared<ButtonWidget>(tr("Allow"), [pc_answer]() { pc_answer(true); });
     auto pc_btn_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<Spacer>(1, 1, true),
         pc_deny_btn, std::make_shared<Spacer>(10, 1), pc_allow_btn
@@ -96,8 +96,9 @@ CardWidgets buildCards() {
         *pc_app_id = id;
         *pc_perm   = r.permission_;
         const std::string app = name[0] ? name : id;
-        pc_title->setText("Allow " + app + "?");
-        pc_msg->setText(r.permission_ == 0 ? app + " would like to send and receive data with:" : app + " would like to use " + what + ".");
+                pc_title->setText(trf("Allow {0}?", {app}));
+        pc_msg->setText(r.permission_ == 0 ? trf("{0} would like to send and receive data with:", {app})
+                                           : trf("{0} would like to use {1}.", {app, tr(what)}));
         char detail[sizeof(r.detail_) + 1]{};
         std::memcpy(detail, r.detail_, sizeof(r.detail_));
         std::istringstream lines(r.permission_ == 0 ? detail : "");
@@ -116,8 +117,7 @@ CardWidgets buildCards() {
         std::memcpy(id, r.app_id_, sizeof(r.app_id_));
         std::memcpy(name, r.app_name_, sizeof(r.app_name_));
         *tu_app_id = id;
-        tu_msg->setText(std::string(name[0] ? name : id) + " has reached today's " +
-                        std::to_string(r.limit_minutes_) + "-minute limit.");
+                tu_msg->setText(trf("{0} has reached today's {1}-minute limit.", {std::string(name[0] ? name : id), std::to_string(r.limit_minutes_)}));
         tu_overlay->setVisibility(true);
     };
 

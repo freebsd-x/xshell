@@ -5,6 +5,7 @@
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
 #include "xkit/text_call.h"
+#include "xkit/translator.h"
 #include "shared/personal_data.h"
 #include <format>
 #include <cerrno>
@@ -22,7 +23,7 @@
 // mp_playing. The Prev/Next buttons stay builder-local (held by mp_btn_row).
 // Behaviour identical to the former inline block.
 void buildMediaPlaybackPanel(ShellContext& ctx) {
-    ctx.mp_title_lbl    = std::make_shared<TextWidget>("Nothing playing", 12.0f);
+    ctx.mp_title_lbl    = std::make_shared<TextWidget>(tr("Nothing playing"), 12.0f);
     ctx.mp_title_lbl->setColor(ThemeRole::Text);
     ctx.mp_artist_lbl   = std::make_shared<TextWidget>("", 10.0f);
     ctx.mp_artist_lbl->setColor(ThemeRole::TextSecondary);
@@ -68,7 +69,7 @@ void buildMediaPlaybackPanel(ShellContext& ctx) {
         if (st.title_[0]) {
             mp_title_lbl->setText(std::string(st.title_));
         } else {
-            mp_title_lbl->setText("Nothing playing");
+            mp_title_lbl->setText(tr("Nothing playing"));
         }
         mp_artist_lbl->setText(st.artist_[0] ? std::string(st.artist_) : "");
         mp_play_btn->setText(*mp_playing ? ICON_PAUSE : ICON_PLAY);

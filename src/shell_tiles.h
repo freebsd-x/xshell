@@ -1,6 +1,7 @@
 // The shapes most quick-settings tiles share (moved out of main.cc as they were).
 #pragma once
 #include "shell_panels.h"
+#include "xkit/translator.h"
 
 // ── Data-driven "switch tile" (main() decomposition — prototype) ─────────────
 // A large family of quick-settings tiles share one exact shape: a SwitchWidget
@@ -42,12 +43,12 @@ buildToggleTile(const char* service, uint32_t set_opcode, bool initial,
                 const char* off_text, Color off_color) {
     ToggleTileHandles<State> h;
     h.sw = std::make_shared<SwitchWidget>(initial);
-    h.status_lbl = std::make_shared<TextWidget>(initial ? on_text : off_text, 11.0f);
+    h.status_lbl = std::make_shared<TextWidget>(fbx::xkit::tr(initial ? on_text : off_text), 11.0f);
     h.status_lbl->setColor(initial ? on_color : off_color);
 
     auto status_lbl = h.status_lbl;
     auto apply = [status_lbl, on_text, on_color, off_text, off_color](bool on) {
-        status_lbl->setText(on ? on_text : off_text);
+        status_lbl->setText(fbx::xkit::tr(on ? on_text : off_text));
         status_lbl->setColor(on ? on_color : off_color);
     };
 

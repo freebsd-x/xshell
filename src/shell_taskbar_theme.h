@@ -4,6 +4,7 @@
 #pragma once
 #include "shell_panels.h"
 #include "xkit/application.h"
+#include "xkit/translator.h"
 #include <cmath>
 #include <unordered_map>
 
@@ -72,9 +73,10 @@ inline void apply(const std::shared_ptr<Widget>& w, bool dark, DesignMap& design
 
 // A taskbar button with its name shown on hovering it (after half a second);
 // `from`, if given, works the words out then (the battery's charge, the date).
-inline std::shared_ptr<TooltipWidget> tip(std::shared_ptr<Widget> w, std::string says,
+// `says` is the English: shown in the desktop's language.
+inline std::shared_ptr<TooltipWidget> tip(std::shared_ptr<Widget> w, const std::string& says,
                                           std::function<std::string()> from = nullptr) {
-    auto t = std::make_shared<TooltipWidget>(std::move(w), std::move(says));
+    auto t = std::make_shared<TooltipWidget>(std::move(w), fbx::xkit::tr(says));
     if (from) t->setTextFrom(std::move(from));
     return t;
 }

@@ -23,7 +23,7 @@ static std::map<uint32_t, std::string> g_eject_notes;
 // services call the device; `done` runs when there's an answer.
 static void ejectUsbDrive(uint32_t addr, const std::string& name, std::function<void()> done) {
     if (!g_shell_xbus) return;
-    g_eject_notes[addr] = "Ejecting\xe2\x80\xa6 don't pull it out yet.";
+    g_eject_notes[addr] = tr("Ejecting\xe2\x80\xa6 don't pull it out yet.");
     UsbEjectRequest req{};
     req.addr_ = addr;
     g_shell_xbus->Call("com.freebsdx.Usb", static_cast<uint32_t>(UsbOpcode::Eject),
@@ -37,11 +37,11 @@ static void ejectUsbDrive(uint32_t addr, const std::string& name, std::function<
             std::strncpy(note.app_name_, "USB", sizeof(note.app_name_) - 1);
             if (res.ok_) {
                 g_eject_notes.erase(addr);
-                std::strncpy(note.title_, "You can pull the drive out", sizeof(note.title_) - 1);
+                std::strncpy(note.title_, tr("You can pull the drive out").c_str(), sizeof(note.title_) - 1);
                 std::strncpy(note.message_, name.c_str(), sizeof(note.message_) - 1);
             } else {
                 g_eject_notes[addr] = res.message_;
-                std::strncpy(note.title_, "The drive wasn't ejected", sizeof(note.title_) - 1);
+                std::strncpy(note.title_, tr("The drive wasn't ejected").c_str(), sizeof(note.title_) - 1);
                 std::strncpy(note.message_, res.message_, sizeof(note.message_) - 1);
             }
             if (g_shell_xbus)
@@ -135,7 +135,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                             rbd_weak = std::weak_ptr<std::function<void()>>(ctx.rebuild_bt_devices)]() {
         if (!g_shell_xbus) return;
         bt_devices_col->clearChildren();
-        bt_status_lbl->setText("Loading…");
+        bt_status_lbl->setText(tr("Loading…"));
 
         // Inner page fetcher declared as shared_ptr so it can self-reference
         struct PageFetcher {
@@ -159,7 +159,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                         pf->col->clearChildren();
                         pf->status->setText("");
                         if (pg.total_ == 0) {
-                            auto empty = std::make_shared<TextWidget>("No paired devices", 11.0f);
+                            auto empty = std::make_shared<TextWidget>(tr("No paired devices"), 11.0f);
                             empty->setColor(ThemeRole::TextSecondary);
                             pf->col->addChild(empty);
                             return;
@@ -179,7 +179,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
 
                         std::string addr_s(dev.addr_.str_);
                         auto action_btn = std::make_shared<ButtonWidget>(
-                            connected ? "Disconnect" : "Connect",
+                            tr(connected ? "Disconnect" : "Connect"),
                             [addr_s, connected]() {
                                 if (!g_shell_xbus) return;
                                 BluetoothDeviceRequest req{};
@@ -221,7 +221,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
         pf->fetch(0);
     };
 
-    ctx.bt_scan_btn = std::make_shared<ButtonWidget>(ICON_SEARCH " Scan",
+    ctx.bt_scan_btn = std::make_shared<ButtonWidget>(ICON_SEARCH " " + tr("Scan"),
         [rebuild_bt_devices = ctx.rebuild_bt_devices]() {
             if (!g_shell_xbus) return;
             g_shell_xbus->Call("com.freebsdx.Bluetooth",
@@ -232,10 +232,10 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
     ctx.bt_scan_btn->setFixedSize(80, 28);
 
     // Bluetooth adapter on/off toggle
-    ctx.bt_state_lbl = std::make_shared<TextWidget>("Off", 11.0f);
+    ctx.bt_state_lbl = std::make_shared<TextWidget>(tr("Off"), 11.0f);
     ctx.bt_state_lbl->setColor(ThemeRole::TextSecondary);
 
-    ctx.bt_enable_btn = std::make_shared<ButtonWidget>("Enable", []() {
+    ctx.bt_enable_btn = std::make_shared<ButtonWidget>(tr("Enable"), []() {
         if (!g_shell_xbus) return;
         BluetoothEnableRequest req{};
         req.enabled_ = 1;
@@ -246,7 +246,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
     ctx.bt_enable_btn->setFixedSize(72, 28);
     ctx.bt_enable_btn->setBackgroundColor({0.18f, 0.38f, 0.22f, 1.0f});
 
-    ctx.bt_disable_btn = std::make_shared<ButtonWidget>("Disable", []() {
+    ctx.bt_disable_btn = std::make_shared<ButtonWidget>(tr("Disable"), []() {
         if (!g_shell_xbus) return;
         BluetoothEnableRequest req{};
         req.enabled_ = 0;
@@ -266,13 +266,13 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                         bt_disable_btn = ctx.bt_disable_btn,
                         rebuild_bt_devices = ctx.rebuild_bt_devices](const BluetoothState& st) {
         if (st.enabled_) {
-            bt_state_lbl->setText("On");
+            bt_state_lbl->setText(tr("On"));
             bt_state_lbl->setColor(ThemeRole::Success);
             bt_enable_btn->setVisibility(false);
             bt_disable_btn->setVisibility(true);
             if (rebuild_bt_devices && *rebuild_bt_devices) (*rebuild_bt_devices)();
         } else {
-            bt_state_lbl->setText("Off");
+            bt_state_lbl->setText(tr("Off"));
             bt_state_lbl->setColor(ThemeRole::TextSecondary);
             bt_enable_btn->setVisibility(true);
             bt_disable_btn->setVisibility(false);
@@ -316,9 +316,8 @@ void buildWakeLockPanel(ShellContext& ctx) {
             wl_switch->setValue(true);
             wl_dur_hl();
             wl_status_lbl->setText(kWakeLockDurSecs[i] == 0
-                ? "Always on"
-                : std::format("{} remaining",
-                    kWakeLockDurSecs[i] == 900 ? "15 min" : "1 h"));
+                                ? tr("Always on")
+                : trf("{0} remaining", {tr(kWakeLockDurSecs[i] == 900 ? "15 min" : "1 h")}));
             if (!g_shell_xbus) return;
             WakeLockRequest req{};
             req.active_        = 1u;
@@ -354,13 +353,13 @@ void buildWakeLockPanel(ShellContext& ctx) {
             return;
         }
         if (st.remaining_secs_ == 0) {
-            wl_status_lbl->setText("Always on");
+            wl_status_lbl->setText(tr("Always on"));
         } else {
             uint32_t m = st.remaining_secs_ / 60;
             uint32_t s = st.remaining_secs_ % 60;
             wl_status_lbl->setText(m > 0
-                ? std::format("{} min remaining", m)
-                : std::format("{} sec remaining", s));
+                                ? trf("{0} min remaining", {std::to_string(m)})
+                : trf("{0} sec remaining", {std::to_string(s)}));
         }
     };
 }
@@ -411,13 +410,13 @@ void buildKeyboardBacklightPanel(ShellContext& ctx) {
 
 std::string batteryTime(const PowerState& ps) {
     const auto hm = [](uint32_t m) {
-        return m >= 60 ? std::format("{} h {:02} min", m / 60, m % 60) : std::format("{} min", m);
+                return m >= 60 ? trf("{0} h {1} min", {std::to_string(m / 60), std::format("{:02}", m % 60)}) : trf("{0} min", {std::to_string(m)});
     };
     if (ps.battery_state_ == 1)
-        return ps.time_to_full_ != 0xFFFFFFFFu ? "charging, full in " + hm(ps.time_to_full_) : "charging";
-    if (ps.battery_state_ == 2) return ps.battery_life_ >= 99 ? "full" : "plugged in, not charging";
-    if (ps.critical_) return "nearly empty: plug in now";
-    if (ps.time_remaining_ != 0xFFFFFFFFu) return hm(ps.time_remaining_) + " left";
+        return ps.time_to_full_ != 0xFFFFFFFFu ? trf("charging, full in {0}", {hm(ps.time_to_full_)}) : tr("charging");
+    if (ps.battery_state_ == 2) return tr(ps.battery_life_ >= 99 ? "full" : "plugged in, not charging");
+    if (ps.critical_) return tr("nearly empty: plug in now");
+    if (ps.time_remaining_ != 0xFFFFFFFFu) return trf("{0} left", {hm(ps.time_remaining_)});
     return {};
 }
 
@@ -453,7 +452,7 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
             icon = fbx::shared::iconAt(ICON_BATTERY, ps.battery_life_ / 100.0);
         bat_btn->setText(std::format("{}{:d}%", icon, ps.battery_life_));
         const std::string when = batteryTime(ps);
-        g_battery_says = std::format("Battery {}%", ps.battery_life_) + (when.empty() ? "" : ", " + when);
+        g_battery_says = trf("Battery {0}%", {std::to_string(ps.battery_life_)}) + (when.empty() ? "" : ", " + when);
         // Tint red below 20 %
         if (ps.battery_state_ == 0 && ps.battery_life_ <= 20)
             bat_btn->setColor(ThemeRole::Danger);
@@ -467,7 +466,7 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
 // is identical to the former inline block.
 void buildMicMutePanel(ShellContext& ctx) {
     ctx.mic_mute_switch  = std::make_shared<SwitchWidget>(false);
-    ctx.mic_mute_status  = std::make_shared<TextWidget>("Live", 11.0f);
+    ctx.mic_mute_status  = std::make_shared<TextWidget>(tr("Live"), 11.0f);
     ctx.mic_mute_status->setColor(ThemeRole::Success); // green = live
     ctx.mic_mute_switch->setOnChanged([mic_mute_status = ctx.mic_mute_status](bool on) {
         if (!g_shell_xbus) return;
@@ -476,7 +475,7 @@ void buildMicMutePanel(ShellContext& ctx) {
         g_shell_xbus->Call("com.freebsdx.MicMute",
             static_cast<uint32_t>(MicMuteOpcode::SetMuted),
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
-        mic_mute_status->setText(on ? "MUTED" : "Live");
+        mic_mute_status->setText(tr(on ? "MUTED" : "Live"));
         mic_mute_status->setColor(on
             ? shellTheme().danger   // red = muted
             : shellTheme().success); // green = live
@@ -484,7 +483,7 @@ void buildMicMutePanel(ShellContext& ctx) {
     ctx.update_mic_mute_ui = [mic_mute_switch = ctx.mic_mute_switch, mic_mute_status = ctx.mic_mute_status](const MicMuteState& st) {
         bool muted = st.muted_ != 0;
         mic_mute_switch->setValue(muted);
-        mic_mute_status->setText(muted ? "MUTED" : "Live");
+        mic_mute_status->setText(tr(muted ? "MUTED" : "Live"));
         mic_mute_status->setColor(muted
             ? ThemeRole::Danger
             : ThemeRole::Success);
@@ -497,7 +496,7 @@ std::function<void(bool)> g_set_bat_saver;
 
 void buildBatterySaverPanel(ShellContext& ctx) {
     ctx.bat_saver_switch = std::make_shared<SwitchWidget>(false);
-    ctx.bat_saver_lbl    = std::make_shared<TextWidget>("Battery Saver", 12.0f);
+    ctx.bat_saver_lbl    = std::make_shared<TextWidget>(tr("Battery Saver"), 12.0f);
     ctx.bat_saver_lbl->setColor(ThemeRole::Text);
     ctx.bat_saver_switch->setOnChanged([bat_saver_lbl = ctx.bat_saver_lbl](bool on) {
         g_bat_saver = on;

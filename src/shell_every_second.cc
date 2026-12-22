@@ -5,6 +5,8 @@
 // handler as it was.)
 #include "shell_panels.h"
 #include "xkit/application.h"
+#include "xkit/translator.h"
+#include "xkit/local_time.h"
 #include "xshell/shell_sandbox.h"
 #include "shared/icons.h"
 #include <atomic>
@@ -51,10 +53,10 @@ void onBatteryReading(const PowerState& s) {
     const bool critical = s.critical_ != 0 || left <= 5;
     if (!((critical && warned > 5) || (left <= 10 && warned > 10) || (left <= 20 && warned > 20))) return;
     g_last_batt_warned.store(critical ? std::min(left, 5) : left);
-    postNotice("Battery", std::format("Battery low: {}%", left),
-               critical ? "Plug in now: the computer goes to sleep in a minute, keeping what's open."
-               : left <= 10 ? (g_bat_saver ? "Battery Saver is on. Plug in soon." : "Plug in soon.")
-               : "Plug in soon.");
+        postNotice(tr("Battery"), trf("Battery low: {0}%", {std::to_string(left)}),
+               tr(critical ? "Plug in now: the computer goes to sleep in a minute, keeping what's open."
+                  : left <= 10 ? (g_bat_saver ? "Battery Saver is on. Plug in soon." : "Plug in soon.")
+                  : "Plug in soon."));
 }
 
 void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
@@ -70,20 +72,18 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
         const std::time_t now = std::time(nullptr);
         std::tm at{};
         ::localtime_r(&now, &at);
-        char ts[16];
-        std::strftime(ts, sizeof(ts), XApplication::hour12() ? "%I:%M %p" : "%H:%M", &at);
-        clock_w->setText(ts);
+                clock_w->setText(localTime(at, XApplication::hour12() ? "%I:%M %p" : "%H:%M", kClock, XApplication::hour12()));
         shellSettingsSecond();
 
         ask("com.freebsdx.Network", NetworkOpcode::GetStatus, [net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, qs_wifi_switch](const XBusMessage& r) {
             NetworkStatus n{};
             std::memcpy(&n, r.payload_, sizeof(n));
             const bool wifi = n.is_connected_ && n.current_ssid_[0];
-            const std::string name = wifi ? n.current_ssid_ : "Ethernet", bars = wifi ? signalBars(n.signal_strength_) : ICON_NETWORK;
+            const std::string name = wifi ? std::string(n.current_ssid_) : tr("Ethernet"), bars = wifi ? signalBars(n.signal_strength_) : ICON_NETWORK;
             // The icon alone: its name is in its tooltip and Quick Settings.
             net_btn->setText(!n.is_connected_ ? ICON_BLOCK : bars.empty() ? (wifi ? ICON_WIFI : ICON_NETWORK) : bars);
-            net_btn->setAccessibilityLabel(!n.is_connected_ ? "Not connected" : "Connected: " + name);
-            qp_conn_w->setText(n.is_connected_ ? ICON_DOT " " + name : ICON_RING " Not connected");
+                        net_btn->setAccessibilityLabel(!n.is_connected_ ? tr("Not connected") : trf("Connected: {0}", {name}));
+            qp_conn_w->setText(n.is_connected_ ? ICON_DOT " " + name : ICON_RING " " + tr("Not connected"));
             qp_ip_w->setText(n.is_connected_ ? n.ip_address_ : "");
             qp_signal_w->setText(wifi && n.signal_strength_ < 0 ? std::format("{}  {} dBm", signalBars(n.signal_strength_), n.signal_strength_) : "");
             qp_disc_btn->setVisibility(wifi);
@@ -134,11 +134,12 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
             std::string from;
             {
                 std::lock_guard<std::mutex> lk(g_dnd_digest_mtx);
-                for (const auto& [app, _] : g_dnd_suppressed_apps) from += (from.empty() ? "From " : ", ") + app;
+                for (const auto& [app, _] : g_dnd_suppressed_apps) from += (from.empty() ? "" : ", ") + app;
                 g_dnd_suppressed_apps.clear();
             }
-            noticeHere("System", std::to_string(count) + (count == 1 ? " notification" : " notifications") + " while Do Not Disturb was on",
-                       from.empty() ? "They're in the list." : from);
+                        noticeHere(tr("System"), count == 1 ? tr("1 notification while Do Not Disturb was on")
+                                                : trf("{0} notifications while Do Not Disturb was on", {std::to_string(count)}),
+                       from.empty() ? tr("They're in the list.") : trf("From {0}", {from}));
         }
 
         // Programs that ended, and how.
@@ -162,7 +163,7 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
                 g_child_pids.erase(it);
             }
         }
-        for (const auto& name : crashed) postNotice("System", "App crashed: " + name, "The application exited unexpectedly.");
+        for (const auto& name : crashed) postNotice(tr("System"), trf("App crashed: {0}", {name}), tr("The application exited unexpectedly."));
 
         if (tick % 3600 == 0) {
             ask("com.freebsdx.Disk", DiskOpcode::ListZpools, [](const XBusMessage& r) {
@@ -173,7 +174,7 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
                 const int used = static_cast<int>(pg.pool_.used_bytes_ / (total / 100 + 1));
                 const std::string name(pg.pool_.name_, ::strnlen(pg.pool_.name_, sizeof(pg.pool_.name_)));
                 if (used < 85) g_warned_disks.erase(name);
-                else if (used >= 90 && g_warned_disks.insert(name).second) postNotice("Storage", "Little room left on " + name, std::format("{}% of it is used.", used));
+                else if (used >= 90 && g_warned_disks.insert(name).second) postNotice(tr("Storage"), trf("Little room left on {0}", {name}), trf("{0}% of it is used.", {std::to_string(used)}));
             });
             ask("com.freebsdx.Update", UpdateOpcode::CheckForUpdates, [update_upd_btn](const XBusMessage& r) {
                 UpdateAvailableState s{};

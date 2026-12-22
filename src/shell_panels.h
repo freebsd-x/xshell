@@ -11,6 +11,8 @@
 
 #include <map>
 #include "xkit/audio_player.h"
+#include "xkit/translator.h"
+#include "xkit/local_time.h"
 #include "xkit/widget.h"
 #include "xkit/clipboard.h"
 #include "xkit/xbus_client.h"

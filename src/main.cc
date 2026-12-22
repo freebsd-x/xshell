@@ -1,4 +1,6 @@
 #include "xkit/toast.h"
+#include "xkit/translator.h"
+#include "xkit/local_time.h"
 #include "xkit/text_call.h"
 #include "shared/personal_data.h"
 #include "xkit/widget.h"
@@ -430,6 +432,8 @@ int main() {
         auto found = discovery.discoverApps(folder);
         apps.insert(apps.end(), found.begin(), found.end());
     }
+    // Shown in the desktop's language ("Settings" → "설정"), as the catalog has it.
+    for (auto& a : apps) a.name = tr(a.name);
     for (const auto& a : apps)
         if (!a.identifier.empty()) g_app_ids[a.executable_path] = a.identifier;
 
@@ -452,7 +456,7 @@ int main() {
     start_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
     // Square-ish box just wide enough for the 28px badge plus padding.
     start_btn->setFixedSize(48, 40);
-    start_btn->setAccessibilityLabel("Start");
+    start_btn->setAccessibilityLabel(tr("Start"));
     start_btn->setBorderRadius(8.0f);
     auto start_place = std::make_shared<taskbar_theme::PlaceWidget>(start_btn);
 
@@ -629,7 +633,7 @@ int main() {
     quick_media->setGap(6);
     const auto quick_level = [](const char* icon, const std::shared_ptr<SliderWidget>& slider, const std::shared_ptr<TextWidget>& says, const char* name) {
         slider->setFlexGrow(1.0f);
-        slider->setAccessibilityLabel(name);
+        slider->setAccessibilityLabel(tr(name));
         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{std::make_shared<TextWidget>(icon, 16.0f), slider, says});
         row->setGap(10);
         row->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -804,7 +808,7 @@ int main() {
         tip(vkb_btn, "On-screen keyboard"), std::make_shared<Spacer>(8, 1),
         tip(net_btn, "Network", [qp_conn_w, after_sign] {
             const std::string now = after_sign(qp_conn_w->getText());
-            return now.empty() ? std::string("Network") : "Network: " + now;
+            return now.empty() ? tr("Network") : trf("Network: {0}", {now});
         }), std::make_shared<Spacer>(20, 1),
         tip(updates_btn, "Updates"), std::make_shared<Spacer>(6, 1),
         tip(bat_btn, "Battery", [] { return batterySays(); }), std::make_shared<Spacer>(4, 1),
@@ -813,8 +817,7 @@ int main() {
             const std::time_t t = std::time(nullptr);
             std::tm tm{};
             ::localtime_r(&t, &tm);
-            char day[64];
-            return std::strftime(day, sizeof(day), "%A, %B %-d, %Y", &tm) ? std::string(day) : std::string("Calendar");
+            return localTime(tm, "%A, %B %-d, %Y", kYear | kMonthDay | kWeekday, XApplication::hour12());
         }), std::make_shared<Spacer>(14, 1)
     });
     // The bar along the whole bottom edge, in a translucent "glass" fill. (Its ends

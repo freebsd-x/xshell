@@ -450,7 +450,7 @@ struct Board {
         } else {
             button_icon->setText(ICON_APPS);
             button_temp->setText("");
-            button->setAccessibilityLabel("Widgets");
+            button->setAccessibilityLabel(tr("Widgets"));
         }
         XApplication::requestFrame();
     }
@@ -946,7 +946,7 @@ struct Board {
         window->setFixedSize(kWidth, 900);
         window->setStackAnchor(StackAnchor::BottomLeft);
         window->setMargin(0, 0, 76, kRest);             // over the taskbar
-        window->setAccessibilityLabel("Widgets");
+        window->setAccessibilityLabel(tr("Widgets"));
         window->setVisibility(false);
 
         auto inside = std::make_shared<FlexRow>(Widgets{button_icon, button_temp});
@@ -956,7 +956,7 @@ struct Board {
         button->setPadding(6);
         button->setFixedSize(72, 40);                   // (the icons beside it don't move when the weather comes)
         button->setBackgroundColor(kNone);
-        button->setAccessibilityLabel("Widgets");
+        button->setAccessibilityLabel(tr("Widgets"));
         show();
     }
 };

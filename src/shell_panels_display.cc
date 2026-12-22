@@ -5,6 +5,7 @@
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
 #include "xkit/application.h"
+#include "xkit/translator.h"
 #include <format>
 #include <cerrno>
 #include <cstring>
@@ -191,7 +192,7 @@ void buildNightLightPanel(ShellContext& ctx) {
     ctx.nl_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<TextWidget>(ICON_THERMOMETER, 15.0f),
         std::make_shared<Spacer>(8, 1),
-        std::make_shared<TextWidget>("Night Light", 12.0f),
+        std::make_shared<TextWidget>(tr("Night Light"), 12.0f),
         std::make_shared<Spacer>(1, 1, true),
         ctx.nl_switch
     });
@@ -228,20 +229,20 @@ void buildNightLightPanel(ShellContext& ctx) {
     ctx.nl_sched_switch->setOnChanged([send_nl_schedule](bool) { send_nl_schedule(); });
 
     ctx.nl_sched_hdr = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("Schedule", 11.0f),
+        std::make_shared<TextWidget>(tr("Schedule"), 11.0f),
         std::make_shared<Spacer>(1, 1, true),
         ctx.nl_sched_switch
     });
     ctx.nl_sched_times = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>("From", 11.0f),
+        std::make_shared<TextWidget>(tr("From"), 11.0f),
         std::make_shared<Spacer>(6, 1),
         ctx.nl_from_input,
         std::make_shared<Spacer>(12, 1),
-        std::make_shared<TextWidget>("To", 11.0f),
+        std::make_shared<TextWidget>(tr("To"), 11.0f),
         std::make_shared<Spacer>(6, 1),
         ctx.nl_to_input,
         std::make_shared<Spacer>(1, 1, true),
-        std::make_shared<ButtonWidget>("Apply", [send_nl_schedule]() { send_nl_schedule(); })
+        std::make_shared<ButtonWidget>(tr("Apply"), [send_nl_schedule]() { send_nl_schedule(); })
     });
 
     ctx.update_nl_ui = [nl_switch = ctx.nl_switch, nl_slider = ctx.nl_slider,

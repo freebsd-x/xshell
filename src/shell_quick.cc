@@ -5,6 +5,7 @@
 #include "shell_windows.h"
 #include "shared/icons.h"
 #include "xkit/application.h"
+#include "xkit/translator.h"
 #include "xkit/element.h"
 #include "xkit/render_node.h"
 
@@ -119,14 +120,15 @@ struct Quick {
     void close() { window->setVisibility(false); XApplication::requestFrame(); }
     void settings(const std::string& page) { close(); openIn(kSettings, page); }
 
+        // (what and says in English: shown in the desktop's language)
     static std::shared_ptr<ButtonWidget> small(const std::string& what, const std::string& says, std::function<void()> go) {
-        auto b = std::make_shared<ButtonWidget>(what, std::move(go));
+        auto b = std::make_shared<ButtonWidget>(tr(what), std::move(go));
         b->setPadding(8);
         b->setBorderRadius(8);
         b->setBackgroundColor(kButton);
         b->setColor(kWhite);
-        b->setFontSize(13);
-        b->setAccessibilityLabel(says);
+                b->setFontSize(13);
+        b->setAccessibilityLabel(tr(says));
         return b;
     }
     static std::shared_ptr<FlexRow> line(Widgets w, float gap = 8) {
@@ -174,10 +176,11 @@ struct Quick {
         show();
         if (where == At::Wifi && parts.scan) parts.scan();
     }
-    void head(const std::string& what, const std::string& page, std::shared_ptr<Widget> other) {
+        void head(const std::string& english, const std::string& page, std::shared_ptr<Widget> other) {
+        const std::string what = tr(english);
         auto r = line({small(ICON_CHEVRON_LEFT, "Back", [this] { at = At::Home; show(); }), text(what, 16.0f), push()});
         if (other) r->addChild(std::move(other));
-        r->addChild(small(ICON_SETTINGS, what + " settings", [this, page] { settings(page); }));
+        r->addChild(small(ICON_SETTINGS, trf("{0} settings", {what}), [this, page] { settings(page); }));
         window->addChild(r);
     }
     void scrolled(const std::shared_ptr<Widget>& w) {
@@ -190,7 +193,7 @@ struct Quick {
         std::vector<Tile*> some;
         if (editing) for (Tile& t : tiles) { if (has(t)) some.push_back(&t); }
         else for (const auto& id : chosen) if (Tile* t = tile(id); t && has(*t)) some.push_back(t);
-        if (editing) window->addChild(line({text("Press those you want here", 14.0f), push()}));
+        if (editing) window->addChild(line({text(tr("Press those you want here"), 14.0f), push()}));
         if (!editing) {             // (first: what's changed most, never scrolled to)
             window->addChild(parts.brightness);
             parts.volume->setFlexGrow(1.0f);
@@ -239,7 +242,7 @@ struct Quick {
         auto row = std::make_shared<FlexRow>(Widgets{t.shown});
         t.arrow.reset();
         if (arrow) {
-            t.arrow = small(ICON_CHEVRON_RIGHT, "More about " + t.name, t.more);
+            t.arrow = small(ICON_CHEVRON_RIGHT, trf("More about {0}", {t.name}), t.more);
             t.arrow->setFixedSize(kMore, kHigh);
             t.arrow->setBorderRadius(10);
             t.arrow->setPadding(2);
@@ -267,7 +270,7 @@ struct Quick {
             }
             if (t.on) t.shown->setColor(ThemeRole::OnAccent);
             else      t.shown->setColor(kWhite);
-            t.shown->setAccessibilityLabel(t.name + (editing ? (t.on ? ", shown here" : ", not shown here") : t.id == "capture" || t.id == "textsize" ? "" : t.on ? ", on" : ", off"));
+                        t.shown->setAccessibilityLabel(t.name + tr(editing ? (t.on ? ", shown here" : ", not shown here") : t.id == "capture" || t.id == "textsize" ? "" : t.on ? ", on" : ", off"));
         }
         XApplication::requestFrame();
     }
@@ -371,6 +374,7 @@ QuickWidgets buildQuick(QuickParts parts) {
         {.id = "keylight", .icon = ICON_KEYBOARD, .name = "Keyboard Light", .sw = p.key_light},
         {.id = "textsize", .icon = ICON_ACCESSIBILITY, .name = "Text Size", .press = [q] { q->settings("textsize"); }},
     };
+        for (Tile& t : q->tiles) t.name = tr(t.name);
     for (const Tile& t : q->tiles) if (t.first) q->chosen.push_back(t.id);
     q->battery->setColor(kDim);
     q->window->setGap(14);

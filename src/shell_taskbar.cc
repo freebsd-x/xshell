@@ -4,6 +4,7 @@
 #include "shell_windows.h"
 #include "shell_taskbar_theme.h"
 #include "xkit/application.h"
+#include "xkit/translator.h"
 #include "xkit/element.h"
 #include "xkit/menu.h"
 #include "xkit/overlay.h"
@@ -224,13 +225,13 @@ struct Bar {
             if (g.windows.empty()) c.mark->setBackgroundColor(kNone);
             else if (g.front)      c.mark->setBackgroundColor(ThemeRole::Accent);
             else                   c.mark->setBackgroundColor(kOpen);
-            c.shown->setAccessibilityLabel(nameOf(g.key) + (g.windows.empty() ? "" : g.windows.size() == 1 ? ", open" : ", " + std::to_string(g.windows.size()) + " windows"));
+            c.shown->setAccessibilityLabel(nameOf(g.key) + (g.windows.empty() ? "" : g.windows.size() == 1 ? tr(", open") : trf(", {0} windows", {std::to_string(g.windows.size())})));
             // Its name on hovering it; an open one shows its windows' pictures instead.
             if (g.windows.empty()) row->addChild(taskbar_theme::tip(c.shown, nameOf(g.key)));
             else row->addChild(c.shown);
         }
         if (n < groups.size()) {
-            static auto more = [] { auto b = std::make_shared<ButtonWidget>("»", nullptr); b->setFixedSize(kIcon, kHigh); b->setBackgroundColor(kNone); b->setAccessibilityLabel("More apps"); return b; }();
+            static auto more = [] { auto b = std::make_shared<ButtonWidget>("»", nullptr); b->setFixedSize(kIcon, kHigh); b->setBackgroundColor(kNone); b->setAccessibilityLabel(tr("More apps")); return b; }();
             static auto more_tip = taskbar_theme::tip(more, "More apps");
             row->addChild(more_tip);
         }
@@ -318,11 +319,11 @@ struct Bar {
         const bar::Group g = groups[i];
         const auto* a = appOf(g.key);
         std::vector<MenuItem> items;
-        if (a) items.push_back({.label = g.windows.empty() ? "Open" : "New Window", .on_tap = [this, k = g.key] { open(k); }});
-        if (a) items.push_back({.label = g.pinned ? "Unpin from Taskbar" : "Pin to Taskbar", .on_tap = [this, k = g.key] { pin(k); }});
+        if (a) items.push_back({.label = tr(g.windows.empty() ? "Open" : "New Window"), .on_tap = [this, k = g.key] { open(k); }});
+        if (a) items.push_back({.label = tr(g.pinned ? "Unpin from Taskbar" : "Pin to Taskbar"), .on_tap = [this, k = g.key] { pin(k); }});
         if (!g.windows.empty()) {
             if (!items.empty()) items.push_back(MenuItem::sep());
-            items.push_back({.label = g.windows.size() == 1 ? "Close Window" : "Close All " + std::to_string(g.windows.size()) + " Windows",
+            items.push_back({.label = g.windows.size() == 1 ? tr("Close Window") : trf("Close All {0} Windows", {std::to_string(g.windows.size())}),
                              .on_tap = [g] { for (const auto& w : g.windows) tell(WindowOpcode::Close, w.id); }});
         }
         if (!items.empty()) Menu::showBelow(placeOf(i), std::move(items));
@@ -411,7 +412,7 @@ struct Bar {
             x->setBackgroundColor(kNone);
             x->setColor(kDim);
             x->setFixedSize(26, 24);
-            x->setAccessibilityLabel("Close " + w.title);
+            x->setAccessibilityLabel(trf("Close {0}", {w.title}));
             head->addChild(x);
         }
         head->setFixedSize(wide, 24);
@@ -452,7 +453,7 @@ struct Bar {
         }
         auto picture = std::make_shared<StackWidget>(std::move(parts));
         picture->setFixedSize(wide, high);
-        auto title = std::make_shared<TextWidget>(cutTo("Snapped: " + names, static_cast<size_t>(wide / 8.5f)), 12.0f);
+        auto title = std::make_shared<TextWidget>(cutTo(trf("Snapped: {0}", {names}), static_cast<size_t>(wide / 8.5f)), 12.0f);
         title->setColor(kWhite);
         auto head = std::make_shared<FlexRow>(Widgets{title});
         head->setFixedSize(wide, 24);
@@ -460,7 +461,7 @@ struct Bar {
         auto b = std::make_shared<ButtonWidget>(picture, [this, id = in.front()->id] { close(); tell(WindowOpcode::RaiseGroup, id); });
         b->setBackgroundColor(kNone);
         b->setPadding(0);
-        b->setAccessibilityLabel("Snapped together: " + names);
+        b->setAccessibilityLabel(trf("Snapped together: {0}", {names}));
         auto t = std::make_shared<FlexColumn>(Widgets{head, std::make_shared<Spacer>(1, 6), b});
         t->setPadding(10);
         t->setBorderRadius(10);
@@ -566,7 +567,7 @@ struct Bar {
         view_dim->setFixedSize(static_cast<float>(sw), static_cast<float>(sh));
         view->setVisibility(true);
         view_was = true;
-        XApplication::announce(n == 1 ? "1 window" : std::to_string(n) + " windows");
+        XApplication::announce(n == 1 ? tr("1 window") : trf("{0} windows", {std::to_string(n)}));
         XApplication::requestFrame();
     }
     void endView() {

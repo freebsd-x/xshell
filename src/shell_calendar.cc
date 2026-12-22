@@ -4,6 +4,7 @@
 #include "shell_panels.h"
 #include "shell_windows.h"
 #include "xkit/application.h"
+#include "xkit/translator.h"
 #include "xkit/text_call.h"
 
 #include <ctime>
@@ -20,6 +21,12 @@ constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.62f, 0
                 kChosen{1, 1, 1, 0.14f};
 constexpr const char* kMonths[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 constexpr const char* kDays[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+constexpr const char* kKoDays[] = {"일", "월", "화", "수", "목", "금", "토"};
+// "Tuesday, December 22", or "12월 22일 화요일".
+std::string dayName(int weekday, int month, int day) {
+    return korean() ? std::format("{}월 {}일 {}요일", month, day, kKoDays[weekday])
+                    : std::format("{}, {} {}", kDays[weekday], kMonths[month - 1], day);
+}
 constexpr float kCell = 45;
 constexpr size_t kMost = 8;                          // events shown of a day
 
@@ -77,11 +84,11 @@ struct Month {
         const int first = dayOf(d.year, d.month, 1), count = personal::daysIn(d.year, d.month), before = personal::weekdayOf(first), now = today();
         std::set<int> busy;
         for (const auto& e : events) busy.insert(e.day);
-        title->setText(std::format("{} {}", kMonths[d.month - 1], d.year));
+                title->setText(korean() ? std::format("{}년 {}월", d.year, d.month) : std::format("{} {}", kMonths[d.month - 1], d.year));
         grid->clearChildren();
         auto row = std::make_shared<FlexRow>();
-        for (const char* name : kDays) {
-            auto t = text(std::string(name, 2), 11, kDim);
+                for (int w = 0; w < 7; ++w) {
+            auto t = text(korean() ? std::string(kKoDays[w]) : std::string(kDays[w], 2), 11, kDim);
             t->setAlignment(Alignment::Center);
             t->setFixedSize(kCell, 20);
             row->addChild(t);
@@ -109,23 +116,23 @@ struct Month {
             if (one == now)      b->setBackgroundColor(ThemeRole::AccentFill);
             else if (one == day) b->setBackgroundColor(kChosen);
             else                 b->setBackgroundColor(kNone);
-            b->setAccessibilityLabel(std::format("{}, {} {}{}", kDays[personal::weekdayOf(one)], kMonths[d.month - 1], i + 1, busy.contains(one) ? ", something's on" : ""));
+                        b->setAccessibilityLabel(dayName(personal::weekdayOf(one), d.month, i + 1) + (busy.contains(one) ? tr(", something's on") : std::string()));
             row->addChild(b);
             if ((before + i) % 7 == 6) { grid->addChild(row); row = std::make_shared<FlexRow>(); }
         }
         if (!row->children().empty()) grid->addChild(row);
 
-        which->setText(day == now ? "Today" : std::format("{}, {} {}", kDays[personal::weekdayOf(day)], kMonths[d.month - 1], d.day));
+                which->setText(day == now ? tr("Today") : dayName(personal::weekdayOf(day), d.month, d.day));
         list->clearChildren();
         std::vector<const personal::Event*> on;
         for (const auto& e : events) if (e.day == day) on.push_back(&e.event);
         std::ranges::stable_sort(on, {}, [](const personal::Event* e) { return e->all_day ? -1 : e->start; });
         for (size_t i = 0; i < std::min(on.size(), kMost); ++i) {
             const auto& e = *on[i];
-            auto when = text(e.all_day ? "All day" : std::format("{:02}:{:02}", e.start / 60, e.start % 60), 12, kWhite);
+            auto when = text(e.all_day ? tr("All day") : std::format("{:02}:{:02}", e.start / 60, e.start % 60), 12, kWhite);
             when->setColor(ThemeRole::AccentText);
             when->setFixedSize(54, 20);
-            auto what = text(e.title.empty() ? "(no name)" : personal::cut(e.title, 38), 13, kWhite);
+            auto what = text(e.title.empty() ? tr("(no name)") : personal::cut(e.title, 38), 13, kWhite);
             what->setFlexGrow(1.0f);
             auto r = std::make_shared<FlexRow>(Widgets{when, what});
             r->setGap(8);
@@ -136,8 +143,8 @@ struct Month {
             b->setAccessibilityLabel(when->text() + " " + what->text());
             list->addChild(b);
         }
-        if (on.size() > kMost) list->addChild(text(std::format("and {} more", on.size() - kMost), 12, kDim));
-        if (on.empty()) list->addChild(text("Nothing on", 13, kFar));
+        if (on.size() > kMost) list->addChild(text(trf("and {0} more", {std::to_string(on.size() - kMost)}), 12, kDim));
+        if (on.empty()) list->addChild(text(tr("Nothing on"), 13, kFar));
         XApplication::requestFrame();
     }
 };
@@ -152,7 +159,7 @@ CalendarWidgets buildCalendar() {
         b->setFontSize(14);
         b->setBorderRadius(7);
         b->setBackgroundColor({1, 1, 1, 0.06f});
-        b->setAccessibilityLabel(says);
+                b->setAccessibilityLabel(tr(says));
         return b;
     };
     auto head = std::make_shared<FlexRow>(Widgets{m->title, std::make_shared<Spacer>(1, 1, true), button(ICON_RING_DOT, "Today", [m] { m->go(today()); }),
