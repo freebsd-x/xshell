@@ -157,7 +157,7 @@ struct EmojiWidgets {
     std::function<void(int dx, int dy)> move;     // the arrow keys
 };
 EmojiWidgets buildEmoji();
-struct SearchApp { std::string name, exec, id, icon, english; };   // (english: its name before tr, found by it too)
+struct SearchApp { std::string name, exec, id, icon, english; bool mine = false; };   // (english: its name before tr, found by it too; mine: the person installed it)
 // The taskbar's icons, with the windows of each, and Alt+Tab (shell_taskbar.cc).
 struct TaskbarWidgets {
     std::shared_ptr<Widget> icons, popup, switcher;

@@ -1,4 +1,5 @@
 #include "xkit/toast.h"
+#include "shared/app_data.h"
 #include "xkit/translator.h"
 #include "xkit/local_time.h"
 #include "xkit/text_call.h"
@@ -970,7 +971,8 @@ int main() {
     ctx.secure = secure.show;
     auto search_for = std::make_shared<std::string>();       // typed in the Start menu
     std::vector<SearchApp> start_apps;
-    for (const auto& app : apps) start_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
+    const std::string mine = fbx::shared::appdata::dataRoot() + "/apps/";   // (the person's own: they may uninstall it)
+    for (const auto& app : apps) start_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path, {}, app.bundle_path.starts_with(mine)});
     const StartWidgets start = buildStart(std::move(start_apps), bar, [search_for, search_portal](const std::string& typed) {
         *search_for = typed;
         search_portal->setVisibility(true);

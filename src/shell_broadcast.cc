@@ -8,6 +8,7 @@
 // non-mutable lambda did.
 #include "shell_panels.h"
 #include <atomic>
+#include <filesystem>
 #include "xkit/application.h"
 #include "xkit/overlay.h"
 #include <algorithm>
@@ -334,7 +335,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                         if (app.identifier == app_id) {
                             launchApp(app.executable_path, file_path);
                             // Record in recent files: files, not addresses or "chromium:" pages.
-                            if (file_path.starts_with('/')) {
+                            std::error_code is_dir;   // (a folder, as an app's data folder: not a "recent file")
+                            if (file_path.starts_with('/') && !std::filesystem::is_directory(file_path, is_dir)) {
                                 std::string fname = file_path.substr(
                                     file_path.find_last_of("/\\") + 1);
                                 g_recent_files.erase(

@@ -7,6 +7,7 @@
 #include "xkit/translator.h"
 #include "xkit/sign_in.h"
 #include "xkit/element.h"
+#include "xkit/dialog.h"
 #include "xkit/menu.h"
 #include "xkit/render_node.h"
 #include "xshell/shell_sandbox.h"
@@ -348,8 +349,33 @@ struct Start {
         if (on && !all && pinned.front() != id) items.push_back({.label = fbx::xkit::tr("Move to the Front"), .on_tap = [this, id] { moveTo(id, 0); save(); show(); }});
         items.push_back({.label = fbx::xkit::tr(on ? "Unpin from Start" : "Pin to Start"), .on_tap = [this, id, on] { pin(id, !on); }});
         items.push_back({.label = fbx::xkit::tr(bar.pinned(id) ? "Unpin from Taskbar" : "Pin to Taskbar"), .on_tap = [this, id] { bar.pin(id); }});
+        if (a->mine) {                                // (the system's apps can't be)
+            items.push_back(MenuItem::sep());
+            items.push_back({.label = fbx::xkit::tr("Uninstall…"), .on_tap = [this, id, name = a->name] { uninstall(id, name); }});
+        }
         Menu::showAt(x, y, std::move(items));
         XApplication::requestFrame();
+    }
+
+    // Asked first; its data kept, or not. Then it's gone from here, pinned or not.
+    void uninstall(const std::string& id, const std::string& name) {
+        close();
+        const auto go = [this, id](bool data) {
+            AppUninstallRequest r{};
+            std::strncpy(r.identifier_, id.c_str(), sizeof(r.identifier_) - 1);
+            r.delete_data_ = data ? 1 : 0;
+            if (g_shell_xbus)
+                g_shell_xbus->Call("com.freebsdx.AppManager", static_cast<uint32_t>(AppManagerOpcode::Uninstall),
+                                   {reinterpret_cast<const uint8_t*>(&r), sizeof(r)}, nullptr);
+            std::erase_if(apps, [&](const SearchApp& a) { return a.id == id; });
+            if (isPinned(id)) pin(id, false);
+            if (bar.pinned(id)) bar.pin(id);
+        };
+        Dialog::show(fbx::xkit::trf("Uninstall {0}?", {name}),
+                     fbx::xkit::tr("If you keep its data, it's there again if you install it again."),
+                     {{fbx::xkit::tr("Uninstall, delete its data"), [go] { go(true); }, true},
+                      {fbx::xkit::tr("Uninstall, keep its data"), [go] { go(false); }},
+                      {fbx::xkit::tr("Cancel"), nullptr}});
     }
 
     // ── The pointer on the pinned ones ──────────────────────────────────────
