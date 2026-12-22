@@ -2,6 +2,7 @@
 // only says where a picture goes: the compositor draws it (WindowOpcode::Pictures).
 #include "shell_panels.h"
 #include "shell_windows.h"
+#include "shell_taskbar_theme.h"
 #include "xkit/application.h"
 #include "xkit/element.h"
 #include "xkit/menu.h"
@@ -224,11 +225,14 @@ struct Bar {
             else if (g.front)      c.mark->setBackgroundColor(ThemeRole::Accent);
             else                   c.mark->setBackgroundColor(kOpen);
             c.shown->setAccessibilityLabel(nameOf(g.key) + (g.windows.empty() ? "" : g.windows.size() == 1 ? ", open" : ", " + std::to_string(g.windows.size()) + " windows"));
-            row->addChild(c.shown);
+            // Its name on hovering it; an open one shows its windows' pictures instead.
+            if (g.windows.empty()) row->addChild(taskbar_theme::tip(c.shown, nameOf(g.key)));
+            else row->addChild(c.shown);
         }
         if (n < groups.size()) {
             static auto more = [] { auto b = std::make_shared<ButtonWidget>("»", nullptr); b->setFixedSize(kIcon, kHigh); b->setBackgroundColor(kNone); b->setAccessibilityLabel("More apps"); return b; }();
-            row->addChild(more);
+            static auto more_tip = taskbar_theme::tip(more, "More apps");
+            row->addChild(more_tip);
         }
         colour();
         XApplication::requestFrame();

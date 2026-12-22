@@ -787,20 +787,35 @@ int main() {
         for (const auto& app : apps) board_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
         ctx.widgets = buildBoard(std::move(board_apps));
     }
+    // Each button's name on hovering it; the network, battery and clock say more.
+    using taskbar_theme::tip;
+    const auto after_sign = [](const std::string& s) {   // ("● Home Wi-Fi": the name)
+        const auto at = s.find(' ');
+        return at == std::string::npos ? s : s.substr(at + 1);
+    };
     auto taskbar = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<Spacer>(14, 1), ctx.widgets.button, std::make_shared<Spacer>(10, 1),
-        start_place, std::make_shared<Spacer>(20, 1),
+        std::make_shared<Spacer>(14, 1), tip(ctx.widgets.button, "Widgets"), std::make_shared<Spacer>(10, 1),
+        tip(start_place, "Start"), std::make_shared<Spacer>(20, 1),
         bar.icons, std::make_shared<Spacer>(1, 1, true),
         capture.mark,
         tray_row,  std::make_shared<Spacer>(8, 1),
-        vol_btn, std::make_shared<Spacer>(8, 1),
-        bt_btn,  std::make_shared<Spacer>(8, 1),
-        vkb_btn, std::make_shared<Spacer>(8, 1),
-        net_btn, std::make_shared<Spacer>(20, 1),
-        updates_btn, std::make_shared<Spacer>(6, 1),
-        bat_btn, std::make_shared<Spacer>(4, 1),
-        notif_tbar_btn, std::make_shared<Spacer>(8, 1),
-        clock_btn, std::make_shared<Spacer>(14, 1)
+        tip(vol_btn, "Sound"), std::make_shared<Spacer>(8, 1),
+        tip(bt_btn, "Bluetooth"),  std::make_shared<Spacer>(8, 1),
+        tip(vkb_btn, "On-screen keyboard"), std::make_shared<Spacer>(8, 1),
+        tip(net_btn, "Network", [qp_conn_w, after_sign] {
+            const std::string now = after_sign(qp_conn_w->getText());
+            return now.empty() ? std::string("Network") : "Network: " + now;
+        }), std::make_shared<Spacer>(20, 1),
+        tip(updates_btn, "Updates"), std::make_shared<Spacer>(6, 1),
+        tip(bat_btn, "Battery", [] { return batterySays(); }), std::make_shared<Spacer>(4, 1),
+        tip(notif_tbar_btn, "Notifications"), std::make_shared<Spacer>(8, 1),
+        tip(clock_btn, "Calendar", [] {
+            const std::time_t t = std::time(nullptr);
+            std::tm tm{};
+            ::localtime_r(&t, &tm);
+            char day[64];
+            return std::strftime(day, sizeof(day), "%A, %B %-d, %Y", &tm) ? std::string(day) : std::string("Calendar");
+        }), std::make_shared<Spacer>(14, 1)
     });
     // The bar along the whole bottom edge, in a translucent "glass" fill. (Its ends
     // kept in from the screen's edges by a spacer each, where the floating bar's were.)

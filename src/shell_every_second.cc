@@ -80,7 +80,8 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
             std::memcpy(&n, r.payload_, sizeof(n));
             const bool wifi = n.is_connected_ && n.current_ssid_[0];
             const std::string name = wifi ? n.current_ssid_ : "Ethernet", bars = wifi ? signalBars(n.signal_strength_) : ICON_NETWORK;
-            net_btn->setText(!n.is_connected_ ? ICON_BLOCK : bars.empty() ? name : wifi ? bars + " " + name : bars);
+            // The icon alone: its name is in its tooltip and Quick Settings.
+            net_btn->setText(!n.is_connected_ ? ICON_BLOCK : bars.empty() ? (wifi ? ICON_WIFI : ICON_NETWORK) : bars);
             net_btn->setAccessibilityLabel(!n.is_connected_ ? "Not connected" : "Connected: " + name);
             qp_conn_w->setText(n.is_connected_ ? ICON_DOT " " + name : ICON_RING " Not connected");
             qp_ip_w->setText(n.is_connected_ ? n.ip_address_ : "");

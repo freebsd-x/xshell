@@ -66,6 +66,17 @@ inline void apply(const std::shared_ptr<Widget>& w, bool dark, DesignMap& design
         for (const auto& c : col->children()) apply(c, dark, design);
     else if (auto btn = std::dynamic_pointer_cast<ButtonWidget>(w))
         apply(btn->child(), dark, design);
+    else if (auto tip = std::dynamic_pointer_cast<TooltipWidget>(w))
+        apply(tip->child(), dark, design);
+}
+
+// A taskbar button with its name shown on hovering it (after half a second);
+// `from`, if given, works the words out then (the battery's charge, the date).
+inline std::shared_ptr<TooltipWidget> tip(std::shared_ptr<Widget> w, std::string says,
+                                          std::function<std::string()> from = nullptr) {
+    auto t = std::make_shared<TooltipWidget>(std::move(w), std::move(says));
+    if (from) t->setTextFrom(std::move(from));
+    return t;
 }
 
 inline void prune(DesignMap& design) {   // rebuilt items leave expired entries

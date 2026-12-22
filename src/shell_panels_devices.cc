@@ -421,6 +421,9 @@ std::string batteryTime(const PowerState& ps) {
     return {};
 }
 
+namespace { std::string g_battery_says = "Battery"; }   // (the UI thread's)
+std::string batterySays() { return g_battery_says; }
+
 void buildBatteryIndicatorPanel(ShellContext& ctx) {
     // Hidden when battery_state_ == 3 (absent / desktop with no battery).
     // Shows "🔋75%" when discharging, "⚡75%" when charging, "⚡" when full/AC.
@@ -449,6 +452,8 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
         else                                 // discharging: as full as it is
             icon = fbx::shared::iconAt(ICON_BATTERY, ps.battery_life_ / 100.0);
         bat_btn->setText(std::format("{}{:d}%", icon, ps.battery_life_));
+        const std::string when = batteryTime(ps);
+        g_battery_says = std::format("Battery {}%", ps.battery_life_) + (when.empty() ? "" : ", " + when);
         // Tint red below 20 %
         if (ps.battery_state_ == 0 && ps.battery_life_ <= 20)
             bat_btn->setColor(ThemeRole::Danger);

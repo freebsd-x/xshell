@@ -238,7 +238,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     std::string iface_label = n.current_ssid_[0]
                         ? std::string(n.current_ssid_)
                         : "ETH";
-                    net_btn->setText(bars.empty() ? iface_label : bars + " " + iface_label);
+                    // The icon alone: its name is in its tooltip and Quick Settings.
+                    net_btn->setText(n.current_ssid_[0] ? (bars.empty() ? std::string(ICON_WIFI) : bars) : std::string(ICON_NETWORK));
                     qp_conn_w->setText(ICON_DOT " " + iface_label);
                     qp_ip_w->setText(std::string(n.ip_address_));
                     if (n.current_ssid_[0] && n.signal_strength_ < 0)

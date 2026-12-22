@@ -95,6 +95,8 @@ extern uint32_t g_bat_saver_prev_lock;
 extern std::function<void(bool)> g_set_bat_saver;
 // "3 h 10 min left", "charging, full in 1 h 05 min" (empty: nothing known).
 std::string batteryTime(const fbx::shared::PowerState& ps);
+// The battery's charge and time, for its tooltip ("Battery 75%, 2 h 10 min left").
+std::string batterySays();
 // A battery reading: low-battery notices and Battery Saver (shell_every_second.cc).
 void onBatteryReading(const fbx::shared::PowerState& ps);
 extern int  g_keymap_idx;
