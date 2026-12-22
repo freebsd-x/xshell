@@ -59,14 +59,14 @@ static void noticeUpdates(const UpdateAvailableState& st) {
         if (nl > at) lines.push_back(names.substr(at, nl - at));
         at = nl + 1;
     }
-    const std::string how = opens_path.empty() ? "To update: sudo pkg upgrade" : "Click to update in a Terminal";
+    const std::string how = fbx::xkit::tr(opens_path.empty() ? "To update: sudo pkg upgrade" : "Click to update in a Terminal");
     std::string title, message;
     if (lines.empty()) {                               // (a service that doesn't say which)
-        title = "Software Updates Available";
-        message = std::to_string(st.count_) + (st.count_ == 1 ? " package" : " packages") + " can be updated. " + how;
+        title = fbx::xkit::tr("Software Updates Available");
+        message = fbx::xkit::trf(st.count_ == 1 ? "{0} package can be updated." : "{0} packages can be updated.", {std::to_string(st.count_)}) + " " + how;
     } else {
-        title = st.count_ == 1 ? "Update for " + lines[0].substr(0, lines[0].find(' '))
-                               : std::to_string(st.count_) + " packages can be updated";
+        title = st.count_ == 1 ? fbx::xkit::trf("Update for {0}", {lines[0].substr(0, lines[0].find(' '))})
+                               : fbx::xkit::trf("{0} packages can be updated", {std::to_string(st.count_)});
         uint32_t shown = 0;
         for (const auto& l : lines) {   // as many as fit (the message holds 155 bytes)
             const uint32_t left = st.count_ - shown - 1;
@@ -75,7 +75,7 @@ static void noticeUpdates(const UpdateAvailableState& st) {
             message += (shown ? ", " : "") + l;
             ++shown;
         }
-        if (st.count_ > shown) message += ", and " + std::to_string(st.count_ - shown) + " more";
+        if (st.count_ > shown) message += fbx::xkit::trf(", and {0} more", {std::to_string(st.count_ - shown)});
         message += ". " + how;
     }
     if (opens_path.empty()) postNotice("App Manager", title, message);
@@ -227,7 +227,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 // Update taskbar button text
                 if (!n.is_connected_) {
                     net_btn->setText(ICON_CLOSE);
-                    qp_conn_w->setText(ICON_RING " Not connected");
+                    qp_conn_w->setText(ICON_RING " " + fbx::xkit::tr("Not connected"));
                     qp_ip_w->setText("");
                     qp_signal_w->setText("");
                     qp_disc_btn->setVisibility(false);
@@ -409,9 +409,9 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 *fc_save_mode   = (req.save_mode_ != 0);
 
                 fc_title_w->setText(req.title_[0] ? std::string(req.title_)
-                                                   : (*fc_save_mode ? "Save File" : "Open File"));
+                                                   : fbx::xkit::tr(*fc_save_mode ? "Save File" : "Open File"));
                 const bool folder = *fc_filter_mime == kPickFolder || *fc_filter_mime == kPickAny;
-                fc_ok_btn->setText(*fc_save_mode ? "Save" : folder ? "Choose" : "Open");
+                fc_ok_btn->setText(fbx::xkit::tr(*fc_save_mode ? "Save" : folder ? "Choose" : "Open"));
                 fc_save_field->setVisibility(*fc_save_mode);
                 // To save, something that isn't a path is the name to suggest; so is what
                 // follows a "//" after one.

@@ -19,7 +19,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     uint32_t looked = 0;              // for which question the printers were asked for
     bool     found = false, running = false;
 
-    std::shared_ptr<TextWidget>  title = std::make_shared<TextWidget>("Print", 17.0f);
+    std::shared_ptr<TextWidget>  title = std::make_shared<TextWidget>(fbx::xkit::tr("Print"), 17.0f);
     std::shared_ptr<TextWidget>  what  = std::make_shared<TextWidget>("", 12.0f);
     std::shared_ptr<TextWidget>  said  = std::make_shared<TextWidget>("", 12.0f);
     std::shared_ptr<FlexColumn>  list  = std::make_shared<FlexColumn>();
@@ -35,7 +35,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     static std::string name(const PrinterInfo& p) { return {p.name_, ::strnlen(p.name_, sizeof(p.name_))}; }
 
     void say(const std::string& text, bool bad = false) {
-        said->setText(text);
+        said->setText(fbx::xkit::tr(text));   // (in the desktop's language)
         said->setColor(bad ? kBad : kDim);
     }
 
@@ -44,22 +44,22 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         auto again = [weak](int) { if (auto w = weak.lock()) w->arrange(); };
         title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
         what->setColor(kDim);
-        pages = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{"All", "Only some"}, 0, [weak](int i) {
+        pages = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{fbx::xkit::tr("All"), fbx::xkit::tr("Only some")}, 0, [weak](int i) {
             if (auto w = weak.lock()) { w->some_pages = i == 1; w->arrange(); }
         });
-        paper = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{"A4", "Letter", "Legal", "A3"}, 0, again, 72.0f);
-        color = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{"Colour", "Grey"}, 0);
-        sides = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{"One side", "Both sides"}, 0);
+        paper = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{"A4", fbx::xkit::tr("Letter"), fbx::xkit::tr("Legal"), "A3"}, 0, again, 72.0f);
+        color = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{fbx::xkit::tr("Colour"), fbx::xkit::tr("Grey")}, 0);
+        sides = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{fbx::xkit::tr("One side"), fbx::xkit::tr("Both sides")}, 0);
         range->setPlaceholder("2-5");
         range->setFixedSize(120, 28);
         range->setBorderRadius(6);
         range->setPadding(5);
         range->setBackgroundColor({0.07f, 0.08f, 0.12f, 1.0f});
-        range->setAccessibilityLabel("Pages to print, for example 2-5");
-        copies->setAccessibilityLabel("Copies");
+        range->setAccessibilityLabel(fbx::xkit::tr("Pages to print, for example 2-5"));
+        copies->setAccessibilityLabel(fbx::xkit::tr("Copies"));
         range->setOnSubmit([weak](const std::string&) { if (auto w = weak.lock()) w->answer(true); });
-        cancel = std::make_shared<ButtonWidget>("Cancel", [weak] { if (auto w = weak.lock()) w->answer(false); });
-        print = std::make_shared<ButtonWidget>("Print", [weak] { if (auto w = weak.lock()) w->answer(true); });
+        cancel = std::make_shared<ButtonWidget>(fbx::xkit::tr("Cancel"), [weak] { if (auto w = weak.lock()) w->answer(false); });
+        print = std::make_shared<ButtonWidget>(fbx::xkit::tr("Print"), [weak] { if (auto w = weak.lock()) w->answer(true); });
         print->setBorderRadius(10);
         print->setBackgroundColor(ThemeRole::AccentFill);
         list->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
@@ -75,7 +75,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     }
 
     std::shared_ptr<Widget> row(const std::string& label, std::vector<std::shared_ptr<Widget>> controls) {
-        auto l = std::make_shared<TextWidget>(label, 13.0f);
+        auto l = std::make_shared<TextWidget>(fbx::xkit::tr(label), 13.0f);
         l->setColor(kText);
         l->setFixedSize(kLabel, 0);
         controls.insert(controls.begin(), l);
@@ -87,12 +87,12 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     }
 
     std::shared_ptr<Widget> printerRow(int i) {
-        std::string label = "Save as PDF", more;
+        std::string label = fbx::xkit::tr("Save as PDF"), more;
         if (i >= 0) {
             const auto& p = printers[static_cast<size_t>(i)];
             label = name(p);
             more = std::string(p.description_, ::strnlen(p.description_, sizeof(p.description_)));
-            if (p.state_ == 2) more = "stopped" + (more.empty() ? "" : " · " + more);
+            if (p.state_ == 2) more = fbx::xkit::tr("stopped") + (more.empty() ? "" : " · " + more);
         }
         auto a = std::make_shared<TextWidget>(label, 13.0f);
         a->setColor(kText);
@@ -111,7 +111,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         button->setBorderRadius(8);
         if (i == picked) button->setBackgroundColor(ThemeRole::AccentSubtle);
         else             button->setBackgroundColor(kRow);
-        button->setAccessibilityLabel(label + (i == picked ? ", chosen" : ""));
+        button->setAccessibilityLabel(i == picked ? fbx::xkit::trf("{0}, chosen", {label}) : label);
         return button;
     }
 
@@ -153,7 +153,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
             add(row("Colour", {color}), 30);
             add(row("Sides", {sides}), 30);
         }
-        print->setText(saving() ? "Save…" : "Print");
+        print->setText(fbx::xkit::tr(saving() ? "Save…" : "Print"));
         auto buttons = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<Spacer>(1, 1, true), cancel, std::make_shared<Spacer>(10, 1), print});
         buttons->setFixedSize(0, 34);
@@ -167,8 +167,8 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         picked = -1;
         chosen = some_pages = found = running = false;
         const std::string doc(s.title_, ::strnlen(s.title_, sizeof(s.title_))), app(s.app_, ::strnlen(s.app_, sizeof(s.app_)));
-        std::string count = s.pages_ > 0 ? ", " + std::to_string(s.pages_) + (s.pages_ == 1 ? " page" : " pages") : "";
-        what->setText((doc.empty() ? "A document" : shortName(doc)) + count + (app.empty() ? "" : " · from " + app));
+        std::string count = s.pages_ > 0 ? ", " + fbx::xkit::trf(s.pages_ == 1 ? "{0} page" : "{0} pages", {std::to_string(s.pages_)}) : "";
+        what->setText((doc.empty() ? fbx::xkit::tr("A document") : shortName(doc)) + count + (app.empty() ? "" : " · " + fbx::xkit::trf("from {0}", {fbx::xkit::tr(app)})));
         copies->setValue(1);
         pages->setSelected(0);
         range->setText("");
@@ -219,8 +219,8 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         a.id_ = ask.id_;
         if (yes) {
             if (some_pages && ask.pages_ != 1 && !parsePageRange(range->text(), ask.pages_, a.from_, a.to_)) {
-                say(ask.pages_ > 0 ? "Which pages? For example 2-5. There are " + std::to_string(ask.pages_) + "."
-                                   : "Which pages? For example 3, or 2-5.", true);
+                say(ask.pages_ > 0 ? fbx::xkit::trf("Which pages? For example 2-5. There are {0}.", {std::to_string(ask.pages_)})
+                                   : fbx::xkit::tr("Which pages? For example 3, or 2-5."), true);
                 return arrange();
             }
             a.print_ = 1;

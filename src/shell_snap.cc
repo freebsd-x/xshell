@@ -80,7 +80,7 @@ struct Snap {
                 b->setBackgroundColor(kZone);
                 b->setStackAnchor(StackAnchor::TopLeft);
                 b->setMargin(r.y, 0, 0, r.x);
-                b->setAccessibilityLabel(std::string(l.name) + ", part " + std::to_string(z + 1) + " of " + std::to_string(l.count));
+                b->setAccessibilityLabel(fbx::xkit::trf("{0}, part {1} of {2}", {fbx::xkit::tr(l.name), std::to_string(z + 1), std::to_string(l.count)}));
                 zones.push_back({layout, z, b});
                 parts.push_back(b);
             }
@@ -151,7 +151,7 @@ struct Snap {
         const float wide = std::min(240.0f, (room_w - static_cast<float>(across - 1) * kGap) / static_cast<float>(across));
         const float high = wide * 0.62f, tile_h = high + 30.0f;
         const auto rows = static_cast<size_t>(std::max(1.0f, std::floor((room_h + kGap) / (tile_h + kGap))));
-        auto title = std::make_shared<TextWidget>("Choose a window to put here", 15.0f);
+        auto title = std::make_shared<TextWidget>(fbx::xkit::tr("Choose a window to put here"), 15.0f);
         title->setColor(kWhite);
         assist->clearChildren();
         assist->addChild(title);
@@ -165,7 +165,7 @@ struct Snap {
         assist->setMargin(a.y_, 0, 0, a.x_);
         assist->setVisibility(true);
         keys->setVisibility(true);
-        XApplication::announce("Choose a window to put beside it");
+        XApplication::announce(fbx::xkit::tr("Choose a window to put beside it"));
         XApplication::requestFrame();
     }
     std::shared_ptr<Widget> tile(const bar::Win& w, float wide, float high) {

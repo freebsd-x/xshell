@@ -222,7 +222,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         sym_card->setFixedSize(90, 50);
 
         auto space_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("SPACE", 13.0f)
+            std::make_shared<TextWidget>(fbx::xkit::tr("SPACE"), 13.0f)
         });
         space_card->setBackgroundColor(ThemeRole::SurfaceRaised);
         space_card->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -252,7 +252,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         lang_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         lang_card->setFixedSize(90, 50);
         auto lang_key = std::make_shared<ButtonWidget>(lang_card, [vkb_send](){ vkb_send(K_HANGEUL, 0); });
-        lang_key->setAccessibilityLabel("Korean or English");
+        lang_key->setAccessibilityLabel(fbx::xkit::tr("Korean or English"));
         row5.push_back(lang_key);
         row5.push_back(sp(8));
         row5.push_back(std::make_shared<ButtonWidget>(space_card,

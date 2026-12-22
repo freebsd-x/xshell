@@ -16,7 +16,7 @@ FileChooserWidgets buildFileChooser() {
     auto fc_filter_mime  = std::make_shared<std::string>("");
     auto fc_save_mode    = std::make_shared<bool>(false);
 
-    auto fc_title_w = std::make_shared<TextWidget>("Open File", 17.0f);
+    auto fc_title_w = std::make_shared<TextWidget>(fbx::xkit::tr("Open File"), 17.0f);
     fc_title_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
 
     auto fc_path_w = std::make_shared<TextWidget>("", 11.0f);
@@ -148,7 +148,7 @@ FileChooserWidgets buildFileChooser() {
     };
 
     // Back button — navigate to parent directory
-    auto fc_back_btn = std::make_shared<ButtonWidget>(ICON_ARROW_LEFT " Back",
+    auto fc_back_btn = std::make_shared<ButtonWidget>(ICON_ARROW_LEFT " " + fbx::xkit::tr("Back"),
         [fc_current_path, rebuild_fc]() {
             if (!rebuild_fc || !*rebuild_fc) return;
             namespace fs = std::filesystem;
@@ -162,7 +162,7 @@ FileChooserWidgets buildFileChooser() {
     auto fc_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
     // When ≥ 0, the OK button sets a per-workspace wallpaper instead of responding to FileChooser
     auto fc_wp_ws_idx = std::make_shared<int>(-1);
-    auto fc_ok_btn = std::make_shared<ButtonWidget>("Open",
+    auto fc_ok_btn = std::make_shared<ButtonWidget>(fbx::xkit::tr("Open"),
         [fc_overlay_ptr, fc_request_id, fc_selected, fc_save_mode, fc_current_path, fc_save_field,
          fc_wp_ws_idx, fc_sel_w, fc_filter_mime]() {
             std::string path;
@@ -175,7 +175,7 @@ FileChooserWidgets buildFileChooser() {
                 // Saving over a file needs a second press: it would be replaced.
                 if (fbx::xshell::sandbox::exists(path) && *fc_selected != path) {
                     *fc_selected = path;
-                    fc_sel_w->setText("\"" + fname + "\" exists. Press Save again to replace it.");
+                    fc_sel_w->setText(fbx::xkit::trf("\"{0}\" exists. Press Save again to replace it.", {fname}));
                     return;
                 }
             } else {
@@ -226,7 +226,7 @@ FileChooserWidgets buildFileChooser() {
     });
     fc_ok_btn->setBackgroundColor(ThemeRole::AccentFill);
 
-    auto fc_cancel_btn = std::make_shared<ButtonWidget>("Cancel",
+    auto fc_cancel_btn = std::make_shared<ButtonWidget>(fbx::xkit::tr("Cancel"),
         [fc_overlay_ptr, fc_request_id, fc_wp_ws_idx]() {
             if (*fc_overlay_ptr) (*fc_overlay_ptr)->setVisibility(false);
             // It was our own picker, for a wallpaper: no app waits for an answer, and the

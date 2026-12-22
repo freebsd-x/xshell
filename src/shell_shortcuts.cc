@@ -55,16 +55,16 @@ ShortcutsWidgets buildShortcutsHelp() {
     sc_col->setGap(2.0f);
 
     for (const auto& sec : sc_sections) {
-        auto hdr_lbl = std::make_shared<TextWidget>(sec.title, 11.0f);
+        auto hdr_lbl = std::make_shared<TextWidget>(fbx::xkit::tr(sec.title), 11.0f);
         hdr_lbl->setColor(ThemeRole::AccentText);
         sc_col->addChild(std::make_shared<Spacer>(1, 8));
         sc_col->addChild(hdr_lbl);
         sc_col->addChild(std::make_shared<DividerWidget>());
         for (const auto& [k, d] : sec.entries)
-            sc_col->addChild(make_sc_row(k, d));
+            sc_col->addChild(make_sc_row(k, fbx::xkit::tr(d)));
     }
 
-    auto sc_title = std::make_shared<TextWidget>("Keyboard Shortcuts", 16.0f);
+    auto sc_title = std::make_shared<TextWidget>(fbx::xkit::tr("Keyboard Shortcuts"), 16.0f);
     sc_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
     auto sc_close_btn = std::make_shared<ButtonWidget>(ICON_CLOSE, [](){});
     sc_close_btn->setFontSize(14.0f);

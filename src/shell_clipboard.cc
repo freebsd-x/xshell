@@ -22,13 +22,13 @@ ClipboardWidgets buildClipboardHistory() {
     ch_hdr->setPadding(14);
     ch_hdr->setGap(8);
 
-    auto ch_title = std::make_shared<TextWidget>("Clipboard History", 15.0f);
+    auto ch_title = std::make_shared<TextWidget>(fbx::xkit::tr("Clipboard History"), 15.0f);
     ch_title->setColor(1.0f, 1.0f, 1.0f, 1.0f);
     ch_title->setFlexGrow(1.0f);
     ch_hdr->addChild(ch_title);
 
     // "Clear All" button placeholder — wired after xbus is available
-    auto ch_clear_btn = std::make_shared<ButtonWidget>("Clear");
+    auto ch_clear_btn = std::make_shared<ButtonWidget>(fbx::xkit::tr("Clear"));
     ch_clear_btn->setFixedSize(52, 26);
     ch_clear_btn->setFontSize(12.0f);
     ch_clear_btn->setBackgroundColor(ThemeRole::DangerFill);
@@ -44,12 +44,12 @@ ClipboardWidgets buildClipboardHistory() {
     auto ch_xform_status  = std::make_shared<TextWidget>("", 11.0f);
     ch_xform_status->setColor(ThemeRole::Success);
 
-    auto make_xform_btn = [&](const char* label,
+    auto make_xform_btn = [&](const std::string& label,
                               std::function<std::string(std::string)> fn) {
         auto btn = std::make_shared<ButtonWidget>(label,
             [ch_selected_text, ch_xform_status, fn = std::move(fn)]() {
                 if (ch_selected_text->empty()) {
-                    ch_xform_status->setText("Tap an entry first");
+                    ch_xform_status->setText(fbx::xkit::tr("Tap an entry first"));
                     return;
                 }
                 std::string out = fn(*ch_selected_text);
@@ -59,10 +59,11 @@ ClipboardWidgets buildClipboardHistory() {
                 g_shell_xbus->Call("com.freebsdx.Clipboard", 0x01,
                     {reinterpret_cast<const uint8_t*>(buf), sizeof(buf)},
                     [ch_xform_status](const XBusMessage&) {
-                        ch_xform_status->setText(ICON_CHECK " Copied");
+                        ch_xform_status->setText(ICON_CHECK " " + fbx::xkit::tr("Copied"));
                     });
             });
-        btn->setFixedSize(62, 26);
+        btn->setFixedSize(0, 26);   // (as wide as its words: Korean ones are longer)
+        btn->setPadding(8);
         btn->setFontSize(11.0f);
         btn->setBackgroundColor(ThemeRole::Surface);
         return btn;
@@ -72,7 +73,7 @@ ClipboardWidgets buildClipboardHistory() {
         std::transform(s.begin(), s.end(), s.begin(), ::toupper); return s; });
     auto ch_lower_btn = make_xform_btn("lower", [](std::string s) {
         std::transform(s.begin(), s.end(), s.begin(), ::tolower); return s; });
-    auto ch_title_btn = make_xform_btn("Title", [](std::string s) {
+    auto ch_title_btn = make_xform_btn(fbx::xkit::tr("Title Case"), [](std::string s) {
         bool cap = true;
         for (char& c : s) {
             if (std::isspace(static_cast<unsigned char>(c))) { cap = true; }
@@ -81,7 +82,7 @@ ClipboardWidgets buildClipboardHistory() {
         }
         return s;
     });
-    auto ch_trim_btn = make_xform_btn("Trim", [](std::string s) {
+    auto ch_trim_btn = make_xform_btn(fbx::xkit::tr("Trim"), [](std::string s) {
         auto l = s.find_first_not_of(" \t\n\r");
         auto r = s.find_last_not_of(" \t\n\r");
         return (l == std::string::npos) ? std::string{} : s.substr(l, r - l + 1);
@@ -131,7 +132,7 @@ ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xb
         lc->clearChildren();
 
         if (ch_entries->empty()) {
-            auto empty_lbl = std::make_shared<TextWidget>("No clipboard history", 13.0f);
+            auto empty_lbl = std::make_shared<TextWidget>(fbx::xkit::tr("No clipboard history"), 13.0f);
             empty_lbl->setColor(ThemeRole::TextSecondary);
             empty_lbl->setPadding(16);
             lc->addChild(empty_lbl);

@@ -38,7 +38,7 @@ std::shared_ptr<TextWidget> text(const std::string& s, float size, Color c = kWh
     return t;
 }
 std::shared_ptr<ButtonWidget> button(const std::string& label, Color c, std::function<void()> press) {
-    auto b = std::make_shared<ButtonWidget>(label, std::move(press));
+    auto b = std::make_shared<ButtonWidget>(fbx::xkit::tr(label), std::move(press));   // (the words: the desktop's language)
     b->setPadding(8);
     b->setBorderRadius(9);
     b->setBackgroundColor(c);
@@ -92,7 +92,7 @@ class AreaElement : public Element {
 public:
     explicit AreaElement(std::shared_ptr<AreaWidget> w) {
         renderNode_ = std::make_shared<RenderArea>(w);
-        renderNode_->setAccessibilityLabel("The screen. Drag over the part you want");
+        renderNode_->setAccessibilityLabel(fbx::xkit::tr("The screen. Drag over the part you want"));
         widget_ = std::move(w);
     }
     void mount(std::shared_ptr<Element> p) noexcept override { parent_ = p; renderNode_->setOwnerElement(shared_from_this()); }
@@ -188,7 +188,7 @@ struct Capture {
         bar->setVisibility(true);
         arrange();
         want_go = true;
-        XApplication::announce(video ? "Record the screen. Enter starts" : "Capture the screen. Enter takes the whole screen");
+        XApplication::announce(fbx::xkit::tr(video ? "Record the screen. Enter starts" : "Capture the screen. Enter takes the whole screen"));
     }
     void hide() {
         bar->setVisibility(false);
@@ -201,18 +201,19 @@ struct Capture {
     }
 
     std::shared_ptr<Widget> choice(const std::string& label, std::vector<std::string> of, int chosen, float each, std::function<void(int)> then) {
+        for (std::string& o : of) o = fbx::xkit::tr(o);
         auto s = std::make_shared<SegmentedControlWidget>(std::move(of), chosen, [this, then](int i) {
             then(i);
             // (Not while the control is still handling the press.)
             XApplication::post([this] { if (bar->isVisible()) { arrange(); want_go = true; } });
         }, each);
-        s->setAccessibilityLabel(label);
+        s->setAccessibilityLabel(fbx::xkit::tr(label));
         return s;
     }
     std::shared_ptr<Widget> onOff(const std::string& label, bool* what) {
         auto s = std::make_shared<SwitchWidget>(*what, [what](bool on) { *what = on; });
-        s->setAccessibilityLabel(label);
-        auto r = std::make_shared<FlexRow>(Widgets{s, text(label, 13)});
+        s->setAccessibilityLabel(fbx::xkit::tr(label));
+        auto r = std::make_shared<FlexRow>(Widgets{s, text(fbx::xkit::tr(label), 13)});
         r->setGap(8);
         r->setCrossAxisAlignment(CrossAxisAlignment::Center);
         return r;
@@ -241,7 +242,7 @@ struct Capture {
         add(row({choice("What to capture", {"Whole screen", "Window", "Area"}, part, 104, [this](int i) { part = i; }),
                  choice("Picture or video", {"Picture", "Video"}, video ? 1 : 0, 72, [this](int i) { video = i == 1 && !recording(); if (i == 1 && recording()) noteBusy(); }),
                  choice("When", {"Now", "3 s", "10 s"}, delay == 0 ? 0 : delay == 3 ? 1 : 2, 52, [this](int i) { delay = i == 0 ? 0 : i == 1 ? 3 : 10; })}, 32), 32);
-        if (video) add(row({onOff("The computer's sound", &sound), onOff("Microphone", &microphone), text("Chromium's sound can't be recorded", 12, kDim)}, 28), 28);
+        if (video) add(row({onOff("The computer's sound", &sound), onOff("Microphone", &microphone), text(fbx::xkit::tr("Chromium's sound can't be recorded"), 12, kDim)}, 28), 28);
         go = button(video ? "Start Recording" : "Take Picture", kRed, [this] { start(); });
         if (!video) go->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
         go->setFixedSize(140, 34);
@@ -253,7 +254,7 @@ struct Capture {
         bar->setMargin(0, 0, 84, std::max(8.0f, (static_cast<float>(sw) - wide) / 2));
         ready();
     }
-    void noteBusy() { noticeHere("Recording", "A recording is being made", "Stop it from the taskbar before starting another."); }
+    void noteBusy() { noticeHere(fbx::xkit::tr("Recording"), fbx::xkit::tr("A recording is being made"), fbx::xkit::tr("Stop it from the taskbar before starting another.")); }
 
     void addWindows(float sw, const std::function<void(const std::shared_ptr<Widget>&, float)>& add) {
         const auto& all = windows();
@@ -304,9 +305,9 @@ struct Capture {
             if (id == window) b->setBackgroundColor(ThemeRole::AccentSubtle);
             else              b->setBackgroundColor(kNone);
         }
-        hint->setText(part == 0 ? (video ? "" : "Enter takes it. Esc leaves.")
-                      : part == 1 ? (window ? "Choose a window" : "No window is open")
-                      : p.any() ? std::format("{:.0f} × {:.0f}", p.w, p.h) : "Drag over the part you want");
+        hint->setText(part == 0 ? (video ? "" : fbx::xkit::tr("Enter takes it. Esc leaves."))
+                      : part == 1 ? fbx::xkit::tr(window ? "Choose a window" : "No window is open")
+                      : p.any() ? std::format("{:.0f} × {:.0f}", p.w, p.h) : fbx::xkit::tr("Drag over the part you want"));
         // (Not in the way of what's being drawn.)
         if (part == 2 && bar->isVisible() == p.held()) {
             bar->setVisibility(!p.held());
@@ -352,7 +353,7 @@ struct Capture {
 
     // ── Once it's taken ──
     void taken(const ScreenshotResponse& r) {
-        if (!r.success_) return noticeHere("Screenshot", "The picture couldn't be taken", "It couldn't be saved, or the window has closed.");
+        if (!r.success_) return noticeHere(fbx::xkit::tr("Screenshot"), fbx::xkit::tr("The picture couldn't be taken"), fbx::xkit::tr("It couldn't be saved, or the window has closed."));
         path.assign(r.path_, ::strnlen(r.path_, sizeof(r.path_)));
         const int fd = fbx::xshell::sandbox::openFile(path);
         const uint32_t mine = ++asked;
@@ -377,7 +378,7 @@ struct Capture {
     }
     void seen(const std::shared_ptr<Widget>& picture) {
         preview->clearChildren();
-        auto head = std::make_shared<FlexColumn>(Widgets{text("Picture taken", 14), text("Saved in Pictures › Screenshots, and copied", 11, kDim)});
+        auto head = std::make_shared<FlexColumn>(Widgets{text(fbx::xkit::tr("Picture taken"), 14), text(fbx::xkit::tr("Saved in Pictures › Screenshots, and copied"), 11, kDim)});
         head->setGap(2);
         preview->addChild(head);
         float h = 28 + 34;
@@ -395,7 +396,7 @@ struct Capture {
                   b->setBackgroundColor(ThemeRole::AccentFill); return b; }(),
             button("Delete", kPlain, act([this] { remove(); })), std::make_shared<Spacer>(1, 1, true),
             button(ICON_CLOSE, kPlain, act([] {}))});
-        row->children().back()->setAccessibilityLabel("Close");
+        row->children().back()->setAccessibilityLabel(fbx::xkit::tr("Close"));
         row->setGap(8);
         row->setFixedSize(0, 32);
         preview->addChild(row);
@@ -404,7 +405,7 @@ struct Capture {
         preview->setFixedSize(300, h);
         preview->setVisibility(true);
         preview_until = Clock::now() + std::chrono::seconds(8);
-        XApplication::announce("Picture taken, saved and copied");
+        XApplication::announce(fbx::xkit::tr("Picture taken, saved and copied"));
         XApplication::requestFrame();
     }
     void remove() {
@@ -424,7 +425,7 @@ struct Capture {
         if (recording()) {
             stop_button = button("", kRed, [this] { if (state == ScreenshotRecordingState::Recording) tell(ScreenshotOpcode::StopRecording, uint32_t{0}); });
             stop_button->setFixedSize(0, 32);
-            stop_button->setAccessibilityLabel("The screen is being recorded. Stop");
+            stop_button->setAccessibilityLabel(fbx::xkit::tr("The screen is being recorded. Stop"));
             mark->addChild(stop_button);
             mark->addChild(std::make_shared<Spacer>(10, 1));
             clock(Clock::now());
@@ -432,13 +433,13 @@ struct Capture {
         XApplication::requestFrame();
         if (state != ScreenshotRecordingState::None) return;
         const std::string why(s.why_, ::strnlen(s.why_, sizeof(s.why_))), file(s.path_, ::strnlen(s.path_, sizeof(s.path_)));
-        if (!file.empty()) postNotice("Recording", why.empty() ? "The video is saved" : "The recording has stopped", (why.empty() ? "" : why + ". ") + "It's in Videos › Captures: " + file.substr(file.rfind('/') + 1), "file", file);
-        else if (!why.empty() || was != ScreenshotRecordingState::None) postNotice("Recording", "No video was made", why.empty() ? "It was stopped before there was any." : why);
+        if (!file.empty()) postNotice(fbx::xkit::tr("Recording"), fbx::xkit::tr(why.empty() ? "The video is saved" : "The recording has stopped"), (why.empty() ? "" : fbx::xkit::tr(why) + ". ") + fbx::xkit::trf("It's in Videos › Captures: {0}", {file.substr(file.rfind('/') + 1)}), "file", file);
+        else if (!why.empty() || was != ScreenshotRecordingState::None) postNotice(fbx::xkit::tr("Recording"), fbx::xkit::tr("No video was made"), fbx::xkit::tr(why.empty() ? "It was stopped before there was any." : why));
     }
     void clock(Clock::time_point now) {
         if (!stop_button) return;
         const auto s = static_cast<uint32_t>(std::max<long long>(0, std::chrono::duration_cast<std::chrono::seconds>(now - began).count()));
-        stop_button->setText(state == ScreenshotRecordingState::Finishing ? "Saving the video…" : ICON_DOT "  " + fbx::xshell::capture::lasted(s) + "   Stop");
+        stop_button->setText(state == ScreenshotRecordingState::Finishing ? fbx::xkit::tr("Saving the video…") : ICON_DOT "  " + fbx::xshell::capture::lasted(s) + "   " + fbx::xkit::tr("Stop"));
         XApplication::wakeIn(1000.0 - static_cast<double>(std::chrono::duration_cast<milliseconds>(now - began).count() % 1000) + 5);
     }
 

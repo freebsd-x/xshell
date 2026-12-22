@@ -78,11 +78,11 @@ ColorPickerWidgets buildColorPicker() {
     cp_recent_row->setFixedSize(0, 28);
 
     // Copy buttons (callbacks set inside Run lambda where xbus is available)
-    auto cp_copy_hex_btn = std::make_shared<ButtonWidget>("Copy HEX", nullptr);
+    auto cp_copy_hex_btn = std::make_shared<ButtonWidget>(fbx::xkit::tr("Copy HEX"), nullptr);
     cp_copy_hex_btn->setFixedSize(0, 28);
     cp_copy_hex_btn->setBackgroundColor(ThemeRole::AccentFill);
 
-    auto cp_copy_rgb_btn = std::make_shared<ButtonWidget>("Copy RGB", nullptr);
+    auto cp_copy_rgb_btn = std::make_shared<ButtonWidget>(fbx::xkit::tr("Copy RGB"), nullptr);
     cp_copy_rgb_btn->setFixedSize(0, 28);
     cp_copy_rgb_btn->setBackgroundColor(ThemeRole::SurfaceRaised);
 
@@ -108,7 +108,7 @@ ColorPickerWidgets buildColorPicker() {
     cp_panel_col->setGap(8);
     cp_panel_col->setPadding(12);
     {
-        auto title = std::make_shared<TextWidget>(ICON_PALETTE "  Color Picker", 14.0f);
+        auto title = std::make_shared<TextWidget>(ICON_PALETTE "  " + fbx::xkit::tr("Color Picker"), 14.0f);
         title->setFontWeight(600); // SemiBold
         title->setColor(1.0f, 1.0f, 1.0f, 1.0f);
         cp_panel_col->addChild(title);

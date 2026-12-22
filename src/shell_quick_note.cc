@@ -26,11 +26,11 @@ QuickNoteWidgets buildQuickNote() {
     auto qn_note_id   = std::make_shared<uint32_t>(0); // 0 = new note
 
     auto qn_title_field = std::make_shared<TextInputWidget>();
-    qn_title_field->setPlaceholder("Title");
+    qn_title_field->setPlaceholder(fbx::xkit::tr("Title"));
     qn_title_field->setFixedSize(340, 32);
 
     auto qn_body_field = std::make_shared<TextInputWidget>();
-    qn_body_field->setPlaceholder("Write a note…");
+    qn_body_field->setPlaceholder(fbx::xkit::tr("Write a note…"));
     qn_body_field->setFixedSize(340, 80);
 
     // Color pill row
@@ -50,7 +50,7 @@ QuickNoteWidgets buildQuickNote() {
                 for (int j = 0; j < 5; ++j) (*qn_pills)[j]->setBackgroundColor(kNotePillRing[j == ci]);
             });
         static constexpr const char* kNotePillNames[] = {"Grey", "Yellow", "Green", "Blue", "Pink"};
-        pill->setAccessibilityLabel(std::string(kNotePillNames[ci]) + " note");
+        pill->setAccessibilityLabel(fbx::xkit::trf("{0} note", {fbx::xkit::tr(kNotePillNames[ci])}));
         pill->setBackgroundColor(kNotePillRing[ci == 0]);
         pill->setPadding(3);
         pill->setFixedSize(26, 26);
@@ -59,13 +59,13 @@ QuickNoteWidgets buildQuickNote() {
     }
 
     auto qn_save_btn = std::make_shared<ButtonWidget>(
-        std::make_shared<TextWidget>("Save", 13.0f), [](){});
+        std::make_shared<TextWidget>(fbx::xkit::tr("Save"), 13.0f), [](){});
     qn_save_btn->setBackgroundColor(ThemeRole::AccentFill);
     qn_save_btn->setPadding(8);
     qn_save_btn->setFixedSize(80, 32);
 
     auto qn_clear_btn = std::make_shared<ButtonWidget>(
-        std::make_shared<TextWidget>("New", 13.0f), [](){});
+        std::make_shared<TextWidget>(fbx::xkit::tr("New"), 13.0f), [](){});
     qn_clear_btn->setBackgroundColor(ThemeRole::Surface);
     qn_clear_btn->setPadding(8);
     qn_clear_btn->setFixedSize(60, 32);
@@ -79,7 +79,7 @@ QuickNoteWidgets buildQuickNote() {
     });
     qn_btn_row->setGap(4);
 
-    auto qn_hdr_lbl = std::make_shared<TextWidget>("Quick Note", 15.0f);
+    auto qn_hdr_lbl = std::make_shared<TextWidget>(fbx::xkit::tr("Quick Note"), 15.0f);
     qn_hdr_lbl->setColor(ThemeRole::Text);
 
     auto qn_close_btn = std::make_shared<ButtonWidget>(
@@ -140,7 +140,7 @@ QuickNoteWidgets buildQuickNote() {
                     [qn_note_id, note](const NotesStatusResponse& r, const std::string&) {
                         *qn_note_id = r.id_;            // the next save updates it (or, deleted meanwhile, makes a new one)
                         last = note;
-                        Toast::show(r.success_ ? "Note saved" : "The note couldn't be saved");
+                        Toast::show(fbx::xkit::tr(r.success_ ? "Note saved" : "The note couldn't be saved"));
                     });
             };
             if (!n.id) return save(n);

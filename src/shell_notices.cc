@@ -144,15 +144,15 @@ struct Notices {
             auto group = std::make_shared<FlexColumn>();
             group->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
             group->setGap(6);
-            auto head = std::make_shared<FlexRow>(Widgets{label(app.empty() ? tr("Other programs") : app, 12.0f, kDim, 600), std::make_shared<Spacer>(1, 1, true)});
+            auto head = std::make_shared<FlexRow>(Widgets{label(app.empty() ? tr("Other programs") : tr(app), 12.0f, kDim, 600), std::make_shared<Spacer>(1, 1, true)});
             head->setCrossAxisAlignment(CrossAxisAlignment::Center);
             head->setGap(6);
-            if (!app.empty()) head->addChild(small(tr("Mute"), trf("Mute {0}", {app}), [app] {
+            if (!app.empty()) head->addChild(small(tr("Mute"), trf("Mute {0}", {tr(app)}), [app] {
                 NotifAppMuteRequest r{};
                 personal::put(r.app_name_, app);
                 call(NotificationOpcode::MuteApp, r);
             }));
-            head->addChild(small(tr("Clear"), trf("Clear those from {0}", {app.empty() ? tr("other programs") : app}), [this, app] { clearApp(app); }));
+            head->addChild(small(tr("Clear"), trf("Clear those from {0}", {app.empty() ? tr("other programs") : tr(app)}), [this, app] { clearApp(app); }));
             group->addChild(head);
             for (auto it = all.rbegin(); it != all.rend(); ++it) if (it->app == app) group->addChild(entry(*it));
             list->addChild(group);
@@ -196,7 +196,7 @@ struct Notices {
         const uint64_t number = ++next;
         auto text = std::make_shared<FlexColumn>();
         text->setGap(3);
-        if (!app.empty()) text->addChild(label(app, 11.0f, kDim));
+        if (!app.empty()) text->addChild(label(tr(app), 11.0f, kDim));   // (kept by its English name, shown in the desktop's language)
         lines(text, title, 13.0f, kWhite, 284, 2, 600);
         if (!message.empty()) lines(text, message, 12.0f, kText, 284, 3);
         auto body = std::make_shared<ButtonWidget>(text, [this, id, number, first = buttons.empty() ? std::function<void()>{} : buttons.front().second] {
@@ -299,6 +299,7 @@ void openIn(const std::string& app, const std::string& what) {
 void noticeHere(const std::string& app, const std::string& title, const std::string& message) { notices().card(0, app, title, message, 0); }
 
 void noticeAsks(const std::string& app, const std::string& title, const std::string& message, std::vector<std::pair<std::string, std::function<void()>>> buttons) {
+    for (auto& b : buttons) b.first = tr(b.first);   // (the buttons' words in the desktop's language)
     notices().card(0, app, title, message, 15000, std::move(buttons));
 }
 

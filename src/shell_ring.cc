@@ -38,8 +38,8 @@ struct RingWindow {
             while (n && (static_cast<unsigned char>(label[n]) & 0xC0) == 0x80) --n;
             label = label.substr(0, n) + "…";
         }
-        what->setText(label.empty() ? timer ? "Time's up" : "Alarm" : label);
-        more->setText(r.count_ > 1 ? "and " + std::to_string(r.count_ - 1) + " more" : "");
+        what->setText(label.empty() ? fbx::xkit::tr(timer ? "Time's up" : "Alarm") : label);
+        more->setText(r.count_ > 1 ? fbx::xkit::trf("and {0} more", {std::to_string(r.count_ - 1)}) : "");
         more->setVisibility(r.count_ > 1);
         card->setVisibility(true);
         XApplication::requestFrame();
@@ -69,8 +69,8 @@ std::shared_ptr<Widget> buildRingWindow() {
         b->setFlexGrow(1.0f);
         return b;
     };
-    w->snooze = button("Snooze 10 min", ClockAction::Snooze, {0.24f, 0.27f, 0.37f, 1.0f});
-    w->stop = button("Stop", ClockAction::Stop, {0.2f, 0.36f, 0.66f, 1.0f});
+    w->snooze = button(fbx::xkit::tr("Snooze 10 min"), ClockAction::Snooze, {0.24f, 0.27f, 0.37f, 1.0f});
+    w->stop = button(fbx::xkit::tr("Stop"), ClockAction::Stop, {0.2f, 0.36f, 0.66f, 1.0f});
     auto buttons = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{w->snooze, w->stop});
     buttons->setGap(10);
     auto middle = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{w->time, w->what, w->more});

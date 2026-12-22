@@ -124,17 +124,17 @@ struct Picker {
         std::vector<const Emoji*> what;
         const std::string want = find::folded(typed);
         if (!want.empty()) {
-            heading->setText("Found");
+            heading->setText(fbx::xkit::tr("Found"));
             std::vector<std::pair<int, const Emoji*>> found;
             for (const Emoji& e : all) if (const int m = matches(want, e)) found.emplace_back(m, &e);
             std::ranges::stable_sort(found, [](const auto& a, const auto& b) { return a.first > b.first; });
             for (const auto& [_, e] : found) if (what.size() < kMost) what.push_back(e);
         } else if (group == 0) {
-            heading->setText("Used lately");
+            heading->setText(fbx::xkit::tr("Used lately"));
             for (const std::string& s : recent) if (const Emoji* e = named(s)) what.push_back(e);
         } else {
             const Group& g = groups[group - 1];
-            heading->setText(std::string(g.name));
+            heading->setText(fbx::xkit::tr(g.name));
             for (size_t i = g.from; i < g.to; ++i) what.push_back(&all[i]);
         }
         for (size_t i = 0; i < tabs.size(); ++i) tabs[i]->setBackgroundColor(want.empty() && i == group ? kChosen : kNone);
@@ -161,7 +161,7 @@ struct Picker {
             cells.push_back({b, std::string(e->sign), std::string(e->name)});
         }
         if (cells.empty()) {
-            auto none = std::make_shared<TextWidget>(want.empty() ? "What you choose comes here." : "Nothing is called that.", 13.0f);
+            auto none = std::make_shared<TextWidget>(fbx::xkit::tr(want.empty() ? "What you choose comes here." : "Nothing is called that."), 13.0f);
             none->setColor(kDim);
             none->setMargin(20, 0, 0, 8);
             grid->addChild(none);
@@ -229,8 +229,8 @@ struct Picker {
                 struct { char text[252]; uint8_t pad[4]; } c{};
                 personal::put(c.text, sign);
                 g_shell_xbus->Call("com.freebsdx.Clipboard", 0x01, {reinterpret_cast<const uint8_t*>(&c), sizeof(c)}, nullptr);
-                say("Copied: paste it where you want it.");
-                XApplication::announce("Copied");
+                say(fbx::xkit::tr("Copied: paste it where you want it."));
+                XApplication::announce(fbx::xkit::tr("Copied"));
                 XApplication::requestFrame();
             });
     }
@@ -248,7 +248,7 @@ struct Picker {
 
 EmojiWidgets buildEmoji() {
     auto* p = new Picker;                        // (as long as the desktop runs)
-    p->input->setPlaceholder(ICON_SEARCH "  Search emoji and symbols…");
+    p->input->setPlaceholder(ICON_SEARCH "  " + fbx::xkit::tr("Search emoji and symbols…"));
     p->input->setFixedSize(0, 36);
     p->input->setFontSize(14.0f);
     p->input->setOnChanged([p](const std::string& t) { p->typed = t; p->show(); });
@@ -264,7 +264,7 @@ EmojiWidgets buildEmoji() {
         b->setPadding(0);
         b->setBorderRadius(8);
         b->setBackgroundColor(kNone);
-        b->setAccessibilityLabel(std::string(name));
+        b->setAccessibilityLabel(fbx::xkit::tr(name));
         tabs->addChild(b);
         p->tabs.push_back(b);
     };
