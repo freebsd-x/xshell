@@ -13,6 +13,7 @@
 #include <ctime>
 #include <thread>
 #include "shared/icons.h"
+#include "shared/audio_device_icon.h"
 
 // Why a drive couldn't be ejected, by device, until it's tried again: the lists are
 // built anew every few seconds.
@@ -77,7 +78,7 @@ void buildAudioOutputPanel(ShellContext& ctx) {
     *ctx.rebuild_aout = [aout_name_lbl = ctx.aout_name_lbl, aout_pills_row = ctx.aout_pills_row,
                          ra_weak = std::weak_ptr<std::function<void()>>(ctx.rebuild_aout)]() {
         if (!g_shell_xbus) return;
-        auto got = std::make_shared<std::vector<AudioDevice>>();
+        auto got = std::make_shared<std::vector<AudioDevicePage>>();
         auto fetch = std::make_shared<std::function<void(uint32_t)>>();
         *fetch = [aout_name_lbl, aout_pills_row, ra_weak, got,
                   wf = std::weak_ptr<std::function<void(uint32_t)>>(fetch)](uint32_t page) {
@@ -86,13 +87,16 @@ void buildAudioOutputPanel(ShellContext& ctx) {
                 [aout_name_lbl, aout_pills_row, ra_weak, got, f = wf.lock(), page](const XBusMessage& r) {   // (f: alive while a page is asked for)
                     AudioDevicePage pg{};
                     std::memcpy(&pg, r.payload_, sizeof(pg));
-                    if (pg.valid_) got->push_back(pg.device_);
+                    if (pg.valid_) got->push_back(pg);
                     if (pg.valid_ && pg.has_more_ && page < 16 && f) { (*f)(page + 1); return; }
                     aout_pills_row->clearChildren();
-                    for (const auto& d : *got) {
+                    for (const auto& pg : *got) {
+                        const AudioDevice& d = pg.device_;
                         const bool on = (d.is_default_ & 1u) != 0;
                         if (on) aout_name_lbl->setText(std::string(d.name_));
-                        auto btn = std::make_shared<ButtonWidget>(std::string(d.name_));
+                        // What it is (its icon), then its name.
+                        auto btn = std::make_shared<ButtonWidget>(
+                            std::string(audioDeviceIcon(pg.kind_)) + "  " + d.name_);
                         btn->setFontSize(10.0f);
                         btn->setBackgroundColor(on ? ThemeRole::AccentFill : ThemeRole::Surface);
                         btn->onClick([path = std::string(d.path_), ra_weak]() {
