@@ -280,6 +280,12 @@ struct QuickNoteWidgets {
     std::shared_ptr<ContainerWidget> overlay;
 };
 QuickNoteWidgets buildQuickNote();
+// Over the whole screen: Ctrl+Alt+Del's menu (show(0)) or "force quit?" (show(1)), shell_secure.cc.
+struct SecureWidgets {
+    std::shared_ptr<Widget> window;
+    std::function<void(int)> show;
+};
+SecureWidgets buildSecure();
 // Keyboard shortcut help overlay (Super+/) (shell_shortcuts.cc): what main() and the XBus handler use of it.
 struct ShortcutsWidgets {
     std::shared_ptr<ContainerWidget> overlay;
@@ -543,6 +549,7 @@ struct ShellContext {
     // panel builder owns: set in main() where the dispatcher is registered.
     std::shared_ptr<ContainerWidget> ch_overlay;
     std::shared_ptr<Widget> emoji_window;
+    std::function<void(int)> secure;                  // SecureWidgets::show
     std::shared_ptr<Widget> start_menu;
     std::function<void()> hide_keyboard;   // the on-screen keyboard put away (a press on the bare desktop)
     QuickWidgets quick;

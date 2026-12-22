@@ -472,6 +472,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 ctx.emoji_window->setVisibility(!ctx.emoji_window->isVisible());
             } else if (input->type_ == InputEventType::WidgetsToggle && ctx.widgets.window) {
                 ctx.widgets.window->setVisibility(!ctx.widgets.window->isVisible());
+            } else if (input->type_ == InputEventType::SecureMenu && ctx.secure) {
+                ctx.secure(input->value_a_);
             } else if (input->type_ == InputEventType::AssistantListen) {
                 // Started, or brought to the front, listening (again: done talking).
                 openIn("com.freebsdx.assistant", "listen");
