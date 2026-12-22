@@ -112,7 +112,7 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
         ask("com.freebsdx.Bluetooth", BluetoothOpcode::GetState, [qs_bt_switch, bt_btn](const XBusMessage& r) {
             BluetoothState s{};
             std::memcpy(&s, r.payload_, sizeof(s));
-            qs_bt_switch->setValue(s.enabled_ != 0);
+            if (!btJustTapped()) qs_bt_switch->setValue(s.enabled_ != 0);
             bt_btn->setVisibility(s.enabled_ != 0);          // (off: nothing to show)
         });
 

@@ -542,6 +542,7 @@ int main() {
     auto qs_bt_switch = std::make_shared<SwitchWidget>(false);
     qs_bt_switch->setOnChanged([](bool on) {
         if (!g_shell_xbus) return;
+        btTapped();
         BluetoothEnableRequest req{};
         req.enabled_ = on ? 1u : 0u;
         g_shell_xbus->Call("com.freebsdx.Bluetooth",

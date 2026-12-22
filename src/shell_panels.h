@@ -26,6 +26,7 @@
 #include <vector>
 #include <string>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <ctime>
 #include <utility>
@@ -48,6 +49,17 @@ using namespace fbx::shared;
 
 // Process-global XBus client (defined in main.cc). Panel builders call through it.
 extern XBusClient* g_shell_xbus;
+
+// Bluetooth's switch was tapped: for a while the state asked for before it isn't
+// shown (an answer on its way put the switch back, and asked for a second tap).
+inline std::atomic<int64_t> g_bt_tapped_ms{0};
+inline void btTapped() {
+    g_bt_tapped_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+[[nodiscard]] inline bool btJustTapped() {
+    const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    return now - g_bt_tapped_ms.load() < 2500;
+}
 
 // Named clipboard slot count — shared by ShellContext (cs_preview_lbls) and the
 // clipboard-slot persistence in main.cc.
