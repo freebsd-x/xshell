@@ -164,6 +164,15 @@ struct Start {
         input->setText("");
         leaving(nullptr, nullptr);
         show();
+        // Whether Switch user is there, and whether others would lose their work.
+        if (g_shell_xbus)
+            g_shell_xbus->Call("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::Info), {}, [this](const XBusMessage& m) {
+                DesktopSessionInfo i{};
+                std::memcpy(&i, m.payload_, sizeof(i));
+                can_switch = i.can_switch_ != 0;
+                others = i.others_;
+                if (!asking) leaving(nullptr, nullptr);
+            });
     }
     void close() { window->setVisibility(false); XApplication::requestFrame(); }
     void open(const std::string& exec) { close(); launchApp(exec); }
@@ -397,6 +406,7 @@ struct Start {
     static void tell(const char* service, uint32_t op) { if (g_shell_xbus) g_shell_xbus->Call(service, op, {}, nullptr); }
     // The bottom: who it is and the four ways out, or one of them asked about.
     void leaving(const char* ask, std::function<void()> yes) {
+        asking = ask != nullptr;
         foot->clearChildren();
         auto line = std::make_shared<FlexRow>();
         line->setGap(8);
@@ -421,6 +431,11 @@ struct Start {
             button("Cancel", "Cancel", kButton, [this] { leaving(nullptr, nullptr); });
         } else {
             button(ICON_LOCK, "Lock", kButton, [this] { close(); tell("com.freebsdx.Lock", static_cast<uint32_t>(LockOpcode::Lock)); });
+            if (can_switch)
+                button(ICON_SWAP, "Switch user", kButton, [this] {
+                    close();
+                    tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SwitchUser));
+                });
             button(ICON_PERSON, "Sign Out", kButton, [this] {
                 yes_ = "Sign Out";
                 leaving("Save your work first. Sign out?", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); });
@@ -428,17 +443,27 @@ struct Start {
             button(ICON_MOON, "Sleep", kButton, [this] { close(); tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Suspend)); });
             button(ICON_RESET, "Restart", kButton, [this] {
                 yes_ = "Restart";
-                leaving("Save your work first. Restart the computer?", [] { tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Reboot)); });
+                ask_ = othersSay("Restart");
+                leaving(ask_.empty() ? "Save your work first. Restart the computer?" : ask_.c_str(), [] { tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Reboot)); });
             });
             button(ICON_POWER, "Shut Down", kButton, [this] {
                 yes_ = "Shut Down";
-                leaving("Save your work first. Shut the computer down?", [] { tell("com.freebsdx.System", 0x02u); });
+                ask_ = othersSay("Shut down");
+                leaving(ask_.empty() ? "Save your work first. Shut the computer down?" : ask_.c_str(), [] { tell("com.freebsdx.System", 0x02u); });
             });
         }
         foot->addChild(line);
         XApplication::requestFrame();
     }
-    std::string yes_;
+    // Someone else signed in (switching user) would lose what they haven't saved.
+    std::string othersSay(const char* what) const {
+        if (others == 0) return "";
+        return (others == 1 ? std::string("Someone else is signed in") : std::to_string(others) + " others are signed in") +
+               ": unsaved work is lost. " + what + " anyway?";
+    }
+    std::string yes_, ask_;
+    bool can_switch = false, asking = false;
+    uint32_t others = 0;
 };
 
 }  // namespace
