@@ -404,13 +404,17 @@ struct Start {
 
     // ── Leaving ─────────────────────────────────────────────────────────────
     static void tell(const char* service, uint32_t op) { if (g_shell_xbus) g_shell_xbus->Call(service, op, {}, nullptr); }
-    // The bottom: who it is and the four ways out, or one of them asked about.
+    // The bottom: who it is, and below it the ways out, each with its name;
+    // or one of them asked about.
     void leaving(const char* ask, std::function<void()> yes) {
         asking = ask != nullptr;
         foot->clearChildren();
         auto line = std::make_shared<FlexRow>();
         line->setGap(8);
         line->setCrossAxisAlignment(CrossAxisAlignment::Center);
+        auto ways = std::make_shared<FlexRow>();
+        ways->setGap(6);
+        ways->setCrossAxisAlignment(CrossAxisAlignment::Center);
         const auto button = [&](const std::string& what, const std::string& says, Color c, std::function<void()> go) {
             auto b = std::make_shared<ButtonWidget>(what, std::move(go));
             b->setPadding(9);
@@ -421,6 +425,22 @@ struct Start {
             b->setAccessibilityLabel(says);
             line->addChild(b);
         };
+        // A way out: its sign and its name, so it says what it does.
+        const auto way = [&](const char* sign, const std::string& says, std::function<void()> go) {
+            auto icon = std::make_shared<TextWidget>(sign, 14.0f);
+            icon->setColor(kWhite);
+            auto word = std::make_shared<TextWidget>(says, 12.0f);
+            word->setColor(kWhite);
+            auto row = std::make_shared<FlexRow>(Widgets{icon, word});
+            row->setGap(6);
+            row->setCrossAxisAlignment(CrossAxisAlignment::Center);
+            auto b = std::make_shared<ButtonWidget>(row, std::move(go));
+            b->setPadding(8);
+            b->setBorderRadius(8);
+            b->setBackgroundColor(kButton);
+            b->setAccessibilityLabel(says);
+            ways->addChild(b);
+        };
         auto who = std::make_shared<TextWidget>(ask ? std::string(ask) : name, 13.0f);
         who->setColor(kWhite);
         if (!ask) line->addChild(fbx::xkit::signin::face(login, name, 28));   // (the picture chosen in Settings > Accounts)
@@ -430,29 +450,33 @@ struct Start {
             button(yes_, yes_, kDanger, [this, yes = std::move(yes)] { close(); yes(); });
             button("Cancel", "Cancel", kButton, [this] { leaving(nullptr, nullptr); });
         } else {
-            button(ICON_LOCK, "Lock", kButton, [this] { close(); tell("com.freebsdx.Lock", static_cast<uint32_t>(LockOpcode::Lock)); });
+            way(ICON_LOCK, "Lock", [this] { close(); tell("com.freebsdx.Lock", static_cast<uint32_t>(LockOpcode::Lock)); });
             if (can_switch)
-                button(ICON_SWAP, "Switch user", kButton, [this] {
+                way(ICON_SWAP, "Switch user", [this] {
                     close();
                     tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SwitchUser));
                 });
-            button(ICON_PERSON, "Sign Out", kButton, [this] {
+            way(ICON_PERSON, "Sign Out", [this] {
                 yes_ = "Sign Out";
                 leaving("Save your work first. Sign out?", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); });
             });
-            button(ICON_MOON, "Sleep", kButton, [this] { close(); tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Suspend)); });
-            button(ICON_RESET, "Restart", kButton, [this] {
+            way(ICON_MOON, "Sleep", [this] { close(); tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Suspend)); });
+            way(ICON_RESET, "Restart", [this] {
                 yes_ = "Restart";
                 ask_ = othersSay("Restart");
                 leaving(ask_.empty() ? "Save your work first. Restart the computer?" : ask_.c_str(), [] { tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Reboot)); });
             });
-            button(ICON_POWER, "Shut Down", kButton, [this] {
+            way(ICON_POWER, "Shut Down", [this] {
                 yes_ = "Shut Down";
                 ask_ = othersSay("Shut down");
                 leaving(ask_.empty() ? "Save your work first. Shut the computer down?" : ask_.c_str(), [] { tell("com.freebsdx.System", 0x02u); });
             });
         }
         foot->addChild(line);
+        if (!ask) {
+            foot->addChild(std::make_shared<Spacer>(0, 8));
+            foot->addChild(ways);
+        }
         XApplication::requestFrame();
     }
     // Someone else signed in (switching user) would lose what they haven't saved.
