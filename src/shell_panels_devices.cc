@@ -149,7 +149,8 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
         pf->fetch  = [pf_weak = std::weak_ptr<PageFetcher>(pf)](uint32_t page) mutable {
             if (!g_shell_xbus) return;
             g_shell_xbus->Call("com.freebsdx.Bluetooth",
-                static_cast<uint32_t>(BluetoothOpcode::ListDevices), {},
+                static_cast<uint32_t>(BluetoothOpcode::ListDevices),
+                {reinterpret_cast<const uint8_t*>(&page), sizeof(page)},
                 [pf_weak, page](const XBusMessage& resp) {
                     auto pf = pf_weak.lock();
                     if (!pf) return;
