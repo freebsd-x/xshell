@@ -17,10 +17,10 @@ FileChooserWidgets buildFileChooser() {
     auto fc_save_mode    = std::make_shared<bool>(false);
 
     auto fc_title_w = std::make_shared<TextWidget>(fbx::xkit::tr("Open File"), 17.0f);
-    fc_title_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    fc_title_w->setColor(ThemeRole::Text);
 
     auto fc_path_w = std::make_shared<TextWidget>("", 11.0f);
-    fc_path_w->setColor({0.65f, 0.70f, 0.80f, 1.0f});
+    fc_path_w->setColor(ThemeRole::TextSecondary);
 
     auto fc_list_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
     // Rows take the panel's width: a long name shows whole, and a row is a big target.

@@ -112,7 +112,7 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
     auto osd_pct       = std::make_shared<TextWidget>("75%", 13.0f);
     osd_pct->setColor(ThemeRole::Text);
     auto osd_bar_fill  = std::make_shared<ContainerWidget>(nullptr);
-    osd_bar_fill->setBackgroundColor({0.90f, 0.90f, 0.90f, 1.0f});
+    osd_bar_fill->setBackgroundColor(ThemeRole::Text);
     osd_bar_fill->setFixedSize(90.0f, 6.0f);
     auto osd_bar_rest  = std::make_shared<ContainerWidget>(nullptr);
     osd_bar_rest->setBackgroundColor(ThemeRole::SurfaceRaised);

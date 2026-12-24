@@ -41,9 +41,9 @@ void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& 
     // Clicking launches AppManager so the user can review/apply updates.
     auto upd_count = std::make_shared<uint32_t>(0);
     auto upd_badge_lbl = std::make_shared<TextWidget>("", 9.0f);
-    upd_badge_lbl->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    upd_badge_lbl->setColor(ThemeRole::OnAccent);
     auto upd_badge_box = std::make_shared<ContainerWidget>(upd_badge_lbl);
-    upd_badge_box->setBackgroundColor({0.20f, 0.70f, 0.35f, 1.0f}); // green
+    upd_badge_box->setBackgroundColor(ThemeRole::AccentFill);
     upd_badge_box->setPadding(3);
     upd_badge_box->setVisibility(false);
     auto upd_icon_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -52,7 +52,7 @@ void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& 
     // Callback wired after apps list is populated (forward-declare first)
     ctx.updates_btn = std::make_shared<ButtonWidget>(upd_icon_row, [](){});
     ctx.updates_btn->setPadding(6);
-    ctx.updates_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    ctx.updates_btn->setBackgroundColor(kTransparent);
     ctx.updates_btn->setVisibility(false); // hidden until first check
 
     ctx.update_upd_btn = [upd_count, upd_badge_lbl, upd_badge_box, updates_btn = ctx.updates_btn](uint32_t n) {
@@ -75,7 +75,7 @@ void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& 
         // whatever ./out/appmanager is.)
         *ctx.updates_btn = ButtonWidget(ctx.updates_btn->child(), [mgr_exec]() { if (!mgr_exec.empty()) launchApp(mgr_exec); });
         ctx.updates_btn->setPadding(6);
-        ctx.updates_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f}); // reassignment reset styling
+        ctx.updates_btn->setBackgroundColor(kTransparent); // reassignment reset styling
     }
 }
 

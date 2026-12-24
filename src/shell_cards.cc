@@ -12,9 +12,9 @@ CardWidgets buildCards() {
     // close the app now, or allow 15 more minutes today.
     auto tu_app_id = std::make_shared<std::string>();
     auto tu_title  = std::make_shared<TextWidget>(tr("Time's up"), 17.0f);
-    tu_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    tu_title->setColor(ThemeRole::Text);
     auto tu_msg = std::make_shared<TextWidget>("", 12.0f);
-    tu_msg->setColor({0.75f, 0.78f, 0.86f, 1.0f});
+    tu_msg->setColor(ThemeRole::TextSecondary);
     auto tu_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
     auto tu_send = [tu_app_id, tu_overlay_ptr](AppTimeLimitOpcode op, uint32_t minutes) {
         if (*tu_overlay_ptr) (*tu_overlay_ptr)->setVisibility(false);
@@ -53,9 +53,9 @@ CardWidgets buildCards() {
     auto pc_app_id = std::make_shared<std::string>();
     auto pc_perm   = std::make_shared<uint32_t>(0);
     auto pc_title  = std::make_shared<TextWidget>("", 16.0f);
-    pc_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    pc_title->setColor(ThemeRole::Text);
     auto pc_msg = std::make_shared<TextWidget>("", 12.0f);
-    pc_msg->setColor({0.75f, 0.78f, 0.86f, 1.0f});
+    pc_msg->setColor(ThemeRole::TextSecondary);
     auto pc_hosts = std::make_shared<FlexColumn>();   // network: each host it asks for
     auto pc_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
     auto pc_answer = [pc_app_id, pc_perm, pc_overlay_ptr](bool allow) {
@@ -106,7 +106,7 @@ CardWidgets buildCards() {
         pc_hosts->clearChildren();
         for (std::string line; n < 4 && std::getline(lines, line); ++n) {
             auto h = std::make_shared<TextWidget>(line, 12.0f);
-            h->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+            h->setColor(ThemeRole::Text);
             pc_hosts->addChild(h);
         }
         pc_overlay->setFixedSize(460, 150 + 18 * static_cast<float>(n));

@@ -58,9 +58,9 @@ struct RingWindow {
 
 std::shared_ptr<Widget> buildRingWindow() {
     static auto w = std::make_shared<RingWindow>();
-    w->time->setColor({1.0f, 1.0f, 1.0f, 1.0f});
-    w->what->setColor({0.88f, 0.9f, 0.96f, 1.0f});
-    w->more->setColor({0.7f, 0.73f, 0.82f, 1.0f});
+    w->time->setColor(ThemeRole::Text);
+    w->what->setColor(ThemeRole::Text);
+    w->more->setColor(ThemeRole::TextSecondary);
     auto button = [](const std::string& text, ClockAction a, Color c) {
         auto b = std::make_shared<ButtonWidget>(text, [a] { w->act(a); });
         b->setBackgroundColor(c);
@@ -69,8 +69,8 @@ std::shared_ptr<Widget> buildRingWindow() {
         b->setFlexGrow(1.0f);
         return b;
     };
-    w->snooze = button(fbx::xkit::tr("Snooze 10 min"), ClockAction::Snooze, {0.24f, 0.27f, 0.37f, 1.0f});
-    w->stop = button(fbx::xkit::tr("Stop"), ClockAction::Stop, {0.2f, 0.36f, 0.66f, 1.0f});
+    w->snooze = button(fbx::xkit::tr("Snooze 10 min"), ClockAction::Snooze, shellTheme().surfaceRaised);
+    w->stop = button(fbx::xkit::tr("Stop"), ClockAction::Stop, shellTheme().accentFill);
     auto buttons = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{w->snooze, w->stop});
     buttons->setGap(10);
     auto middle = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{w->time, w->what, w->more});
@@ -80,7 +80,7 @@ std::shared_ptr<Widget> buildRingWindow() {
     col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     col->setPadding(22);
     w->card = std::make_shared<ContainerWidget>(col);
-    w->card->setBackgroundColor({0.11f, 0.12f, 0.18f, 0.98f});
+    w->card->setBackgroundColor(ThemeRole::Background, 0.98f);
     w->card->setBorderRadius(16);
     w->card->setFixedSize(360, 214);
     w->card->setVisibility(false);

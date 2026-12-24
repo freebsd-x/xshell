@@ -34,8 +34,9 @@ using Clock = std::chrono::steady_clock;
 using board::Kind;
 using board::Size;
 
-constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.64f, 0.67f, 0.74f, 1}, kCard{0.16f, 0.17f, 0.23f, 0.96f},
-                kTrack{1, 1, 1, 0.12f}, kBoard{0.10f, 0.11f, 0.16f, 0.97f}, kSoft{1, 1, 1, 0.08f};
+const Color kNone = kTransparent, kWhite = shellTheme().text, kDim = shellTheme().textSecondary,
+            kCard = withAlpha(shellTheme().surface, 0.96f), kTrack = shellTheme().border,
+            kBoard = withAlpha(shellTheme().background, 0.97f), kSoft = shellTheme().hover;
 constexpr float kWidth = 480, kPad = 16, kGap = 12, kUnit = 148, kCardPad = 14, kRest = 14;
 constexpr float kFull = kWidth - 2 * kPad - 12, kHalf = (kFull - kGap) / 2;
 constexpr size_t kNo = SIZE_MAX;

@@ -20,7 +20,7 @@ QuickNoteWidgets buildQuickNote() {
         {0.65f, 0.15f, 0.35f, 1.0f}, // 4=pink
     };
 
-    static const Color kNotePillRing[] = {{0.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 0.85f}};   // around the chosen one
+    static const Color kNotePillRing[] = {kTransparent, withAlpha(shellTheme().text, 0.85f)};   // around the chosen one
 
     auto qn_color_idx = std::make_shared<int>(0); // active color index
     auto qn_note_id   = std::make_shared<uint32_t>(0); // 0 = new note
@@ -84,7 +84,7 @@ QuickNoteWidgets buildQuickNote() {
 
     auto qn_close_btn = std::make_shared<ButtonWidget>(
         std::make_shared<TextWidget>(ICON_CLOSE, 13.0f), [](){});
-    qn_close_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    qn_close_btn->setBackgroundColor(kTransparent);
 
     auto qn_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         qn_hdr_lbl,

@@ -59,7 +59,7 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
         }
         if (switched)   // the bar's own glass
             taskbar->setBackgroundColor(dark ? withAlpha(shellTheme().background, 0.88f)
-                                             : Color{0.96f, 0.96f, 0.97f, 0.88f});
+                                             : withAlpha(ThemeManager::getInstance().theme(false).background, 0.88f));
         if (switched) {
             start_row->clearChildren();
             start_row->addChild(dark ? logo_on_dark : logo_on_light);
@@ -72,8 +72,8 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
             const auto lit = taskbar_theme::startLit(start.window->isVisible(), start_place->under(px, py));
             if (static_cast<int>(lit) != *start_lit || !dark) {
                 if (lit == taskbar_theme::StartLit::Open) start_btn->setBackgroundColor(ThemeRole::AccentSubtle);
-                else start_btn->setBackgroundColor(lit == taskbar_theme::StartLit::None ? Color{0, 0, 0, 0}
-                                                   : dark ? Color{1, 1, 1, 0.14f} : Color{0, 0, 0, 0.10f});
+                else start_btn->setBackgroundColor(lit == taskbar_theme::StartLit::None ? kTransparent
+                                                   : ThemeManager::getInstance().theme(dark).pressed);
                 if (static_cast<int>(lit) != *start_lit) XApplication::requestFrame();
                 *start_lit = static_cast<int>(lit);
             }

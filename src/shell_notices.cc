@@ -17,7 +17,8 @@ namespace personal = fbx::shared::personal;
 namespace {
 
 constexpr const char* kService = "com.freebsdx.Notification";
-constexpr Color kWhite{1, 1, 1, 1}, kText{0.80f, 0.81f, 0.85f, 1}, kDim{0.62f, 0.64f, 0.70f, 1}, kButton{0.18f, 0.22f, 0.32f, 1}, kNone{0, 0, 0, 0};
+const Color kWhite = shellTheme().text, kText = shellTheme().text, kDim = shellTheme().textSecondary,
+            kButton = shellTheme().surfaceRaised, kNone = kTransparent;
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 
@@ -185,7 +186,7 @@ struct Notices {
         card->setGap(8);
         card->setPadding(10);
         card->setBorderRadius(10);
-        card->setBackgroundColor({0.15f, 0.16f, 0.22f, 0.97f});
+        card->setBackgroundColor(ThemeRole::Surface, 0.97f);
         return card;
     }
 
@@ -234,7 +235,7 @@ struct Notices {
         }
         all->setPadding(14);
         all->setBorderRadius(12);
-        all->setBackgroundColor({0.12f, 0.13f, 0.19f, 0.98f});
+        all->setBackgroundColor(ThemeRole::Background, 0.98f);
         all->setFixedSize(356, 0);
         up.push_back({id, number, all});
         if (up.size() > 3) up.erase(up.begin());

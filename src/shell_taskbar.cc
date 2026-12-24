@@ -22,8 +22,8 @@ namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 using Clock = std::chrono::steady_clock;
-constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.70f, 0.72f, 0.78f, 1}, kCard{0.10f, 0.11f, 0.16f, 0.97f},
-                kOpen{0.60f, 0.62f, 0.68f, 1};
+const Color kNone = kTransparent, kWhite = shellTheme().text, kDim = shellTheme().textSecondary,
+            kCard = withAlpha(shellTheme().background, 0.97f), kOpen = shellTheme().textSecondary;
 
 // ── Pictures ─────────────────────────────────────────────────────────────────
 
@@ -239,7 +239,8 @@ struct Bar {
         XApplication::requestFrame();
     }
     void colour() {
-        const Color lit = g_shell_dark ? Color{1, 1, 1, 0.14f} : Color{0, 0, 0, 0.10f}, in_use = g_shell_dark ? Color{1, 1, 1, 0.08f} : Color{0, 0, 0, 0.06f};
+        const Theme& bar = ThemeManager::getInstance().theme(g_shell_dark);   // (the bar follows light mode)
+    const Color lit = bar.pressed, in_use = bar.hover;
         for (size_t i = 0; i < groups.size(); ++i)
             if (const auto it = icons.find(groups[i].key); it != icons.end())
                 it->second.shown->setBackgroundColor(i == held || i == hover ? lit : groups[i].front ? in_use : kNone);
@@ -437,7 +438,7 @@ struct Bar {
         if (in.size() < 2) return nullptr;
         Widgets parts;
         auto screen = std::make_shared<ContainerWidget>(wide, high);
-        screen->setBackgroundColor({0.05f, 0.06f, 0.09f, 1});
+        screen->setBackgroundColor(ThemeRole::Background);
         screen->setBorderRadius(4);
         screen->setStackAnchor(StackAnchor::TopLeft);
         parts.push_back(screen);
@@ -718,7 +719,7 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
     b->view_card->setGap(14);
     b->view_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
     b->view_card->setStackAnchor(StackAnchor::Center);
-    b->view_dim->setBackgroundColor({0.02f, 0.03f, 0.05f, 0.62f});
+    b->view_dim->setBackgroundColor(ThemeRole::Background, 0.62f);
     b->view_dim->setStackAnchor(StackAnchor::TopLeft);
     auto away = std::make_shared<BehindWidget>([b] { b->endView(); });
     away->setStackAnchor(StackAnchor::TopLeft);

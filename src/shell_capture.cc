@@ -24,8 +24,8 @@ using Widgets = std::vector<std::shared_ptr<Widget>>;
 using std::chrono::milliseconds;
 
 constexpr const char* kName = "com.freebsdx.Screenshot";
-constexpr Color kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.72f, 0.75f, 0.83f, 1}, kCard{0.10f, 0.11f, 0.16f, 0.97f}, kNone{0, 0, 0, 0},
-                kRed{0.80f, 0.16f, 0.18f, 1}, kPlain{0.20f, 0.22f, 0.30f, 1};
+const Color kWhite = shellTheme().text, kDim = shellTheme().textSecondary, kCard = withAlpha(shellTheme().background, 0.97f),
+            kNone = kTransparent, kRed = shellTheme().dangerFill, kPlain = shellTheme().surfaceRaised;
 
 template <class T>
 void tell(ScreenshotOpcode op, const T& what) {
@@ -69,7 +69,7 @@ public:
     void paintSelf(fbx::xrender::DisplayList& dl, Offset o) noexcept override {
         const auto a = area_.lock();
         if (!a) return;
-        const Color dark{0, 0, 0, 0.45f};
+        const Color dark = withAlpha(shellTheme().background, 0.45f);
         const AreaPick& p = a->pick;
         if (p.w < 1 || p.h < 1) return rect(dl, o.x_, o.y_, size_.width_, size_.height_, dark);
         const float x = o.x_ + p.x, y = o.y_ + p.y;

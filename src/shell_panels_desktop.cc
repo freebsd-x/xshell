@@ -46,7 +46,7 @@ void buildMediaPlaybackPanel(ShellContext& ctx) {
             static_cast<uint32_t>(op), {}, nullptr);
     });
     ctx.mp_play_btn->setFixedSize(48, 32);
-    ctx.mp_play_btn->setBackgroundColor({0.18f, 0.22f, 0.35f, 1.0f});
+    ctx.mp_play_btn->setBackgroundColor(ThemeRole::SurfaceRaised);
 
     auto mp_next_btn = std::make_shared<ButtonWidget>(ICON_SKIP_NEXT, []() {
         if (!g_shell_xbus) return;
@@ -87,9 +87,9 @@ void buildMediaPlaybackPanel(ShellContext& ctx) {
 
 void buildNotifBadgePanel(ShellContext& ctx) {
     ctx.notif_badge_lbl = std::make_shared<TextWidget>("", 9.0f);
-    ctx.notif_badge_lbl->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    ctx.notif_badge_lbl->setColor(ThemeRole::OnDanger);
     ctx.notif_badge_box = std::make_shared<ContainerWidget>(ctx.notif_badge_lbl);
-    ctx.notif_badge_box->setBackgroundColor({0.90f, 0.18f, 0.18f, 1.0f});
+    ctx.notif_badge_box->setBackgroundColor(ThemeRole::DangerFill);
     ctx.notif_badge_box->setPadding(3);
     ctx.notif_badge_box->setVisibility(false);
     auto notif_bell_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
@@ -98,7 +98,7 @@ void buildNotifBadgePanel(ShellContext& ctx) {
     // Callback wired after action_center is created (see below)
     ctx.notif_tbar_btn = std::make_shared<ButtonWidget>(notif_bell_row, [](){});
     ctx.notif_tbar_btn->setPadding(6);
-    ctx.notif_tbar_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    ctx.notif_tbar_btn->setBackgroundColor(kTransparent);
 }
 
 void buildSystemTrayPanel(ShellContext& ctx) {

@@ -456,7 +456,7 @@ int main() {
         [&start_menu]() { if (start_menu) start_menu->setVisibility(!start_menu->isVisible()); });
     // Transparent over the bar (whose glass follows the theme); without an
     // explicit background the button paints theme.surface over the logo.
-    start_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    start_btn->setBackgroundColor(kTransparent);
     // Square-ish box just wide enough for the 28px badge plus padding.
     start_btn->setFixedSize(48, 40);
     start_btn->setAccessibilityLabel(tr("Start"));
@@ -464,10 +464,10 @@ int main() {
     auto start_place = std::make_shared<taskbar_theme::PlaceWidget>(start_btn);
 
     auto clock_w = std::make_shared<TextWidget>("--:--", 16.0f);
-    clock_w->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    clock_w->setColor(ThemeRole::Text);
     // clock_btn wraps clock_w; callback wired after cal_popover is built below
     auto clock_btn = std::make_shared<ButtonWidget>(clock_w, [](){});
-    clock_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    clock_btn->setBackgroundColor(kTransparent);
     clock_btn->setPadding(6);
 
     // ── Network + Wi-Fi ── (carved into buildNetworkWifiPanel; status widgets +
@@ -600,8 +600,8 @@ int main() {
         static_cast<uint32_t>(ReduceMotionOpcode::SetEnabled), false,
         &ReduceMotionRequest::enabled_,
         [](const ReduceMotionState& st) { return st.enabled_ != 0; },
-        "Reduced",  Color{0.95f, 0.72f, 0.20f, 1.0f},
-        "Standard", Color{0.50f, 0.50f, 0.55f, 1.0f});
+        "Reduced",  shellTheme().warning,
+        "Standard", shellTheme().textSecondary);
     auto& reduce_motion_switch     = rmotion.sw;
     auto& update_reduce_motion_ui  = rmotion.update;
 
@@ -668,14 +668,14 @@ int main() {
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
     net_btn->setPadding(6);
-    net_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    net_btn->setBackgroundColor(kTransparent);
 
     // Bluetooth button — toggles qs_panel
     auto bt_btn = std::make_shared<ButtonWidget>("BT", [qs_panel]() {
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
     bt_btn->setPadding(6);
-    bt_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    bt_btn->setBackgroundColor(kTransparent);
 
     // Volume button — Quick Settings, on the sound outputs (with the volume)
     auto vol_btn = std::make_shared<ButtonWidget>(ICON_VOLUME, [qs_panel, qs_next]() {
@@ -683,7 +683,7 @@ int main() {
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
     vol_btn->setPadding(6);
-    vol_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    vol_btn->setBackgroundColor(kTransparent);
 
     // Workspace pips. Single workspace for now (matches the compositor's
     // WindowStack::kWorkspaceCount), so the switcher strip is built but left out
@@ -695,8 +695,8 @@ int main() {
     for (int i = 0; i < kNumWorkspaces; ++i) {
         auto pip = std::make_shared<TextWidget>(std::to_string(i + 1), 12.0f);
         pip->setColor(i == 0
-            ? Color{1.0f, 1.0f, 1.0f, 1.0f}
-            : Color{0.35f, 0.35f, 0.4f, 1.0f});
+            ? shellTheme().text
+            : shellTheme().textSecondary);
         (*ws_pips)[i] = pip;
         pip_widgets.push_back(pip);
         if (i < kNumWorkspaces - 1)
@@ -787,7 +787,7 @@ int main() {
         if (vkb_panel) vkb_panel->setVisibility(show);
     });
     vkb_btn->setPadding(6);
-    vkb_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    vkb_btn->setBackgroundColor(kTransparent);
 
     // ── The widgets board (#40): its button, the weather now, at the left end ── (shell_widgets.cc)
     {
@@ -852,7 +852,7 @@ int main() {
     action_center->setGap(14);
     action_center->setPadding(18);
     action_center->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
-    action_center->setBackgroundColor({0.10f, 0.11f, 0.16f, 0.97f});
+    action_center->setBackgroundColor(ThemeRole::Background, 0.97f);
     action_center->setBorderRadius(16);
     action_center->setFixedSize(352, 900);
     action_center->setStackAnchor(StackAnchor::BottomRight);
@@ -868,7 +868,7 @@ int main() {
         notif_badge_box->setVisibility(unseen > 0);
     });
     notif_tbar_btn->setPadding(6);
-    notif_tbar_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f}); // reassignment reset styling
+    notif_tbar_btn->setBackgroundColor(kTransparent); // reassignment reset styling
 
     // ── Virtual Keyboard Panel ── (shell_vkb.cc; fills vkb_anchor and vkb_panel, declared above)
     buildVirtualKeyboard(vkb_anchor, vkb_panel);
@@ -931,7 +931,7 @@ int main() {
     // The clock opens the notifications, with the month below them.
     *clock_btn = ButtonWidget(clock_btn->child(), [action_center]() { action_center->setVisibility(!action_center->isVisible()); });
     clock_btn->setPadding(6);
-    clock_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f}); // reassignment reset styling
+    clock_btn->setBackgroundColor(kTransparent); // reassignment reset styling
 
     // ── Keyboard shortcut help overlay (Super+/) ── (shell_shortcuts.cc)
     const ShortcutsWidgets shortcuts = buildShortcutsHelp();
@@ -946,7 +946,7 @@ int main() {
     // Transparent: the desktop background is drawn by the compositor (below app
     // windows), so the shell's own desktop area must not paint over apps. Only
     // the shell's panels/overlays draw opaque pixels, on top of apps.
-    wallpaper->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    wallpaper->setBackgroundColor(kTransparent);
     wallpaper->setFixedSize(10000, 10000);
 
     auto desktop = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{

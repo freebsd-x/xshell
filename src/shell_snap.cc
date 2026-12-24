@@ -19,8 +19,9 @@ namespace bar = fbx::xshell::bar;
 namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
-constexpr Color kCard{0.10f, 0.11f, 0.16f, 0.97f}, kTile{0.17f, 0.18f, 0.24f, 1}, kZone{0.32f, 0.34f, 0.42f, 1}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.70f, 0.72f, 0.78f, 1},
-                kAssist{0.06f, 0.07f, 0.10f, 0.78f}, kNone{0, 0, 0, 0};
+const Color kCard = withAlpha(shellTheme().background, 0.97f), kTile = shellTheme().surfaceRaised, kZone = shellTheme().pressed,
+            kWhite = shellTheme().text, kDim = shellTheme().textSecondary,
+            kAssist = withAlpha(shellTheme().background, 0.78f), kNone = kTransparent;
 
 void send(uint32_t surface_id, uint32_t group, uint8_t layout, uint8_t zone) {
     if (!g_shell_xbus) return;

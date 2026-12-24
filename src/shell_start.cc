@@ -23,8 +23,9 @@ namespace bar = fbx::xshell::bar;
 namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
-constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.66f, 0.68f, 0.74f, 1}, kCard{0.10f, 0.11f, 0.16f, 0.97f},
-                kButton{1, 1, 1, 0.08f}, kLit{1, 1, 1, 0.16f}, kDanger{0.72f, 0.22f, 0.22f, 1};
+const Color kNone = kTransparent, kWhite = shellTheme().text, kDim = shellTheme().textSecondary,
+            kCard = withAlpha(shellTheme().background, 0.97f), kButton = shellTheme().hover, kLit = shellTheme().pressed,
+            kDanger = shellTheme().dangerFill;
 constexpr size_t kAcross = 6, kRecent = 6, kNo = static_cast<size_t>(-1);
 constexpr float kWide = 96, kHigh = 88, kGap = 4;
 // Pinned until it's changed, those there are.

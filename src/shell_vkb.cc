@@ -78,7 +78,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         auto bs_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>(ICON_BACKSPACE, 16.0f)  // ⌫
         });
-        bs_card->setBackgroundColor({0.28f, 0.18f, 0.18f, 1.0f});
+        bs_card->setBackgroundColor(ThemeRole::SurfaceRaised);
         bs_card->setMainAxisAlignment(MainAxisAlignment::Center);
         bs_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
         bs_card->setFixedSize(90, 50);
@@ -126,7 +126,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
             std::make_shared<TextWidget>(vkb_caps ? ICON_CAPS_LOCK "ON" : ICON_CAPS_LOCK, 13.0f)  // ⇪
         });
         caps_card->setBackgroundColor(vkb_caps
-            ? Color{0.3f, 0.5f, 0.3f, 1.0f}
+            ? shellTheme().accentSubtle
             : shellTheme().surfaceRaised);
         caps_card->setMainAxisAlignment(MainAxisAlignment::Center);
         caps_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -215,7 +215,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
             std::make_shared<TextWidget>(vkb_sym ? "ABC" : "!@#", 13.0f)
         });
         sym_card->setBackgroundColor(vkb_sym
-            ? Color{0.4f, 0.3f, 0.1f, 1.0f}
+            ? shellTheme().accentSubtle
             : shellTheme().surfaceRaised);
         sym_card->setMainAxisAlignment(MainAxisAlignment::Center);
         sym_card->setCrossAxisAlignment(CrossAxisAlignment::Center);

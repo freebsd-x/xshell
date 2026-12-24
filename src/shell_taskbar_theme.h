@@ -40,7 +40,7 @@ inline void apply(const std::shared_ptr<Widget>& w, bool dark, DesignMap& design
         Design d;
         if (auto t = std::dynamic_pointer_cast<TextWidget>(w)) {
             d.has_text = true;
-            d.text = t->hasColor() ? t->color() : Color{1.0f, 1.0f, 1.0f, 1.0f};
+            d.text = t->hasColor() ? t->color() : shellTheme().text;
         }
         if (w->hasBackground()) { d.has_bg = true; d.bg = w->backgroundColor(); }
         it = design.emplace(w, d).first;

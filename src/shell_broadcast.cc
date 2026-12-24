@@ -104,7 +104,7 @@ static void showImeChoices(const ImChoices& l) {
     for (uint32_t i = 0; i < rows; ++i) {
         const ImChoiceRow& r = g_ime_rows[i];
         const bool on = i == l.selected_;
-        const Color text = on ? Color{1, 1, 1, 1} : th.text;
+        const Color text = on ? th.onAccent : th.text;
         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             label(std::to_string(i + 1), 12.0f, on ? text : dim), std::make_shared<Spacer>(10, 1),
             label(r.text_, 18.0f, text), std::make_shared<Spacer>(12, 1), label(r.note_, 12.0f, on ? text : dim)});
@@ -114,7 +114,7 @@ static void showImeChoices(const ImChoices& l) {
                 g_shell_xbus->Call("com.freebsdx.InputMethod", static_cast<uint32_t>(ImOpcode::Choose),
                                    {reinterpret_cast<const uint8_t*>(&i), sizeof(i)}, nullptr);
         });
-        b->setBackgroundColor(on ? th.accent : Color{0, 0, 0, 0});
+        b->setBackgroundColor(on ? th.accentFill : kTransparent);
         b->setPadding(6);
         list.push_back(b);
     }
@@ -358,8 +358,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     for (int i = 0; i < kNumWorkspaces; ++i) {
                         (*ws_pips)[i]->setColor(
                             i == static_cast<int>(payload.index_)
-                                ? Color{1.0f, 1.0f, 1.0f, 1.0f}
-                                : Color{0.35f, 0.35f, 0.4f, 1.0f});
+                                ? shellTheme().text
+                                : shellTheme().textSecondary);
                     }
                     // Track current workspace, update WS wallpaper strip highlight, load wallpaper
                     g_current_ws = static_cast<int>(payload.index_);

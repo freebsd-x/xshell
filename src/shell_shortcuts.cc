@@ -7,7 +7,7 @@ ShortcutsWidgets buildShortcutsHelp() {
     // Static table of all system shortcuts; toggled by ShortcutHelpToggle broadcast.
     auto make_sc_row = [](const std::string& key, const std::string& desc) {
         auto key_lbl = std::make_shared<TextWidget>(key, 12.0f);
-        key_lbl->setColor({0.95f, 0.85f, 0.40f, 1.0f}); // amber for keys
+        key_lbl->setColor(ThemeRole::AccentText);   // the keys, highlighted
         key_lbl->setFixedSize(180, 18);
         auto desc_lbl = std::make_shared<TextWidget>(desc, 12.0f);
         desc_lbl->setColor(ThemeRole::Text);
@@ -66,7 +66,7 @@ ShortcutsWidgets buildShortcutsHelp() {
     }
 
     auto sc_title = std::make_shared<TextWidget>(fbx::xkit::tr("Keyboard Shortcuts"), 16.0f);
-    sc_title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+    sc_title->setColor(ThemeRole::Text);
     auto sc_close_btn = std::make_shared<ButtonWidget>(ICON_CLOSE, [](){});
     sc_close_btn->setFontSize(14.0f);
     sc_close_btn->setPadding(6);

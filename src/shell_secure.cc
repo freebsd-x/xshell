@@ -15,8 +15,8 @@ namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 using fbx::xkit::tr;
-constexpr Color kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.70f, 0.72f, 0.78f, 1}, kButton{1, 1, 1, 0.08f},
-                kDanger{0.72f, 0.22f, 0.22f, 1};
+const Color kWhite = shellTheme().text, kDim = shellTheme().textSecondary, kButton = shellTheme().hover,
+            kDanger = shellTheme().dangerFill;
 
 // The screen behind it, darkened; it takes the pointer, so nothing under it is clicked.
 class DarkWidget : public Widget {

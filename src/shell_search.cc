@@ -16,7 +16,7 @@ namespace personal = fbx::shared::personal;
 
 namespace {
 
-constexpr Color kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.62f, 0.64f, 0.70f, 1}, kNone{0, 0, 0, 0};
+const Color kWhite = shellTheme().text, kDim = shellTheme().textSecondary, kNone = kTransparent;
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 
 // One of what was found.
@@ -401,7 +401,7 @@ SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const 
     scroll->setFlexGrow(1.0f);
     s->window = std::make_shared<FlexColumn>(Widgets{s->input, std::make_shared<Spacer>(1, 12), scroll});
     s->window->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
-    s->window->setBackgroundColor({0.08f, 0.09f, 0.14f, 0.96f});
+    s->window->setBackgroundColor(ThemeRole::Background, 0.96f);
     s->window->setBorderRadius(16);
     s->window->setPadding(20);
     s->window->setFixedSize(660, 560);

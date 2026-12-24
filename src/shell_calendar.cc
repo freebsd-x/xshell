@@ -17,8 +17,8 @@ using personal::dayOf;
 namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
-constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.62f, 0.65f, 0.72f, 1}, kFar{0.42f, 0.44f, 0.52f, 1},
-                kChosen{1, 1, 1, 0.14f};
+const Color kNone = kTransparent, kWhite = shellTheme().text, kDim = shellTheme().textSecondary,
+            kFar = withAlpha(shellTheme().textSecondary, 0.65f), kChosen = shellTheme().pressed;
 constexpr const char* kMonths[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 constexpr const char* kDays[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
 constexpr const char* kKoDays[] = {"일", "월", "화", "수", "목", "금", "토"};
@@ -158,7 +158,7 @@ CalendarWidgets buildCalendar() {
         b->setPadding(6);
         b->setFontSize(14);
         b->setBorderRadius(7);
-        b->setBackgroundColor({1, 1, 1, 0.06f});
+        b->setBackgroundColor(ThemeRole::Hover);
                 b->setAccessibilityLabel(tr(says));
         return b;
     };

@@ -18,8 +18,8 @@ namespace bar = fbx::xshell::bar;
 namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
-constexpr Color kNone{0, 0, 0, 0}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.66f, 0.68f, 0.74f, 1}, kCard{0.10f, 0.11f, 0.16f, 0.97f},
-                kButton{1, 1, 1, 0.08f};
+const Color kNone = kTransparent, kWhite = shellTheme().text, kDim = shellTheme().textSecondary,
+            kCard = withAlpha(shellTheme().background, 0.97f), kButton = shellTheme().hover;
 constexpr float kWide = 102, kHigh = 64, kGap = 8;
 constexpr float kMore = 34;   // a tile's "›" part
 constexpr size_t kAcross = 3;

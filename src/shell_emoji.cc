@@ -33,7 +33,7 @@ constexpr char kList[] = {
 #pragma clang diagnostic pop
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
-constexpr Color kNone{0, 0, 0, 0}, kChosen{1, 1, 1, 0.16f}, kWhite{0.95f, 0.95f, 0.97f, 1}, kDim{0.62f, 0.64f, 0.70f, 1};
+const Color kNone = kTransparent, kChosen = shellTheme().pressed, kWhite = shellTheme().text, kDim = shellTheme().textSecondary;
 constexpr int kAcross = 9;
 constexpr size_t kRecent = 36, kMost = 180;      // kept; shown of what a search finds
 
@@ -282,7 +282,7 @@ EmojiWidgets buildEmoji() {
     p->window = std::make_shared<FlexColumn>(Widgets{p->input, tabs, p->heading, p->scroll, p->says});
     p->window->setGap(10);
     p->window->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
-    p->window->setBackgroundColor({0.08f, 0.09f, 0.14f, 0.97f});
+    p->window->setBackgroundColor(ThemeRole::Background, 0.97f);
     p->window->setBorderRadius(16);
     p->window->setPadding(16);
     p->window->setFixedSize(440, 470);

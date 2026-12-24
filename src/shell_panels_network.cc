@@ -74,7 +74,8 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                 {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
             wifi_connect_col->setVisibility(false);
         });
-    wifi_join_btn->setBackgroundColor({0.18f, 0.45f, 0.22f, 1.0f});
+    wifi_join_btn->setBackgroundColor(ThemeRole::AccentFill);
+    wifi_join_btn->setColor(ThemeRole::OnAccent);
     wifi_join_btn->setFixedSize(60, 28);
     auto wifi_cancel_btn = std::make_shared<ButtonWidget>(tr("Cancel"),
         [wifi_connect_col = ctx.wifi_connect_col]() { wifi_connect_col->setVisibility(false); });
@@ -146,7 +147,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                         });
                     conn_btn->setFixedSize(28, 24);
                     if (is_active)
-                        conn_btn->setBackgroundColor({0.15f, 0.40f, 0.20f, 1.0f});
+                        conn_btn->setBackgroundColor(ThemeRole::AccentFill);
 
                     auto row = std::make_shared<FlexRow>(
                         std::vector<std::shared_ptr<Widget>>{

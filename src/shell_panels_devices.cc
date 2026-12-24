@@ -245,7 +245,8 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.bt_enable_btn->setFixedSize(72, 28);
-    ctx.bt_enable_btn->setBackgroundColor({0.18f, 0.38f, 0.22f, 1.0f});
+    ctx.bt_enable_btn->setBackgroundColor(ThemeRole::AccentFill);
+    ctx.bt_enable_btn->setColor(ThemeRole::OnAccent);
 
     ctx.bt_disable_btn = std::make_shared<ButtonWidget>(tr("Disable"), []() {
         if (!g_shell_xbus) return;
@@ -431,8 +432,8 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
     ctx.bat_btn = std::make_shared<ButtonWidget>(ICON_BATTERY, nullptr);
     ctx.bat_btn->setFontSize(12.0f);
     ctx.bat_btn->setPadding(6);
-    ctx.bat_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
-    ctx.bat_btn->setBackgroundColor({0.0f, 0.0f, 0.0f, 0.0f});
+    ctx.bat_btn->setBackgroundColor(kTransparent);
+    ctx.bat_btn->setBackgroundColor(kTransparent);
     ctx.bat_btn->setColor(ThemeRole::Text);
     ctx.bat_btn->setVisibility(false); // hidden until GetPowerState confirms battery present
 

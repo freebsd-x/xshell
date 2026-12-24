@@ -8,7 +8,7 @@ std::function<bool()>                 g_cancel_print;
 namespace {
 
 constexpr float kWide = 480, kLabel = 92;
-constexpr Color kText{0.92f, 0.93f, 0.97f, 1.0f}, kDim{0.72f, 0.75f, 0.83f, 1.0f}, kBad{1.0f, 0.62f, 0.55f, 1.0f}, kRow{0.18f, 0.19f, 0.26f, 1.0f};
+const Color kText = shellTheme().text, kDim = shellTheme().textSecondary, kBad = shellTheme().danger, kRow = shellTheme().surfaceRaised;
 
 struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     PrintShow                ask{};
@@ -42,7 +42,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     void build() {
         auto weak = weak_from_this();
         auto again = [weak](int) { if (auto w = weak.lock()) w->arrange(); };
-        title->setColor({1.0f, 1.0f, 1.0f, 1.0f});
+        title->setColor(ThemeRole::Text);
         what->setColor(kDim);
         pages = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{fbx::xkit::tr("All"), fbx::xkit::tr("Only some")}, 0, [weak](int i) {
             if (auto w = weak.lock()) { w->some_pages = i == 1; w->arrange(); }
@@ -54,7 +54,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         range->setFixedSize(120, 28);
         range->setBorderRadius(6);
         range->setPadding(5);
-        range->setBackgroundColor({0.07f, 0.08f, 0.12f, 1.0f});
+        range->setBackgroundColor(ThemeRole::Background);
         range->setAccessibilityLabel(fbx::xkit::tr("Pages to print, for example 2-5"));
         copies->setAccessibilityLabel(fbx::xkit::tr("Copies"));
         range->setOnSubmit([weak](const std::string&) { if (auto w = weak.lock()) w->answer(true); });
@@ -68,7 +68,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         body->setPadding(16);
         body->setGap(10);
         card = std::make_shared<ContainerWidget>(body);
-        card->setBackgroundColor({0.13f, 0.14f, 0.20f, 0.97f});
+        card->setBackgroundColor(ThemeRole::Background, 0.97f);
         card->setBorderRadius(12);
         card->setVisibility(false);
         arrange();
