@@ -11,9 +11,9 @@ CardWidgets buildCards() {
     // Shown when an app reaches its daily limit (AppTimeLimit LimitReached):
     // close the app now, or allow 15 more minutes today.
     auto tu_app_id = std::make_shared<std::string>();
-    auto tu_title  = std::make_shared<TextWidget>(tr("Time's up"), 17.0f);
+    auto tu_title  = std::make_shared<TextWidget>(tr("Time's up"), textSize(TextRole::Title));
     tu_title->setColor(ThemeRole::Text);
-    auto tu_msg = std::make_shared<TextWidget>("", 12.0f);
+    auto tu_msg = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     tu_msg->setColor(ThemeRole::TextSecondary);
     auto tu_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
     auto tu_send = [tu_app_id, tu_overlay_ptr](AppTimeLimitOpcode op, uint32_t minutes) {
@@ -52,9 +52,9 @@ CardWidgets buildCards() {
     // time; its request waits until the user answers here (SetPermission).
     auto pc_app_id = std::make_shared<std::string>();
     auto pc_perm   = std::make_shared<uint32_t>(0);
-    auto pc_title  = std::make_shared<TextWidget>("", 16.0f);
+    auto pc_title  = std::make_shared<TextWidget>("", textSize(TextRole::Subtitle));
     pc_title->setColor(ThemeRole::Text);
-    auto pc_msg = std::make_shared<TextWidget>("", 12.0f);
+    auto pc_msg = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     pc_msg->setColor(ThemeRole::TextSecondary);
     auto pc_hosts = std::make_shared<FlexColumn>();   // network: each host it asks for
     auto pc_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
@@ -105,7 +105,7 @@ CardWidgets buildCards() {
         size_t n = 0;
         pc_hosts->clearChildren();
         for (std::string line; n < 4 && std::getline(lines, line); ++n) {
-            auto h = std::make_shared<TextWidget>(line, 12.0f);
+            auto h = std::make_shared<TextWidget>(line, textSize(TextRole::Body));
             h->setColor(ThemeRole::Text);
             pc_hosts->addChild(h);
         }

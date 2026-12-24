@@ -10,7 +10,7 @@ namespace {
 struct RingWindow {
     uint32_t id = 0;
     bool     shown = false;
-    std::shared_ptr<TextWidget> time = std::make_shared<TextWidget>("", 44.0f), what = std::make_shared<TextWidget>("", 17.0f), more = std::make_shared<TextWidget>("", 12.0f);
+    std::shared_ptr<TextWidget> time = std::make_shared<TextWidget>("", 44.0f), what = std::make_shared<TextWidget>("", textSize(TextRole::Title)), more = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     std::shared_ptr<ButtonWidget> snooze, stop;
     std::shared_ptr<ContainerWidget> card;
 
@@ -64,7 +64,7 @@ std::shared_ptr<Widget> buildRingWindow() {
     auto button = [](const std::string& text, ClockAction a, Color c) {
         auto b = std::make_shared<ButtonWidget>(text, [a] { w->act(a); });
         b->setBackgroundColor(c);
-        b->setBorderRadius(8);
+        b->setBorderRadius(radius::control);
         b->setPadding(10);
         b->setFlexGrow(1.0f);
         return b;
@@ -81,7 +81,7 @@ std::shared_ptr<Widget> buildRingWindow() {
     col->setPadding(22);
     w->card = std::make_shared<ContainerWidget>(col);
     w->card->setBackgroundColor(ThemeRole::Background, 0.98f);
-    w->card->setBorderRadius(16);
+    w->card->setBorderRadius(radius::card);
     w->card->setFixedSize(360, 214);
     w->card->setVisibility(false);
     g_see_ringing = [] { w->ask(); };

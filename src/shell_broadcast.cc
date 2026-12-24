@@ -106,8 +106,8 @@ static void showImeChoices(const ImChoices& l) {
         const bool on = i == l.selected_;
         const Color text = on ? th.onAccent : th.text;
         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-            label(std::to_string(i + 1), 12.0f, on ? text : dim), std::make_shared<Spacer>(10, 1),
-            label(r.text_, textSize(TextRole::Title), text), std::make_shared<Spacer>(12, 1), label(r.note_, 12.0f, on ? text : dim)});
+            label(std::to_string(i + 1), textSize(TextRole::Body), on ? text : dim), std::make_shared<Spacer>(10, 1),
+            label(r.text_, textSize(TextRole::Title), text), std::make_shared<Spacer>(12, 1), label(r.note_, textSize(TextRole::Body), on ? text : dim)});
         row->setCrossAxisAlignment(CrossAxisAlignment::Center);
         auto b = std::make_shared<ButtonWidget>(row, [i]() {
             if (g_shell_xbus)
@@ -124,7 +124,7 @@ static void showImeChoices(const ImChoices& l) {
     card->setGap(2.0f);
     card->setPadding(6.0f);
     card->setBackgroundColor(th.surface);
-    card->setBorderRadius(8.0f);
+    card->setBorderRadius(radius::card);
     OverlaySpec spec;
     spec.content = std::move(card);
     spec.anchor = overlay::Rect{l.x_, l.y_, 1.0f, l.height_ + 4.0f};

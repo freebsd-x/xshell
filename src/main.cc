@@ -460,10 +460,10 @@ int main() {
     // Square-ish box just wide enough for the 28px badge plus padding.
     start_btn->setFixedSize(48, 40);
     start_btn->setAccessibilityLabel(tr("Start"));
-    start_btn->setBorderRadius(8.0f);
+    start_btn->setBorderRadius(radius::control);
     auto start_place = std::make_shared<taskbar_theme::PlaceWidget>(start_btn);
 
-    auto clock_w = std::make_shared<TextWidget>("--:--", 16.0f);
+    auto clock_w = std::make_shared<TextWidget>("--:--", textSize(TextRole::Subtitle));
     clock_w->setColor(ThemeRole::Text);
     // clock_btn wraps clock_w; callback wired after cal_popover is built below
     auto clock_btn = std::make_shared<ButtonWidget>(clock_w, [](){});
@@ -638,7 +638,7 @@ int main() {
     const auto quick_level = [](const char* icon, const std::shared_ptr<SliderWidget>& slider, const std::shared_ptr<TextWidget>& says, const char* name) {
         slider->setFlexGrow(1.0f);
         slider->setAccessibilityLabel(tr(name));
-        auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{std::make_shared<TextWidget>(icon, 16.0f), slider, says});
+        auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{std::make_shared<TextWidget>(icon, textSize(TextRole::Subtitle)), slider, says});
         row->setGap(10);
         row->setCrossAxisAlignment(CrossAxisAlignment::Center);
         return row;
@@ -693,7 +693,7 @@ int main() {
     std::vector<std::shared_ptr<Widget>> pip_widgets;
     pip_widgets.reserve(kNumWorkspaces * 2 - 1);
     for (int i = 0; i < kNumWorkspaces; ++i) {
-        auto pip = std::make_shared<TextWidget>(std::to_string(i + 1), 12.0f);
+        auto pip = std::make_shared<TextWidget>(std::to_string(i + 1), textSize(TextRole::Body));
         pip->setColor(i == 0
             ? shellTheme().text
             : shellTheme().textSecondary);
@@ -853,7 +853,7 @@ int main() {
     action_center->setPadding(18);
     action_center->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     action_center->setBackgroundColor(ThemeRole::Background, 0.97f);
-    action_center->setBorderRadius(16);
+    action_center->setBorderRadius(radius::card);
     action_center->setFixedSize(352, 900);
     action_center->setStackAnchor(StackAnchor::BottomRight);
     action_center->setMargin(0, 14, 76, 0);          // over the taskbar

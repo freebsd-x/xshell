@@ -40,14 +40,14 @@ void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& 
     // Shows "⬆N" badge when N pkg updates are available; hidden when up-to-date.
     // Clicking launches AppManager so the user can review/apply updates.
     auto upd_count = std::make_shared<uint32_t>(0);
-    auto upd_badge_lbl = std::make_shared<TextWidget>("", 9.0f);
+    auto upd_badge_lbl = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     upd_badge_lbl->setColor(ThemeRole::OnAccent);
     auto upd_badge_box = std::make_shared<ContainerWidget>(upd_badge_lbl);
     upd_badge_box->setBackgroundColor(ThemeRole::AccentFill);
     upd_badge_box->setPadding(3);
     upd_badge_box->setVisibility(false);
     auto upd_icon_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(ICON_UPGRADE, 14.0f), upd_badge_box
+        std::make_shared<TextWidget>(ICON_UPGRADE, textSize(TextRole::Subtitle)), upd_badge_box
     });
     // Callback wired after apps list is populated (forward-declare first)
     ctx.updates_btn = std::make_shared<ButtonWidget>(upd_icon_row, [](){});

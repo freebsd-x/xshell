@@ -204,9 +204,9 @@ struct Start {
         r->setCrossAxisAlignment(CrossAxisAlignment::Center);
         if (go) {
             auto b = std::make_shared<ButtonWidget>(other, std::move(go));
-            b->setFontSize(12);
+            b->setFontSize(textSize(TextRole::Body));
             b->setPadding(7);
-            b->setBorderRadius(7);
+            b->setBorderRadius(radius::control);
             b->setBackgroundColor(kButton);
             b->setColor(kWhite);
             r->addChild(b);
@@ -278,7 +278,7 @@ struct Start {
         auto b = std::make_shared<ButtonWidget>(in, open);
         b->setFixedSize(w, h);
         b->setPadding(6);
-        b->setBorderRadius(9);
+        b->setBorderRadius(radius::control);
         b->setBackgroundColor(kNone);
         b->setAccessibilityLabel(says);
         if (line) line->addChild(b);
@@ -298,7 +298,7 @@ struct Start {
                 grid->addChild(line);
                 rows.emplace_back();
             }
-                        auto label = std::make_shared<TextWidget>(fitTo(a.name, kWide - 8, 12.0f), 12.0f);
+                        auto label = std::make_shared<TextWidget>(fitTo(a.name, kWide - 8, 12.0f), textSize(TextRole::Body));
             label->setColor(kWhite);
             auto in = std::make_shared<FlexColumn>(Widgets{picture(a, 40), std::make_shared<Spacer>(1, 7), label});
             in->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -322,13 +322,13 @@ struct Start {
             if (first.size() == 1) first[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(first[0])));
             if (first != letter) {
                 letter = first;
-                auto t = std::make_shared<TextWidget>(letter, 12.0f);
+                auto t = std::make_shared<TextWidget>(letter, textSize(TextRole::Body));
                 t->setColor(kDim);
                 t->setFontWeight(600);
                 t->setMargin(8, 0, 2, 8);
                 body->addChild(t);
             }
-            auto label = std::make_shared<TextWidget>(a.name, 14.0f);
+            auto label = std::make_shared<TextWidget>(a.name, textSize(TextRole::Subtitle));
             label->setColor(kWhite);
             auto in = std::make_shared<FlexRow>(Widgets{picture(a, 28), label, std::make_shared<Spacer>(1, 1, true)});
             in->setGap(12);
@@ -462,7 +462,7 @@ struct Start {
         const auto button = [&](const std::string& what, const std::string& says, Color c, std::function<void()> go) {
             auto b = std::make_shared<ButtonWidget>(what, std::move(go));
             b->setPadding(9);
-            b->setBorderRadius(8);
+            b->setBorderRadius(radius::control);
             b->setBackgroundColor(c);
             b->setColor(kWhite);
             b->setFontSize(textSize(TextRole::Body));
@@ -471,16 +471,16 @@ struct Start {
         };
         // A way out: its sign and its name, so it says what it does.
         const auto way = [&](const char* sign, const std::string& says, std::function<void()> go) {
-            auto icon = std::make_shared<TextWidget>(sign, 14.0f);
+            auto icon = std::make_shared<TextWidget>(sign, textSize(TextRole::Subtitle));
             icon->setColor(kWhite);
-            auto word = std::make_shared<TextWidget>(says, 12.0f);
+            auto word = std::make_shared<TextWidget>(says, textSize(TextRole::Body));
             word->setColor(kWhite);
             auto row = std::make_shared<FlexRow>(Widgets{icon, word});
             row->setGap(6);
             row->setCrossAxisAlignment(CrossAxisAlignment::Center);
             auto b = std::make_shared<ButtonWidget>(row, std::move(go));
             b->setPadding(8);
-            b->setBorderRadius(8);
+            b->setBorderRadius(radius::control);
             b->setBackgroundColor(kButton);
             b->setAccessibilityLabel(says);
             ways->addChild(b);
@@ -567,7 +567,7 @@ StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::fu
     s->window->setGap(12);
     s->window->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     s->window->setBackgroundColor(kCard);
-    s->window->setBorderRadius(16);
+    s->window->setBorderRadius(radius::card);
     s->window->setPadding(20);
     s->window->setFixedSize(640, 680);
     s->window->setStackAnchor(StackAnchor::BottomLeft);

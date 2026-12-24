@@ -19,9 +19,9 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     uint32_t looked = 0;              // for which question the printers were asked for
     bool     found = false, running = false;
 
-    std::shared_ptr<TextWidget>  title = std::make_shared<TextWidget>(fbx::xkit::tr("Print"), 17.0f);
-    std::shared_ptr<TextWidget>  what  = std::make_shared<TextWidget>("", 12.0f);
-    std::shared_ptr<TextWidget>  said  = std::make_shared<TextWidget>("", 12.0f);
+    std::shared_ptr<TextWidget>  title = std::make_shared<TextWidget>(fbx::xkit::tr("Print"), textSize(TextRole::Title));
+    std::shared_ptr<TextWidget>  what  = std::make_shared<TextWidget>("", textSize(TextRole::Body));
+    std::shared_ptr<TextWidget>  said  = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     std::shared_ptr<FlexColumn>  list  = std::make_shared<FlexColumn>();
     std::shared_ptr<FlexColumn>  body  = std::make_shared<FlexColumn>();
     std::shared_ptr<ScrollViewWidget> scroll = std::make_shared<ScrollViewWidget>(list);
@@ -60,7 +60,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         range->setOnSubmit([weak](const std::string&) { if (auto w = weak.lock()) w->answer(true); });
         cancel = std::make_shared<ButtonWidget>(fbx::xkit::tr("Cancel"), [weak] { if (auto w = weak.lock()) w->answer(false); });
         print = std::make_shared<ButtonWidget>(fbx::xkit::tr("Print"), [weak] { if (auto w = weak.lock()) w->answer(true); });
-        print->setBorderRadius(10);
+        print->setBorderRadius(radius::control);
         print->setBackgroundColor(ThemeRole::AccentFill);
         list->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
         list->setGap(3);
@@ -108,7 +108,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
             if (auto w = weak.lock()) { w->picked = i; w->chosen = true; w->state(); w->arrange(); }
         });
         button->setFixedSize(0, 30);
-        button->setBorderRadius(8);
+        button->setBorderRadius(radius::control);
         if (i == picked) button->setBackgroundColor(ThemeRole::AccentSubtle);
         else             button->setBackgroundColor(kRow);
         button->setAccessibilityLabel(i == picked ? fbx::xkit::trf("{0}, chosen", {label}) : label);

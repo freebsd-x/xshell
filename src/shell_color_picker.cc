@@ -108,7 +108,7 @@ ColorPickerWidgets buildColorPicker() {
     cp_panel_col->setGap(8);
     cp_panel_col->setPadding(12);
     {
-        auto title = std::make_shared<TextWidget>(ICON_PALETTE "  " + fbx::xkit::tr("Color Picker"), 14.0f);
+        auto title = std::make_shared<TextWidget>(ICON_PALETTE "  " + fbx::xkit::tr("Color Picker"), textSize(TextRole::Subtitle));
         title->setFontWeight(600); // SemiBold
         title->setColor(1.0f, 1.0f, 1.0f, 1.0f);
         cp_panel_col->addChild(title);

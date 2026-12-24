@@ -43,7 +43,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
                 static_cast<uint32_t>(ColorFilterOpcode::SetType),
                 {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
         });
-        (*ctx.cf_type_btns)[i]->setFontSize(10.0f);
+        (*ctx.cf_type_btns)[i]->setFontSize(textSize(TextRole::Caption));
         (*ctx.cf_type_btns)[i]->setFixedSize(58, 24);
         (*ctx.cf_type_btns)[i]->setBackgroundColor(ThemeRole::Surface);
     }
@@ -108,7 +108,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
 // show_osd helper are created here; the brightness/volume slider re-wiring that
 // fires the OSD stays in main() since it touches other panels' sliders.
 void buildOsdOverlayPanel(ShellContext& ctx) {
-    auto osd_icon      = std::make_shared<TextWidget>(ICON_VOLUME, 22.0f);
+    auto osd_icon      = std::make_shared<TextWidget>(ICON_VOLUME, textSize(TextRole::LargeTitle));
     auto osd_pct       = std::make_shared<TextWidget>("75%", textSize(TextRole::Body));
     osd_pct->setColor(ThemeRole::Text);
     auto osd_bar_fill  = std::make_shared<ContainerWidget>(nullptr);
@@ -192,7 +192,7 @@ void buildNightLightPanel(ShellContext& ctx) {
     ctx.nl_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         std::make_shared<TextWidget>(ICON_THERMOMETER, textSize(TextRole::Subtitle)),
         std::make_shared<Spacer>(8, 1),
-        std::make_shared<TextWidget>(tr("Night Light"), 12.0f),
+        std::make_shared<TextWidget>(tr("Night Light"), textSize(TextRole::Body)),
         std::make_shared<Spacer>(1, 1, true),
         ctx.nl_switch
     });

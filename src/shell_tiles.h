@@ -104,10 +104,10 @@ buildSliderTile(const char* service, uint32_t set_opcode, bool initial_on,
     h.slider->setFixedSize(140, 18);
     h.value_lbl = std::make_shared<TextWidget>(value_fmt(static_cast<uint32_t>(sinit)), 11.0f);
     h.value_lbl->setColor(ThemeRole::TextSecondary);
-    h.status_lbl = std::make_shared<TextWidget>("", 10.0f);
+    h.status_lbl = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     h.status_lbl->setColor(ThemeRole::Success);
     if (info_fmt) {
-        h.info_lbl = std::make_shared<TextWidget>("", 10.0f);
+        h.info_lbl = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
         h.info_lbl->setColor(ThemeRole::TextSecondary);
     }
 

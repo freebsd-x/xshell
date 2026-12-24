@@ -186,7 +186,7 @@ struct Snap {
         });
         b->setBackgroundColor(kNone);
         b->setPadding(4);
-        b->setBorderRadius(8);
+        b->setBorderRadius(radius::control);
         b->setAccessibilityLabel(w.title.empty() ? bar::keyOf(w) : w.title);
         return b;
     }
@@ -243,9 +243,9 @@ SnapWidgets buildSnap(std::function<const std::vector<bar::Win>&()> windows) {
         card->setVisibility(false);
     }
     s->panel->setBackgroundColor(kCard);
-    s->panel->setBorderRadius(10);
+    s->panel->setBorderRadius(radius::card);
     s->assist->setBackgroundColor(kAssist);
-    s->assist->setBorderRadius(8);
+    s->assist->setBorderRadius(radius::card);
     s->assist->setPadding(18);
     s->assist->setGap(12);
     s->keys->setVisibility(false);

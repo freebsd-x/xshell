@@ -124,7 +124,7 @@ struct Quick {
     static std::shared_ptr<ButtonWidget> small(const std::string& what, const std::string& says, std::function<void()> go) {
         auto b = std::make_shared<ButtonWidget>(tr(what), std::move(go));
         b->setPadding(8);
-        b->setBorderRadius(8);
+        b->setBorderRadius(radius::control);
         b->setBackgroundColor(kButton);
         b->setColor(kWhite);
                 b->setFontSize(textSize(TextRole::Body));
@@ -178,7 +178,7 @@ struct Quick {
     }
         void head(const std::string& english, const std::string& page, std::shared_ptr<Widget> other) {
         const std::string what = tr(english);
-        auto r = line({small(ICON_CHEVRON_LEFT, "Back", [this] { at = At::Home; show(); }), text(what, 16.0f), push()});
+        auto r = line({small(ICON_CHEVRON_LEFT, "Back", [this] { at = At::Home; show(); }), text(what, textSize(TextRole::Subtitle)), push()});
         if (other) r->addChild(std::move(other));
         r->addChild(small(ICON_SETTINGS, trf("{0} settings", {what}), [this, page] { settings(page); }));
         window->addChild(r);
@@ -193,7 +193,7 @@ struct Quick {
         std::vector<Tile*> some;
         if (editing) for (Tile& t : tiles) { if (has(t)) some.push_back(&t); }
         else for (const auto& id : chosen) if (Tile* t = tile(id); t && has(*t)) some.push_back(t);
-        if (editing) window->addChild(line({text(tr("Press those you want here"), 14.0f), push()}));
+        if (editing) window->addChild(line({text(tr("Press those you want here"), textSize(TextRole::Subtitle)), push()}));
         if (!editing) {             // (first: what's changed most, never scrolled to)
             window->addChild(parts.brightness);
             parts.volume->setFlexGrow(1.0f);
@@ -221,7 +221,7 @@ struct Quick {
     std::shared_ptr<Widget> one(Tile& t) {
         const bool arrow = t.more && !editing;
         t.sign = text(t.icon, textSize(TextRole::Title));
-        auto name = text(t.name, 11.5f);
+        auto name = text(t.name, textSize(TextRole::Caption));
         auto inside = std::make_shared<FlexColumn>(Widgets{t.sign, name});
         inside->setGap(4);
         inside->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -237,16 +237,16 @@ struct Quick {
         // The "›" (its list) is a third of the tile, as in Windows 11: a thin strip at
         // the edge made a tap for Wi-Fi's networks turn Wi-Fi off.
         t.shown->setFixedSize(arrow ? kWide - kMore - 2 : kWide, kHigh);
-        t.shown->setBorderRadius(10);
+        t.shown->setBorderRadius(radius::control);
         t.shown->setPadding(6);
         auto row = std::make_shared<FlexRow>(Widgets{t.shown});
         t.arrow.reset();
         if (arrow) {
             t.arrow = small(ICON_CHEVRON_RIGHT, trf("More about {0}", {t.name}), t.more);
             t.arrow->setFixedSize(kMore, kHigh);
-            t.arrow->setBorderRadius(10);
+            t.arrow->setBorderRadius(radius::control);
             t.arrow->setPadding(2);
-            t.arrow->setFontSize(12);
+            t.arrow->setFontSize(textSize(TextRole::Body));
             row->setGap(2);
             row->addChild(t.arrow);
         }
@@ -381,7 +381,7 @@ QuickWidgets buildQuick(QuickParts parts) {
     q->window->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     q->window->setPadding(18);
     q->window->setBackgroundColor(kCard);
-    q->window->setBorderRadius(16);
+    q->window->setBorderRadius(radius::card);
     q->window->setFixedSize(360, 0);              // (as tall as what's in it)
     q->window->setStackAnchor(StackAnchor::BottomRight);
     q->window->setMargin(0, 14, 76, 0);              // over the taskbar

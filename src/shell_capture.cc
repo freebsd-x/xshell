@@ -40,7 +40,7 @@ std::shared_ptr<TextWidget> text(const std::string& s, float size, Color c = kWh
 std::shared_ptr<ButtonWidget> button(const std::string& label, Color c, std::function<void()> press) {
     auto b = std::make_shared<ButtonWidget>(fbx::xkit::tr(label), std::move(press));   // (the words: the desktop's language)
     b->setPadding(8);
-    b->setBorderRadius(9);
+    b->setBorderRadius(radius::control);
     b->setBackgroundColor(c);
     return b;
 }
@@ -139,7 +139,7 @@ struct Capture {
     bool video = false, sound = true, microphone = false;
     uint32_t window = 0;
     std::shared_ptr<ButtonWidget> go;
-    std::shared_ptr<TextWidget> hint = text("", 12, kDim);
+    std::shared_ptr<TextWidget> hint = text("", textSize(TextRole::Body), kDim);
     std::map<uint32_t, std::shared_ptr<ButtonWidget>> tiles;
     float tall = 0, wide = 0;
 
@@ -160,7 +160,7 @@ struct Capture {
     void build() {
         for (const auto& c : {bar, counting, preview}) {
             c->setBackgroundColor(kCard);
-            c->setBorderRadius(14);
+            c->setBorderRadius(radius::card);
             c->setPadding(14);
             c->setGap(12);
             c->setVisibility(false);
@@ -242,7 +242,7 @@ struct Capture {
         add(row({choice("What to capture", {"Whole screen", "Window", "Area"}, part, 104, [this](int i) { part = i; }),
                  choice("Picture or video", {"Picture", "Video"}, video ? 1 : 0, 72, [this](int i) { video = i == 1 && !recording(); if (i == 1 && recording()) noteBusy(); }),
                  choice("When", {"Now", "3 s", "10 s"}, delay == 0 ? 0 : delay == 3 ? 1 : 2, 52, [this](int i) { delay = i == 0 ? 0 : i == 1 ? 3 : 10; })}, 32), 32);
-        if (video) add(row({onOff("The computer's sound", &sound), onOff("Microphone", &microphone), text(fbx::xkit::tr("Chromium's sound can't be recorded"), 12, kDim)}, 28), 28);
+        if (video) add(row({onOff("The computer's sound", &sound), onOff("Microphone", &microphone), text(fbx::xkit::tr("Chromium's sound can't be recorded"), textSize(TextRole::Body), kDim)}, 28), 28);
         go = button(video ? "Start Recording" : "Take Picture", kRed, [this] { start(); });
         if (!video) go->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
         go->setFixedSize(140, 34);
@@ -266,7 +266,7 @@ struct Capture {
             for (size_t k = i; k < std::min(most, i + across); ++k) {
                 const auto& w = all[k];
                 const float fit = std::min((kW - 16) / std::max(1.0f, w.w), (kH - 12) / std::max(1.0f, w.h));
-                auto name = text(w.title.size() > 24 ? cut(w.title, 22) : w.title, 12);
+                auto name = text(w.title.size() > 24 ? cut(w.title, 22) : w.title, textSize(TextRole::Body));
                 auto room = std::make_shared<FlexColumn>(Widgets{windowPicture(w.id, w.w * fit, w.h * fit)});
                 room->setFixedSize(kW - 12, kH - 8);
                 room->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -277,7 +277,7 @@ struct Capture {
                 auto b = std::make_shared<ButtonWidget>(c, [this, id = w.id] { window = id; ready(); want_go = true; });
                 b->setFixedSize(kW, kH + 24);
                 b->setPadding(6);
-                b->setBorderRadius(10);
+                b->setBorderRadius(radius::control);
                 b->setAccessibilityLabel(w.title);
                 tiles[w.id] = b;
                 line.push_back(b);
@@ -378,7 +378,7 @@ struct Capture {
     }
     void seen(const std::shared_ptr<Widget>& picture) {
         preview->clearChildren();
-        auto head = std::make_shared<FlexColumn>(Widgets{text(fbx::xkit::tr("Picture taken"), 14), text(fbx::xkit::tr("Saved in Pictures › Screenshots, and copied"), textSize(TextRole::Caption), kDim)});
+        auto head = std::make_shared<FlexColumn>(Widgets{text(fbx::xkit::tr("Picture taken"), textSize(TextRole::Subtitle)), text(fbx::xkit::tr("Saved in Pictures › Screenshots, and copied"), textSize(TextRole::Caption), kDim)});
         head->setGap(2);
         preview->addChild(head);
         float h = 28 + 34;

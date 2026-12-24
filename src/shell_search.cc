@@ -332,7 +332,7 @@ struct Search {
 
     // ── The rows ────────────────────────────────────────────────────────────
     void head(const std::string& name) {
-        auto t = std::make_shared<TextWidget>(fbx::xkit::tr(name), 10.0f);
+        auto t = std::make_shared<TextWidget>(fbx::xkit::tr(name), textSize(TextRole::Caption));
         t->setColor(ThemeRole::AccentText);
         t->setFontWeight(600);
         t->setMargin(results->children().empty() ? 0.0f : 10.0f, 0, 2, 8);
@@ -345,11 +345,11 @@ struct Search {
             picture->setFixedSize(22, 22);
             icon = picture;
         } else {
-            auto sign = std::make_shared<TextWidget>(h.icon, 16.0f);
+            auto sign = std::make_shared<TextWidget>(h.icon, textSize(TextRole::Subtitle));
             sign->setFixedSize(22, 0);
             icon = sign;
         }
-        auto name = std::make_shared<TextWidget>(h.name, 14.0f);
+        auto name = std::make_shared<TextWidget>(h.name, textSize(TextRole::Subtitle));
         name->setColor(kWhite);
         auto inside = std::make_shared<FlexRow>(Widgets{icon, name, std::make_shared<Spacer>(1, 1, true)});
         inside->setGap(10);
@@ -364,7 +364,7 @@ struct Search {
         auto b = std::make_shared<ButtonWidget>(inside, [this, at] { choose(at); });
         b->setBackgroundColor(kNone);
         b->setPadding(7);
-        b->setBorderRadius(8);
+        b->setBorderRadius(radius::control);
         b->setAccessibilityLabel(h.more.empty() ? h.name : h.name + ", " + h.more);
         rows.push_back({b, open, h.more.empty() ? h.name : h.name + ", " + h.more});
         if (h.pin.empty()) { results->addChild(b); return; }
@@ -392,7 +392,7 @@ SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const 
     s->pin = std::move(pin);
     s->input->setPlaceholder(ICON_SEARCH "  " + fbx::xkit::tr("Search apps, files, notes, people, settings…"));
     s->input->setFixedSize(0, 40);
-    s->input->setFontSize(16.0f);
+    s->input->setFontSize(textSize(TextRole::Subtitle));
     s->input->setOnChanged([s](const std::string& t) { s->changed(t); });
     s->input->setOnSubmit([s](const std::string&) { s->choose(s->chosen); });
     s->results->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
@@ -402,7 +402,7 @@ SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const 
     s->window = std::make_shared<FlexColumn>(Widgets{s->input, std::make_shared<Spacer>(1, 12), scroll});
     s->window->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     s->window->setBackgroundColor(ThemeRole::Background, 0.96f);
-    s->window->setBorderRadius(16);
+    s->window->setBorderRadius(radius::card);
     s->window->setPadding(20);
     s->window->setFixedSize(660, 560);
     s->window->setVisibility(false);

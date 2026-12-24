@@ -194,9 +194,9 @@ struct Board {
     bool adding = false;
 
     std::shared_ptr<FlexColumn> window, cards_col = std::make_shared<FlexColumn>();
-    std::shared_ptr<TextWidget> time_text = text("", 22, kWhite, 600), date_text = text("", textSize(TextRole::Body), kDim);
+    std::shared_ptr<TextWidget> time_text = text("", textSize(TextRole::LargeTitle), kWhite, 600), date_text = text("", textSize(TextRole::Body), kDim);
     std::shared_ptr<ButtonWidget> add_button, button;
-    std::shared_ptr<TextWidget> button_icon = text(ICON_APPS, 16, kWhite), button_temp = text("", textSize(TextRole::Body), kWhite);
+    std::shared_ptr<TextWidget> button_icon = text(ICON_APPS, textSize(TextRole::Subtitle), kWhite), button_temp = text("", textSize(TextRole::Body), kWhite);
     bool button_on = true;
 
     struct Card { Kind kind; std::shared_ptr<FlexColumn> box; std::shared_ptr<std::weak_ptr<RenderNode>> grip; float w = 0, h = 0; };
@@ -495,7 +495,7 @@ struct Board {
     }
 
     void showAdding() {
-        auto heading = text(tr("Choose the widgets on the board"), 14, kWhite, 600);
+        auto heading = text(tr("Choose the widgets on the board"), textSize(TextRole::Subtitle), kWhite, 600);
         cards_col->addChild(heading);
         for (Kind k : board::kAll) {
             const bool on = board::has(items, k);
@@ -512,7 +512,7 @@ struct Board {
             if (on) act->setBackgroundColor(kSoft);
             else    act->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
             act->setFixedSize(84, 32);
-            auto line = std::make_shared<FlexRow>(Widgets{text(iconOf(k), 20, kWhite), words, act});
+            auto line = std::make_shared<FlexRow>(Widgets{text(iconOf(k), textSize(TextRole::Title), kWhite), words, act});
             line->setGap(12);
             line->setPadding(12);
             line->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -560,7 +560,7 @@ struct Board {
         box->setFixedSize(w, h);
         if (i == current) box->setBackgroundColor(ThemeRole::AccentSubtle);
         else              box->setBackgroundColor(kCard);
-        box->setBorderRadius(14);
+        box->setBorderRadius(radius::card);
         box->setAccessibilityLabel(says(i));
         cards.push_back({it.kind, box, grip->node, w, h});
         return box;
@@ -626,12 +626,12 @@ struct Board {
             col->addChild(text(small ? day("%a %e %b", fbx::xkit::kMonthDay | fbx::xkit::kShortDay) : day("%A, %e %B", fbx::xkit::kMonthDay | fbx::xkit::kWeekday), small ? 14 : 16, kWhite, 600));
             const size_t most = small ? 2 : large ? 8 : 3;
             const auto next = board::upcoming(events, today(), minuteNow(), most);
-            if (!events_known) col->addChild(text("…", 12, kDim));
-            else if (next.empty()) col->addChild(text(tr(small ? "Nothing else" : "Nothing else this week"), 12, kDim));
+            if (!events_known) col->addChild(text("…", textSize(TextRole::Body), kDim));
+            else if (next.empty()) col->addChild(text(tr(small ? "Nothing else" : "Nothing else this week"), textSize(TextRole::Body), kDim));
             for (const auto& e : next) {
                 std::string when = e.all_day ? tr("All day") : hhmm(e.start);
                 if (e.day != today()) when = tr(e.day == today() + 1 ? "Tomorrow" : "Later") + (small ? "" : " " + when);
-                auto line = std::make_shared<FlexRow>(Widgets{[&] { auto t = text(when, textSize(TextRole::Caption), kWhite); t->setColor(ThemeRole::AccentText); return t; }(), text(shorten(e.title, small ? 12 : 34), 12, kWhite)});
+                auto line = std::make_shared<FlexRow>(Widgets{[&] { auto t = text(when, textSize(TextRole::Caption), kWhite); t->setColor(ThemeRole::AccentText); return t; }(), text(shorten(e.title, small ? 12 : 34), textSize(TextRole::Body), kWhite)});
                 line->setGap(8);
                 col->addChild(line);
             }
@@ -657,8 +657,8 @@ struct Board {
             return opens(col);
         }
         case Kind::Notes: {
-            if (!notes_known) col->addChild(text("…", 12, kDim));
-            else if (notes.empty()) col->addChild(text(tr("No notes yet"), 12, kDim));
+            if (!notes_known) col->addChild(text("…", textSize(TextRole::Body), kDim));
+            else if (notes.empty()) col->addChild(text(tr("No notes yet"), textSize(TextRole::Body), kDim));
             const size_t most = small ? 1 : large ? 4 : 2;
             for (size_t n = 0; n < std::min(most, notes.size()); ++n) {
                 const NoteEntry& e = notes[n];
@@ -699,7 +699,7 @@ struct Board {
         }
         case Kind::Music: {
             const std::string title = field(music.title_, sizeof(music.title_)), artist = field(music.artist_, sizeof(music.artist_));
-            auto words = std::make_shared<FlexColumn>(Widgets{text(title.empty() ? tr("Nothing playing") : shorten(title, small ? 14 : 34), 14, kWhite, 600)});
+            auto words = std::make_shared<FlexColumn>(Widgets{text(title.empty() ? tr("Nothing playing") : shorten(title, small ? 14 : 34), textSize(TextRole::Subtitle), kWhite, 600)});
             if (!artist.empty()) words->addChild(text(shorten(artist, small ? 16 : 40), textSize(TextRole::Caption), kDim));
             words->setGap(2);
             col->addChild(opens(words));
@@ -718,7 +718,7 @@ struct Board {
         case Kind::System: {
             live.bar_w = small ? inner - 4 : inner - 150;
             const auto line = [&](const std::string& what, std::shared_ptr<TextWidget>& value, std::shared_ptr<Widget>& bar) {
-                value = text("", 12, kWhite);
+                value = text("", textSize(TextRole::Body), kWhite);
                 auto fill = std::make_shared<FlexRow>(Widgets{});
                 fill->setBackgroundColor(ThemeRole::Accent);
                 fill->setBorderRadius(3);
@@ -735,7 +735,7 @@ struct Board {
                     both->setGap(3);
                     col->addChild(both);
                 } else {
-                    auto label = text(what, 12, kDim);
+                    auto label = text(what, textSize(TextRole::Body), kDim);
                     label->setFixedSize(90, 0);
                     value->setFixedSize(50, 0);
                     auto one = std::make_shared<FlexRow>(Widgets{label, track, value});
@@ -951,7 +951,7 @@ struct Board {
         window->setGap(14);
         window->setPadding(kPad);
         window->setBackgroundColor(kBoard);
-        window->setBorderRadius(16);
+        window->setBorderRadius(radius::card);
         window->setFixedSize(kWidth, 900);
         window->setStackAnchor(StackAnchor::BottomLeft);
         window->setMargin(0, 0, 76, kRest);             // over the taskbar

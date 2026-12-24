@@ -39,9 +39,9 @@ static void sayWifiProblem(const XBusMessage& r) {
 // former inline block.
 void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.qp_conn_w   = std::make_shared<TextWidget>(ICON_RING " " + tr("Not connected"), textSize(TextRole::Body));
-    ctx.qp_ip_w     = std::make_shared<TextWidget>("", 12.0f);
-    ctx.qp_signal_w = std::make_shared<TextWidget>("", 12.0f);
-    ctx.qp_bw_w     = std::make_shared<TextWidget>("", 12.0f);
+    ctx.qp_ip_w     = std::make_shared<TextWidget>("", textSize(TextRole::Body));
+    ctx.qp_signal_w = std::make_shared<TextWidget>("", textSize(TextRole::Body));
+    ctx.qp_bw_w     = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     ctx.qp_ip_w->setColor(ThemeRole::TextSecondary);
     ctx.qp_signal_w->setColor(ThemeRole::TextSecondary);
     ctx.qp_bw_w->setColor(ThemeRole::TextSecondary);
@@ -123,7 +123,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
 
                     auto name_lbl = std::make_shared<TextWidget>(
                         signalBars(net.signal_strength_) + "  " + ssid
-                        + (is_secure ? " " ICON_LOCK : ""), 12.0f);
+                        + (is_secure ? " " ICON_LOCK : ""), textSize(TextRole::Body));
                     name_lbl->setColor(is_active
                         ? ThemeRole::Success
                         : ThemeRole::Text);

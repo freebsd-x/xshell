@@ -145,7 +145,7 @@ struct Notices {
             auto group = std::make_shared<FlexColumn>();
             group->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
             group->setGap(6);
-            auto head = std::make_shared<FlexRow>(Widgets{label(app.empty() ? tr("Other programs") : tr(app), 12.0f, kDim, 600), std::make_shared<Spacer>(1, 1, true)});
+            auto head = std::make_shared<FlexRow>(Widgets{label(app.empty() ? tr("Other programs") : tr(app), textSize(TextRole::Body), kDim, 600), std::make_shared<Spacer>(1, 1, true)});
             head->setCrossAxisAlignment(CrossAxisAlignment::Center);
             head->setGap(6);
             if (!app.empty()) head->addChild(small(tr("Mute"), trf("Mute {0}", {tr(app)}), [app] {
@@ -185,7 +185,7 @@ struct Notices {
         card->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
         card->setGap(8);
         card->setPadding(10);
-        card->setBorderRadius(10);
+        card->setBorderRadius(radius::card);
         card->setBackgroundColor(ThemeRole::Surface, 0.97f);
         return card;
     }
@@ -225,7 +225,7 @@ struct Notices {
                 auto b = std::make_shared<ButtonWidget>(buttons[i].first, [this, number, does = buttons[i].second] { const auto act = does; take(number); act(); });
                 b->setFontSize(textSize(TextRole::Body));
                 b->setPadding(8);
-                b->setBorderRadius(7);
+                b->setBorderRadius(radius::control);
                 if (i == 0) b->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
                 else        b->setBackgroundColor(kButton);
                 b->setAccessibilityLabel(buttons[i].first + ": " + title);
@@ -343,7 +343,7 @@ void onNotices(std::function<void(uint32_t, const std::vector<std::string>&, con
 
 NoticeWidgets buildNotices() {
     Notices& n = notices();
-    n.none = label(tr("No notifications"), 14.0f, kDim);
+    n.none = label(tr("No notifications"), textSize(TextRole::Subtitle), kDim);
     n.cards->setGap(10);
     n.cards->setStackAnchor(StackAnchor::BottomRight);
     n.cards->setMargin(0, 14, 76, 0);                  // (over the taskbar)

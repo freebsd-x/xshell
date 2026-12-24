@@ -202,7 +202,7 @@ struct Bar {
         i.shown = std::make_shared<ButtonWidget>(inside, nullptr);
         i.shown->setFixedSize(kIcon, kHigh);
         i.shown->setPadding(3);
-        i.shown->setBorderRadius(9);
+        i.shown->setBorderRadius(radius::control);
         return i;
     }
 
@@ -427,7 +427,7 @@ struct Bar {
         b->setAccessibilityLabel(w.title);
         auto t = std::make_shared<FlexColumn>(Widgets{head, std::make_shared<Spacer>(1, 6), b});
         t->setPadding(10);
-        t->setBorderRadius(10);
+        t->setBorderRadius(radius::card);
         return t;
     }
     // Windows snapped together (#38): one picture of them as they share the screen; a
@@ -465,7 +465,7 @@ struct Bar {
         b->setAccessibilityLabel(trf("Snapped together: {0}", {names}));
         auto t = std::make_shared<FlexColumn>(Widgets{head, std::make_shared<Spacer>(1, 6), b});
         t->setPadding(10);
-        t->setBorderRadius(10);
+        t->setBorderRadius(radius::card);
         return t;
     }
     void show(size_t i) {
@@ -706,7 +706,7 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
     b->around = std::make_shared<IconRowWidget>(b->row, RowHandler{[b](float x, bool r) { b->press(x, r); }, [b](float x) { b->move(x); }, [b](float x) { b->release(x); }});
     for (const auto& card : {b->popup, b->switcher}) {
         card->setBackgroundColor(kCard);
-        card->setBorderRadius(14);
+        card->setBorderRadius(radius::card);
         card->setVisibility(false);
     }
     b->popup->setPadding(6);

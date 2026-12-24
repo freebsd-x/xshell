@@ -16,7 +16,7 @@ FileChooserWidgets buildFileChooser() {
     auto fc_filter_mime  = std::make_shared<std::string>("");
     auto fc_save_mode    = std::make_shared<bool>(false);
 
-    auto fc_title_w = std::make_shared<TextWidget>(fbx::xkit::tr("Open File"), 17.0f);
+    auto fc_title_w = std::make_shared<TextWidget>(fbx::xkit::tr("Open File"), textSize(TextRole::Title));
     fc_title_w->setColor(ThemeRole::Text);
 
     auto fc_path_w = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
@@ -26,7 +26,7 @@ FileChooserWidgets buildFileChooser() {
     // Rows take the panel's width: a long name shows whole, and a row is a big target.
     fc_list_col->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
 
-    auto fc_sel_w = std::make_shared<TextWidget>("", 12.0f);
+    auto fc_sel_w = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     fc_sel_w->setColor(ThemeRole::Success);
 
     auto fc_save_field = std::make_shared<TextInputWidget>("");
@@ -114,7 +114,7 @@ FileChooserWidgets buildFileChooser() {
                 auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                     std::make_shared<TextWidget>(icon, textSize(TextRole::Body)),
                     std::make_shared<Spacer>(6, 1),
-                    [&]{ auto w = std::make_shared<TextWidget>(label, 12.0f);
+                    [&]{ auto w = std::make_shared<TextWidget>(label, textSize(TextRole::Body));
                          w->setColor(ThemeRole::Text); return w; }(),
                     std::make_shared<Spacer>(1, 1, true)   // names start at the left
                 });
@@ -127,7 +127,7 @@ FileChooserWidgets buildFileChooser() {
                 auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
                     std::make_shared<TextWidget>(icon, textSize(TextRole::Body)),
                     std::make_shared<Spacer>(6, 1),
-                    [&]{ auto w = std::make_shared<TextWidget>(label, 12.0f);
+                    [&]{ auto w = std::make_shared<TextWidget>(label, textSize(TextRole::Body));
                          w->setColor(ThemeRole::Text); return w; }(),
                     std::make_shared<Spacer>(1, 1, true)   // names start at the left
                 });

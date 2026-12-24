@@ -30,7 +30,7 @@ ClipboardWidgets buildClipboardHistory() {
     // "Clear All" button placeholder — wired after xbus is available
     auto ch_clear_btn = std::make_shared<ButtonWidget>(fbx::xkit::tr("Clear"));
     ch_clear_btn->setFixedSize(52, 26);
-    ch_clear_btn->setFontSize(12.0f);
+    ch_clear_btn->setFontSize(textSize(TextRole::Body));
     ch_clear_btn->setBackgroundColor(ThemeRole::DangerFill);
     ch_hdr->addChild(ch_clear_btn);
 

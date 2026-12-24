@@ -69,7 +69,7 @@ struct Secure {
         row->setCrossAxisAlignment(CrossAxisAlignment::Center);
         auto b = std::make_shared<ButtonWidget>(row, std::move(go));
         b->setPadding(12);
-        b->setBorderRadius(8);
+        b->setBorderRadius(radius::control);
         b->setBackgroundColor(kButton);
         b->setAccessibilityLabel(says);
         card->addChild(b);
@@ -77,10 +77,10 @@ struct Secure {
     std::shared_ptr<ButtonWidget> button(const std::string& what, Color c, std::function<void()> go) {
         auto b = std::make_shared<ButtonWidget>(what, std::move(go));
         b->setPadding(11);
-        b->setBorderRadius(8);
+        b->setBorderRadius(radius::control);
         b->setBackgroundColor(c);
         b->setColor(kWhite);
-        b->setFontSize(14);
+        b->setFontSize(textSize(TextRole::Subtitle));
         b->setFlexGrow(1.0f);
         b->setAccessibilityLabel(what);
         return b;

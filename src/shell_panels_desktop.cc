@@ -23,11 +23,11 @@
 // mp_playing. The Prev/Next buttons stay builder-local (held by mp_btn_row).
 // Behaviour identical to the former inline block.
 void buildMediaPlaybackPanel(ShellContext& ctx) {
-    ctx.mp_title_lbl    = std::make_shared<TextWidget>(tr("Nothing playing"), 12.0f);
+    ctx.mp_title_lbl    = std::make_shared<TextWidget>(tr("Nothing playing"), textSize(TextRole::Body));
     ctx.mp_title_lbl->setColor(ThemeRole::Text);
-    ctx.mp_artist_lbl   = std::make_shared<TextWidget>("", 10.0f);
+    ctx.mp_artist_lbl   = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     ctx.mp_artist_lbl->setColor(ThemeRole::TextSecondary);
-    ctx.mp_progress_lbl = std::make_shared<TextWidget>("", 10.0f);
+    ctx.mp_progress_lbl = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     ctx.mp_progress_lbl->setColor(ThemeRole::TextSecondary);
 
     ctx.mp_playing = std::make_shared<bool>(false);
@@ -86,14 +86,14 @@ void buildMediaPlaybackPanel(ShellContext& ctx) {
 }
 
 void buildNotifBadgePanel(ShellContext& ctx) {
-    ctx.notif_badge_lbl = std::make_shared<TextWidget>("", 9.0f);
+    ctx.notif_badge_lbl = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     ctx.notif_badge_lbl->setColor(ThemeRole::OnDanger);
     ctx.notif_badge_box = std::make_shared<ContainerWidget>(ctx.notif_badge_lbl);
     ctx.notif_badge_box->setBackgroundColor(ThemeRole::DangerFill);
     ctx.notif_badge_box->setPadding(3);
     ctx.notif_badge_box->setVisibility(false);
     auto notif_bell_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(ICON_BELL, 14.0f), ctx.notif_badge_box
+        std::make_shared<TextWidget>(ICON_BELL, textSize(TextRole::Subtitle)), ctx.notif_badge_box
     });
     // Callback wired after action_center is created (see below)
     ctx.notif_tbar_btn = std::make_shared<ButtonWidget>(notif_bell_row, [](){});
@@ -126,7 +126,7 @@ void buildSystemTrayPanel(ShellContext& ctx) {
                         : ICON_RING_DOT;
                     std::string tooltip   = pg.entry_.tooltip_;
 
-                    auto icon_lbl = std::make_shared<TextWidget>(icon_text, 14.0f);
+                    auto icon_lbl = std::make_shared<TextWidget>(icon_text, textSize(TextRole::Subtitle));
                     icon_lbl->setColor(ThemeRole::Text);
 
                     auto btn = std::make_shared<ButtonWidget>(icon_lbl, [id]() {

@@ -42,7 +42,7 @@ struct Month {
     int day = today();                               // the one chosen, in the month shown
     std::vector<OnDay> events;
     std::shared_ptr<FlexColumn> all = std::make_shared<FlexColumn>(), grid = std::make_shared<FlexColumn>(), list = std::make_shared<FlexColumn>();
-    std::shared_ptr<TextWidget> title = text("", 14, kWhite), which = text("", textSize(TextRole::Body), kWhite);
+    std::shared_ptr<TextWidget> title = text("", textSize(TextRole::Subtitle), kWhite), which = text("", textSize(TextRole::Body), kWhite);
 
     static std::shared_ptr<TextWidget> text(const std::string& s, float size, Color c) {
         auto t = std::make_shared<TextWidget>(s, size);
@@ -112,7 +112,7 @@ struct Month {
             auto b = std::make_shared<ButtonWidget>(c, [this, one] { day = one; show(); });
             b->setFixedSize(kCell, 34);
             b->setPadding(3);
-            b->setBorderRadius(8);
+            b->setBorderRadius(radius::control);
             if (one == now)      b->setBackgroundColor(ThemeRole::AccentFill);
             else if (one == day) b->setBackgroundColor(kChosen);
             else                 b->setBackgroundColor(kNone);
@@ -129,7 +129,7 @@ struct Month {
         std::ranges::stable_sort(on, {}, [](const personal::Event* e) { return e->all_day ? -1 : e->start; });
         for (size_t i = 0; i < std::min(on.size(), kMost); ++i) {
             const auto& e = *on[i];
-            auto when = text(e.all_day ? tr("All day") : std::format("{:02}:{:02}", e.start / 60, e.start % 60), 12, kWhite);
+            auto when = text(e.all_day ? tr("All day") : std::format("{:02}:{:02}", e.start / 60, e.start % 60), textSize(TextRole::Body), kWhite);
             when->setColor(ThemeRole::AccentText);
             when->setFixedSize(54, 20);
             auto what = text(e.title.empty() ? tr("(no name)") : personal::cut(e.title, 38), textSize(TextRole::Body), kWhite);
@@ -138,7 +138,7 @@ struct Month {
             r->setGap(8);
             auto b = std::make_shared<ButtonWidget>(r, [] { if (g_close_notices) g_close_notices(); openIn("com.freebsdx.calendar", ""); });
             b->setPadding(5);
-            b->setBorderRadius(7);
+            b->setBorderRadius(radius::control);
             b->setBackgroundColor(kNone);
             b->setAccessibilityLabel(when->text() + " " + what->text());
             list->addChild(b);
@@ -156,8 +156,8 @@ CalendarWidgets buildCalendar() {
     const auto button = [](const char* icon, const char* says, std::function<void()> go) {
         auto b = std::make_shared<ButtonWidget>(icon, std::move(go));
         b->setPadding(6);
-        b->setFontSize(14);
-        b->setBorderRadius(7);
+        b->setFontSize(textSize(TextRole::Subtitle));
+        b->setBorderRadius(radius::control);
         b->setBackgroundColor(ThemeRole::Hover);
                 b->setAccessibilityLabel(tr(says));
         return b;

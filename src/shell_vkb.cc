@@ -64,7 +64,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
             std::string lbl = (vkb_sym || upper) ? k.hi : k.lo;
             uint32_t mods = (lbl == std::string(k.lo)) ? 0u : MOD_SHIFT;
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-                std::make_shared<TextWidget>(lbl, 14.0f)
+                std::make_shared<TextWidget>(lbl, textSize(TextRole::Subtitle))
             });
             card->setBackgroundColor(ThemeRole::SurfaceRaised);
             card->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -76,7 +76,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         }
         // Backspace
         auto bs_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(ICON_BACKSPACE, 16.0f)  // ⌫
+            std::make_shared<TextWidget>(ICON_BACKSPACE, textSize(TextRole::Subtitle))  // ⌫
         });
         bs_card->setBackgroundColor(ThemeRole::SurfaceRaised);
         bs_card->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -102,7 +102,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
                 mods2 = upper ? MOD_SHIFT : 0u;
             } else { lbl = ch; }
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-                std::make_shared<TextWidget>(lbl, 14.0f)
+                std::make_shared<TextWidget>(lbl, textSize(TextRole::Subtitle))
             });
             card->setBackgroundColor(ThemeRole::SurfaceRaised);
             card->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -145,7 +145,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
                 mods2 = upper ? MOD_SHIFT : 0u;
             } else { lbl = ch; }
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-                std::make_shared<TextWidget>(lbl, 14.0f)
+                std::make_shared<TextWidget>(lbl, textSize(TextRole::Subtitle))
             });
             card->setBackgroundColor(ThemeRole::SurfaceRaised);
             card->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -157,7 +157,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         }
         // Enter
         auto enter_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(ICON_ENTER, 16.0f)  // ↵
+            std::make_shared<TextWidget>(ICON_ENTER, textSize(TextRole::Subtitle))  // ↵
         });
         enter_card->setBackgroundColor(ThemeRole::Surface);
         enter_card->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -176,7 +176,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         std::vector<std::shared_ptr<Widget>> row4;
         // Left Shift
         auto lshift_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(vkb_shift ? ICON_SHIFT "ON" : ICON_SHIFT, 14.0f)  // ⇧
+            std::make_shared<TextWidget>(vkb_shift ? ICON_SHIFT "ON" : ICON_SHIFT, textSize(TextRole::Subtitle))  // ⇧
         });
         lshift_card->setBackgroundColor(vkb_shift
             ? ThemeRole::AccentSubtle
@@ -197,7 +197,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
                 mods2 = upper ? MOD_SHIFT : 0u;
             } else { lbl = ch; }
             auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-                std::make_shared<TextWidget>(lbl, 14.0f)
+                std::make_shared<TextWidget>(lbl, textSize(TextRole::Subtitle))
             });
             card->setBackgroundColor(ThemeRole::SurfaceRaised);
             card->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -245,7 +245,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         row5.push_back(sp(8));
         // 한/영: Korean or English, as the key on a Korean keyboard (in a text field).
         auto lang_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>("\uD55C/\uC601", 14.0f)
+            std::make_shared<TextWidget>("\uD55C/\uC601", textSize(TextRole::Subtitle))
         });
         lang_card->setBackgroundColor(ThemeRole::SurfaceRaised);
         lang_card->setMainAxisAlignment(MainAxisAlignment::Center);

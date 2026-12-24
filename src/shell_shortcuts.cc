@@ -6,10 +6,10 @@ ShortcutsWidgets buildShortcutsHelp() {
     // ── Keyboard shortcut help overlay (Super+/) ─────────────────────────────
     // Static table of all system shortcuts; toggled by ShortcutHelpToggle broadcast.
     auto make_sc_row = [](const std::string& key, const std::string& desc) {
-        auto key_lbl = std::make_shared<TextWidget>(key, 12.0f);
+        auto key_lbl = std::make_shared<TextWidget>(key, textSize(TextRole::Body));
         key_lbl->setColor(ThemeRole::AccentText);   // the keys, highlighted
         key_lbl->setFixedSize(180, 18);
-        auto desc_lbl = std::make_shared<TextWidget>(desc, 12.0f);
+        auto desc_lbl = std::make_shared<TextWidget>(desc, textSize(TextRole::Body));
         desc_lbl->setColor(ThemeRole::Text);
         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             key_lbl, std::make_shared<Spacer>(12, 1), desc_lbl
@@ -65,10 +65,10 @@ ShortcutsWidgets buildShortcutsHelp() {
             sc_col->addChild(make_sc_row(k, fbx::xkit::tr(d)));
     }
 
-    auto sc_title = std::make_shared<TextWidget>(fbx::xkit::tr("Keyboard Shortcuts"), 16.0f);
+    auto sc_title = std::make_shared<TextWidget>(fbx::xkit::tr("Keyboard Shortcuts"), textSize(TextRole::Subtitle));
     sc_title->setColor(ThemeRole::Text);
     auto sc_close_btn = std::make_shared<ButtonWidget>(ICON_CLOSE, [](){});
-    sc_close_btn->setFontSize(14.0f);
+    sc_close_btn->setFontSize(textSize(TextRole::Subtitle));
     sc_close_btn->setPadding(6);
 
     auto sc_header_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{

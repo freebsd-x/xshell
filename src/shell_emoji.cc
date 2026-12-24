@@ -64,7 +64,7 @@ struct Picker {
     std::shared_ptr<TextInputWidget> input = std::make_shared<TextInputWidget>();
     std::shared_ptr<FlexColumn> grid = std::make_shared<FlexColumn>(Widgets{}), window;
     std::shared_ptr<ScrollViewWidget> scroll;
-    std::shared_ptr<TextWidget> heading = std::make_shared<TextWidget>("", 12.0f), says = std::make_shared<TextWidget>("", 12.0f);
+    std::shared_ptr<TextWidget> heading = std::make_shared<TextWidget>("", textSize(TextRole::Body)), says = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     std::vector<std::shared_ptr<ButtonWidget>> tabs;
 
     std::vector<Emoji> all;
@@ -154,7 +154,7 @@ struct Picker {
             auto b = std::make_shared<ButtonWidget>(sign, [this, at = cells.size()] { choose(at); });
             b->setFixedSize(42, 42);
             b->setPadding(0);
-            b->setBorderRadius(8);
+            b->setBorderRadius(radius::control);
             b->setBackgroundColor(kNone);
             b->setAccessibilityLabel(std::string(e->name));
             row->addChild(b);
@@ -250,19 +250,19 @@ EmojiWidgets buildEmoji() {
     auto* p = new Picker;                        // (as long as the desktop runs)
     p->input->setPlaceholder(ICON_SEARCH "  " + fbx::xkit::tr("Search emoji and symbols…"));
     p->input->setFixedSize(0, 36);
-    p->input->setFontSize(14.0f);
+    p->input->setFontSize(textSize(TextRole::Subtitle));
     p->input->setOnChanged([p](const std::string& t) { p->typed = t; p->show(); });
     p->input->setOnSubmit([p](const std::string&) { p->choose(p->chosen); });
 
     auto tabs = std::make_shared<FlexRow>(Widgets{});
     tabs->setMainAxisAlignment(MainAxisAlignment::SpaceBetween);
     const auto tab = [&](const char* sign, std::string_view name) {
-        auto t = std::make_shared<TextWidget>(sign, 16.0f);
+        auto t = std::make_shared<TextWidget>(sign, textSize(TextRole::Subtitle));
         t->setColor(kWhite);
         auto b = std::make_shared<ButtonWidget>(t, [p, at = p->tabs.size()] { p->pick(at); });
         b->setFixedSize(34, 32);
         b->setPadding(0);
-        b->setBorderRadius(8);
+        b->setBorderRadius(radius::control);
         b->setBackgroundColor(kNone);
         b->setAccessibilityLabel(fbx::xkit::tr(name));
         tabs->addChild(b);
@@ -283,7 +283,7 @@ EmojiWidgets buildEmoji() {
     p->window->setGap(10);
     p->window->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
     p->window->setBackgroundColor(ThemeRole::Background, 0.97f);
-    p->window->setBorderRadius(16);
+    p->window->setBorderRadius(radius::card);
     p->window->setPadding(16);
     p->window->setFixedSize(440, 470);
     p->window->setStackAnchor(StackAnchor::BottomRight);

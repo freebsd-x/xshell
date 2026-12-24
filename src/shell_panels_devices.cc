@@ -55,7 +55,7 @@ static void ejectUsbDrive(uint32_t addr, const std::string& name, std::function<
 static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
     const auto it = g_eject_notes.find(addr);
     if (it == g_eject_notes.end()) return nullptr;
-    auto lbl = std::make_shared<TextWidget>(it->second, 10.0f);
+    auto lbl = std::make_shared<TextWidget>(it->second, textSize(TextRole::Caption));
     lbl->setColor(ThemeRole::Warning);
     return lbl;
 }
@@ -97,7 +97,7 @@ void buildAudioOutputPanel(ShellContext& ctx) {
                         // What it is (its icon), then its name.
                         auto btn = std::make_shared<ButtonWidget>(
                             std::string(audioDeviceIcon(pg.kind_)) + "  " + d.name_);
-                        btn->setFontSize(10.0f);
+                        btn->setFontSize(textSize(TextRole::Caption));
                         btn->setBackgroundColor(on ? ThemeRole::AccentFill : ThemeRole::Surface);
                         btn->onClick([path = std::string(d.path_), ra_weak]() {
                             if (!g_shell_xbus) return;
@@ -173,7 +173,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                             : std::string(dev.addr_.str_);
                         bool connected = dev.connected_ != 0;
 
-                        auto name_lbl = std::make_shared<TextWidget>(name, 12.0f);
+                        auto name_lbl = std::make_shared<TextWidget>(name, textSize(TextRole::Body));
                         name_lbl->setColor(connected
                             ? ThemeRole::Success
                             : ThemeRole::Text);
@@ -201,8 +201,8 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
 
                         auto rssi_lbl = dev.rssi_ > 0
                             ? std::make_shared<TextWidget>(
-                                std::format("{}%", dev.rssi_), 10.0f)
-                            : std::make_shared<TextWidget>("", 10.0f);
+                                std::format("{}%", dev.rssi_), textSize(TextRole::Caption))
+                            : std::make_shared<TextWidget>("", textSize(TextRole::Caption));
                         rssi_lbl->setColor(ThemeRole::TextSecondary);
 
                         auto row = std::make_shared<FlexRow>(
@@ -293,7 +293,7 @@ void buildWakeLockPanel(ShellContext& ctx) {
     ctx.wl_dur_cur    = std::make_shared<uint32_t>(0u);
     ctx.wl_dur_btns   = std::make_shared<std::array<std::shared_ptr<ButtonWidget>, kWakeLockDurCount>>();
     ctx.wl_switch     = std::make_shared<SwitchWidget>(false);
-    ctx.wl_status_lbl = std::make_shared<TextWidget>("", 10.0f);
+    ctx.wl_status_lbl = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     ctx.wl_status_lbl->setColor(ThemeRole::Warning);
 
     auto wl_dur_hl = [wl_dur_btns = ctx.wl_dur_btns, wl_dur_cur = ctx.wl_dur_cur,
@@ -430,7 +430,7 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
     // Shows "🔋75%" when discharging, "⚡75%" when charging, "⚡" when full/AC.
     // (a click is wired in main(): it opens Quick Settings)
     ctx.bat_btn = std::make_shared<ButtonWidget>(ICON_BATTERY, nullptr);
-    ctx.bat_btn->setFontSize(12.0f);
+    ctx.bat_btn->setFontSize(textSize(TextRole::Body));
     ctx.bat_btn->setPadding(6);
     ctx.bat_btn->setBackgroundColor(kTransparent);
     ctx.bat_btn->setBackgroundColor(kTransparent);
@@ -498,7 +498,7 @@ std::function<void(bool)> g_set_bat_saver;
 
 void buildBatterySaverPanel(ShellContext& ctx) {
     ctx.bat_saver_switch = std::make_shared<SwitchWidget>(false);
-    ctx.bat_saver_lbl    = std::make_shared<TextWidget>(tr("Battery Saver"), 12.0f);
+    ctx.bat_saver_lbl    = std::make_shared<TextWidget>(tr("Battery Saver"), textSize(TextRole::Body));
     ctx.bat_saver_lbl->setColor(ThemeRole::Text);
     ctx.bat_saver_switch->setOnChanged([bat_saver_lbl = ctx.bat_saver_lbl](bool on) {
         g_bat_saver = on;
@@ -554,7 +554,7 @@ void buildBatterySaverPanel(ShellContext& ctx) {
         }
     });
     ctx.bat_saver_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(ICON_BATTERY, 14.0f),
+        std::make_shared<TextWidget>(ICON_BATTERY, textSize(TextRole::Subtitle)),
         std::make_shared<Spacer>(8, 1),
         ctx.bat_saver_lbl,
         std::make_shared<Spacer>(1, 1, true),
