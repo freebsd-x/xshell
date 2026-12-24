@@ -22,7 +22,7 @@ ClipboardWidgets buildClipboardHistory() {
     ch_hdr->setPadding(14);
     ch_hdr->setGap(8);
 
-    auto ch_title = std::make_shared<TextWidget>(fbx::xkit::tr("Clipboard History"), 15.0f);
+    auto ch_title = std::make_shared<TextWidget>(fbx::xkit::tr("Clipboard History"), textSize(TextRole::Subtitle));
     ch_title->setColor(1.0f, 1.0f, 1.0f, 1.0f);
     ch_title->setFlexGrow(1.0f);
     ch_hdr->addChild(ch_title);
@@ -41,7 +41,7 @@ ClipboardWidgets buildClipboardHistory() {
 
     // Transform toolbar — operates on the last-tapped clipboard entry
     auto ch_selected_text = std::make_shared<std::string>();
-    auto ch_xform_status  = std::make_shared<TextWidget>("", 11.0f);
+    auto ch_xform_status  = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     ch_xform_status->setColor(ThemeRole::Success);
 
     auto make_xform_btn = [&](const std::string& label,
@@ -64,7 +64,7 @@ ClipboardWidgets buildClipboardHistory() {
             });
         btn->setFixedSize(0, 26);   // (as wide as its words: Korean ones are longer)
         btn->setPadding(8);
-        btn->setFontSize(11.0f);
+        btn->setFontSize(textSize(TextRole::Caption));
         btn->setBackgroundColor(ThemeRole::Surface);
         return btn;
     };
@@ -132,7 +132,7 @@ ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xb
         lc->clearChildren();
 
         if (ch_entries->empty()) {
-            auto empty_lbl = std::make_shared<TextWidget>(fbx::xkit::tr("No clipboard history"), 13.0f);
+            auto empty_lbl = std::make_shared<TextWidget>(fbx::xkit::tr("No clipboard history"), textSize(TextRole::Body));
             empty_lbl->setColor(ThemeRole::TextSecondary);
             empty_lbl->setPadding(16);
             lc->addChild(empty_lbl);
@@ -198,7 +198,7 @@ ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xb
                 auto row = std::make_shared<ButtonWidget>(preview, paste_and_close);
                 row->setFixedSize(0, 42);
                 row->setPadding(14);
-                row->setFontSize(13.0f);
+                row->setFontSize(textSize(TextRole::Body));
                 lc->addChild(row);
             }
         }

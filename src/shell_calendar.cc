@@ -42,7 +42,7 @@ struct Month {
     int day = today();                               // the one chosen, in the month shown
     std::vector<OnDay> events;
     std::shared_ptr<FlexColumn> all = std::make_shared<FlexColumn>(), grid = std::make_shared<FlexColumn>(), list = std::make_shared<FlexColumn>();
-    std::shared_ptr<TextWidget> title = text("", 14, kWhite), which = text("", 13, kWhite);
+    std::shared_ptr<TextWidget> title = text("", 14, kWhite), which = text("", textSize(TextRole::Body), kWhite);
 
     static std::shared_ptr<TextWidget> text(const std::string& s, float size, Color c) {
         auto t = std::make_shared<TextWidget>(s, size);
@@ -88,7 +88,7 @@ struct Month {
         grid->clearChildren();
         auto row = std::make_shared<FlexRow>();
                 for (int w = 0; w < 7; ++w) {
-            auto t = text(korean() ? std::string(kKoDays[w]) : std::string(kDays[w], 2), 11, kDim);
+            auto t = text(korean() ? std::string(kKoDays[w]) : std::string(kDays[w], 2), textSize(TextRole::Caption), kDim);
             t->setAlignment(Alignment::Center);
             t->setFixedSize(kCell, 20);
             row->addChild(t);
@@ -98,7 +98,7 @@ struct Month {
         for (int i = 0; i < before; ++i) row->addChild(std::make_shared<ContainerWidget>(kCell, 34.0f));
         for (int i = 0; i < count; ++i) {
             const int one = first + i;
-            auto number = text(std::to_string(i + 1), 13, kWhite);
+            auto number = text(std::to_string(i + 1), textSize(TextRole::Body), kWhite);
             if (one == now) number->setColor(ThemeRole::OnAccent);   // on the accent's fill
             number->setAlignment(Alignment::Center);
             auto mark = std::make_shared<ContainerWidget>(4.0f, 4.0f);       // something's on
@@ -132,7 +132,7 @@ struct Month {
             auto when = text(e.all_day ? tr("All day") : std::format("{:02}:{:02}", e.start / 60, e.start % 60), 12, kWhite);
             when->setColor(ThemeRole::AccentText);
             when->setFixedSize(54, 20);
-            auto what = text(e.title.empty() ? tr("(no name)") : personal::cut(e.title, 38), 13, kWhite);
+            auto what = text(e.title.empty() ? tr("(no name)") : personal::cut(e.title, 38), textSize(TextRole::Body), kWhite);
             what->setFlexGrow(1.0f);
             auto r = std::make_shared<FlexRow>(Widgets{when, what});
             r->setGap(8);
@@ -144,7 +144,7 @@ struct Month {
             list->addChild(b);
         }
         if (on.size() > kMost) list->addChild(text(trf("and {0} more", {std::to_string(on.size() - kMost)}), 12, kDim));
-        if (on.empty()) list->addChild(text(tr("Nothing on"), 13, kFar));
+        if (on.empty()) list->addChild(text(tr("Nothing on"), textSize(TextRole::Body), kFar));
         XApplication::requestFrame();
     }
 };

@@ -213,7 +213,7 @@ struct Capture {
     std::shared_ptr<Widget> onOff(const std::string& label, bool* what) {
         auto s = std::make_shared<SwitchWidget>(*what, [what](bool on) { *what = on; });
         s->setAccessibilityLabel(fbx::xkit::tr(label));
-        auto r = std::make_shared<FlexRow>(Widgets{s, text(fbx::xkit::tr(label), 13)});
+        auto r = std::make_shared<FlexRow>(Widgets{s, text(fbx::xkit::tr(label), textSize(TextRole::Body))});
         r->setGap(8);
         r->setCrossAxisAlignment(CrossAxisAlignment::Center);
         return r;
@@ -378,7 +378,7 @@ struct Capture {
     }
     void seen(const std::shared_ptr<Widget>& picture) {
         preview->clearChildren();
-        auto head = std::make_shared<FlexColumn>(Widgets{text(fbx::xkit::tr("Picture taken"), 14), text(fbx::xkit::tr("Saved in Pictures › Screenshots, and copied"), 11, kDim)});
+        auto head = std::make_shared<FlexColumn>(Widgets{text(fbx::xkit::tr("Picture taken"), 14), text(fbx::xkit::tr("Saved in Pictures › Screenshots, and copied"), textSize(TextRole::Caption), kDim)});
         head->setGap(2);
         preview->addChild(head);
         float h = 28 + 34;

@@ -53,7 +53,7 @@ struct Quick {
     At next = At::Home;                       // what it opens on (QuickWidgets::next)
 
     std::shared_ptr<FlexColumn> window = std::make_shared<FlexColumn>();
-    std::shared_ptr<TextWidget> battery = std::make_shared<TextWidget>("", 13.0f);
+    std::shared_ptr<TextWidget> battery = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     bool vpn = false, game = false, remote = false;
     bool remote_password = false;
 
@@ -127,7 +127,7 @@ struct Quick {
         b->setBorderRadius(8);
         b->setBackgroundColor(kButton);
         b->setColor(kWhite);
-                b->setFontSize(13);
+                b->setFontSize(textSize(TextRole::Body));
         b->setAccessibilityLabel(tr(says));
         return b;
     }
@@ -220,7 +220,7 @@ struct Quick {
     }
     std::shared_ptr<Widget> one(Tile& t) {
         const bool arrow = t.more && !editing;
-        t.sign = text(t.icon, 18.0f);
+        t.sign = text(t.icon, textSize(TextRole::Title));
         auto name = text(t.name, 11.5f);
         auto inside = std::make_shared<FlexColumn>(Widgets{t.sign, name});
         inside->setGap(4);

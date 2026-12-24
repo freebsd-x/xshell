@@ -38,7 +38,7 @@ static void sayWifiProblem(const XBusMessage& r) {
 // (they hit the card/broadcast/timer/OnConnect sites). Behaviour identical to the
 // former inline block.
 void buildNetworkWifiPanel(ShellContext& ctx) {
-    ctx.qp_conn_w   = std::make_shared<TextWidget>(ICON_RING " " + tr("Not connected"), 13.0f);
+    ctx.qp_conn_w   = std::make_shared<TextWidget>(ICON_RING " " + tr("Not connected"), textSize(TextRole::Body));
     ctx.qp_ip_w     = std::make_shared<TextWidget>("", 12.0f);
     ctx.qp_signal_w = std::make_shared<TextWidget>("", 12.0f);
     ctx.qp_bw_w     = std::make_shared<TextWidget>("", 12.0f);
@@ -47,8 +47,8 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.qp_bw_w->setColor(ThemeRole::TextSecondary);
 
     // Network speed sparklines
-    ctx.net_rx_spark_lbl = std::make_shared<TextWidget>(ICON_ARROW_DOWN " " ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1, 11.0f);
-    ctx.net_tx_spark_lbl = std::make_shared<TextWidget>(ICON_ARROW_UP " " ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1, 11.0f);
+    ctx.net_rx_spark_lbl = std::make_shared<TextWidget>(ICON_ARROW_DOWN " " ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1, textSize(TextRole::Caption));
+    ctx.net_tx_spark_lbl = std::make_shared<TextWidget>(ICON_ARROW_UP " " ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1 ICON_SPARK_1, textSize(TextRole::Caption));
     ctx.net_rx_spark_lbl->setFontFamily("monospace");
     ctx.net_tx_spark_lbl->setFontFamily("monospace");
     ctx.net_rx_spark_lbl->setColor(ThemeRole::Success);
@@ -59,7 +59,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     // Wi-Fi connect panel — shown inline when user taps "→" on a secured network.
     ctx.wifi_connect_col     = std::make_shared<FlexColumn>();
     auto wifi_selected_ssid  = std::make_shared<std::string>();
-    auto wifi_ssid_lbl       = std::make_shared<TextWidget>("", 11.0f);
+    auto wifi_ssid_lbl       = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     wifi_ssid_lbl->setColor(ThemeRole::AccentText);
     auto wifi_pass_input     = std::make_shared<TextInputWidget>();
     wifi_pass_input->setPlaceholder(tr("Password (empty if saved)"));

@@ -59,13 +59,13 @@ QuickNoteWidgets buildQuickNote() {
     }
 
     auto qn_save_btn = std::make_shared<ButtonWidget>(
-        std::make_shared<TextWidget>(fbx::xkit::tr("Save"), 13.0f), [](){});
+        std::make_shared<TextWidget>(fbx::xkit::tr("Save"), textSize(TextRole::Body)), [](){});
     qn_save_btn->setBackgroundColor(ThemeRole::AccentFill);
     qn_save_btn->setPadding(8);
     qn_save_btn->setFixedSize(80, 32);
 
     auto qn_clear_btn = std::make_shared<ButtonWidget>(
-        std::make_shared<TextWidget>(fbx::xkit::tr("New"), 13.0f), [](){});
+        std::make_shared<TextWidget>(fbx::xkit::tr("New"), textSize(TextRole::Body)), [](){});
     qn_clear_btn->setBackgroundColor(ThemeRole::Surface);
     qn_clear_btn->setPadding(8);
     qn_clear_btn->setFixedSize(60, 32);
@@ -79,11 +79,11 @@ QuickNoteWidgets buildQuickNote() {
     });
     qn_btn_row->setGap(4);
 
-    auto qn_hdr_lbl = std::make_shared<TextWidget>(fbx::xkit::tr("Quick Note"), 15.0f);
+    auto qn_hdr_lbl = std::make_shared<TextWidget>(fbx::xkit::tr("Quick Note"), textSize(TextRole::Subtitle));
     qn_hdr_lbl->setColor(ThemeRole::Text);
 
     auto qn_close_btn = std::make_shared<ButtonWidget>(
-        std::make_shared<TextWidget>(ICON_CLOSE, 13.0f), [](){});
+        std::make_shared<TextWidget>(ICON_CLOSE, textSize(TextRole::Body)), [](){});
     qn_close_btn->setBackgroundColor(kTransparent);
 
     auto qn_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{

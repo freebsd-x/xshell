@@ -67,7 +67,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
 
-    ctx.cf_intensity_val    = std::make_shared<TextWidget>("100%", 11.0f);
+    ctx.cf_intensity_val    = std::make_shared<TextWidget>("100%", textSize(TextRole::Caption));
     ctx.cf_intensity_val->setColor(ThemeRole::TextSecondary);
     ctx.cf_intensity_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
     ctx.cf_intensity_slider->setOnChanged([cf_intensity_val = ctx.cf_intensity_val](float v) {
@@ -109,7 +109,7 @@ void buildColorFilterPanel(ShellContext& ctx) {
 // fires the OSD stays in main() since it touches other panels' sliders.
 void buildOsdOverlayPanel(ShellContext& ctx) {
     auto osd_icon      = std::make_shared<TextWidget>(ICON_VOLUME, 22.0f);
-    auto osd_pct       = std::make_shared<TextWidget>("75%", 13.0f);
+    auto osd_pct       = std::make_shared<TextWidget>("75%", textSize(TextRole::Body));
     osd_pct->setColor(ThemeRole::Text);
     auto osd_bar_fill  = std::make_shared<ContainerWidget>(nullptr);
     osd_bar_fill->setBackgroundColor(ThemeRole::Text);
@@ -163,7 +163,7 @@ void buildOsdOverlayPanel(ShellContext& ctx) {
 // is identical to the former inline block.
 void buildNightLightPanel(ShellContext& ctx) {
     ctx.nl_switch   = std::make_shared<SwitchWidget>(false);
-    ctx.nl_temp_val = std::make_shared<TextWidget>("4000 K", 11.0f);
+    ctx.nl_temp_val = std::make_shared<TextWidget>("4000 K", textSize(TextRole::Caption));
     ctx.nl_temp_val->setColor(ThemeRole::TextSecondary);
     // Slider: 2700 K (warm amber) → 6500 K (neutral/cool)
     ctx.nl_slider = std::make_shared<SliderWidget>(4000.0f, 2700.0f, 6500.0f);
@@ -190,14 +190,14 @@ void buildNightLightPanel(ShellContext& ctx) {
     });
 
     ctx.nl_hdr_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(ICON_THERMOMETER, 15.0f),
+        std::make_shared<TextWidget>(ICON_THERMOMETER, textSize(TextRole::Subtitle)),
         std::make_shared<Spacer>(8, 1),
         std::make_shared<TextWidget>(tr("Night Light"), 12.0f),
         std::make_shared<Spacer>(1, 1, true),
         ctx.nl_switch
     });
     ctx.nl_slider_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(ICON_SUNSET, 15.0f),
+        std::make_shared<TextWidget>(ICON_SUNSET, textSize(TextRole::Subtitle)),
         std::make_shared<Spacer>(8, 1),
         ctx.nl_slider,
         std::make_shared<Spacer>(8, 1),
@@ -229,16 +229,16 @@ void buildNightLightPanel(ShellContext& ctx) {
     ctx.nl_sched_switch->setOnChanged([send_nl_schedule](bool) { send_nl_schedule(); });
 
     ctx.nl_sched_hdr = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(tr("Schedule"), 11.0f),
+        std::make_shared<TextWidget>(tr("Schedule"), textSize(TextRole::Caption)),
         std::make_shared<Spacer>(1, 1, true),
         ctx.nl_sched_switch
     });
     ctx.nl_sched_times = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(tr("From"), 11.0f),
+        std::make_shared<TextWidget>(tr("From"), textSize(TextRole::Caption)),
         std::make_shared<Spacer>(6, 1),
         ctx.nl_from_input,
         std::make_shared<Spacer>(12, 1),
-        std::make_shared<TextWidget>(tr("To"), 11.0f),
+        std::make_shared<TextWidget>(tr("To"), textSize(TextRole::Caption)),
         std::make_shared<Spacer>(6, 1),
         ctx.nl_to_input,
         std::make_shared<Spacer>(1, 1, true),

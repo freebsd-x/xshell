@@ -20,7 +20,7 @@ QuickControls buildQuickControls() {
     });
 
     // Brightness
-    auto qs_bright_val    = std::make_shared<TextWidget>("100%", 11.0f);
+    auto qs_bright_val    = std::make_shared<TextWidget>("100%", textSize(TextRole::Caption));
     auto qs_bright_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
     qs_bright_val->setColor(ThemeRole::TextSecondary);
     qs_bright_slider->setOnChanged([qs_bright_val](float v) {
@@ -34,7 +34,7 @@ QuickControls buildQuickControls() {
     });
 
     // Volume
-    auto qs_vol_val    = std::make_shared<TextWidget>("75%", 11.0f);
+    auto qs_vol_val    = std::make_shared<TextWidget>("75%", textSize(TextRole::Caption));
     auto qs_vol_slider = std::make_shared<SliderWidget>(75.0f, 0.0f, 100.0f);
     qs_vol_val->setColor(ThemeRole::TextSecondary);
     qs_vol_slider->setOnChanged([qs_vol_val](float v) {
@@ -81,7 +81,7 @@ QuickControls buildQuickControls() {
             std::format("{}%", kVolPresets[i]),
             [apply_vol_preset, pi]() { apply_vol_preset(pi); });
         btn->setFixedSize(58, 28);
-        btn->setFontSize(11.0f);
+        btn->setFontSize(textSize(TextRole::Caption));
         btn->setBackgroundColor(ThemeRole::Surface);
         (*vol_preset_btns)[i] = btn;
         vol_preset_row->addChild(btn);

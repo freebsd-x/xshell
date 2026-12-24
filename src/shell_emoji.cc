@@ -149,7 +149,7 @@ struct Picker {
                 row->setGap(2);
                 grid->addChild(row);
             }
-            auto sign = std::make_shared<TextWidget>(std::string(e->sign), 24.0f);
+            auto sign = std::make_shared<TextWidget>(std::string(e->sign), textSize(TextRole::LargeTitle));
             sign->setColor(kWhite);
             auto b = std::make_shared<ButtonWidget>(sign, [this, at = cells.size()] { choose(at); });
             b->setFixedSize(42, 42);

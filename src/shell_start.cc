@@ -197,7 +197,7 @@ struct Start {
     void open(const std::string& exec) { close(); launchApp(exec); }
 
     std::shared_ptr<Widget> head(const std::string& what, const std::string& other = "", std::function<void()> go = nullptr) {
-        auto t = std::make_shared<TextWidget>(what, 13.0f);
+        auto t = std::make_shared<TextWidget>(what, textSize(TextRole::Body));
         t->setColor(kWhite);
         t->setFontWeight(600);
         auto r = std::make_shared<FlexRow>(Widgets{t, std::make_shared<Spacer>(1, 1, true)});
@@ -240,7 +240,7 @@ struct Start {
         body->addChild(std::make_shared<Spacer>(1, 10));
         body->addChild(head(fbx::xkit::tr("Used lately")));
         if (files.empty()) {
-            auto t = std::make_shared<TextWidget>(fbx::xkit::tr("Files you open come here."), 13.0f);
+            auto t = std::make_shared<TextWidget>(fbx::xkit::tr("Files you open come here."), textSize(TextRole::Body));
             t->setColor(kDim);
             t->setMargin(2, 0, 0, 4);
             body->addChild(t);
@@ -253,9 +253,9 @@ struct Start {
                 body->addChild(line);
                 rows.emplace_back();
             }
-            auto sign = std::make_shared<TextWidget>(ICON_FILE, 18.0f);
+            auto sign = std::make_shared<TextWidget>(ICON_FILE, textSize(TextRole::Title));
             sign->setColor(kDim);
-            auto what = std::make_shared<TextWidget>(cutTo(files[i].first, 30), 13.0f);
+            auto what = std::make_shared<TextWidget>(cutTo(files[i].first, 30), textSize(TextRole::Body));
             what->setColor(kWhite);
             auto where = std::make_shared<TextWidget>(cutTo(folderOf(files[i].second), 34), 11.0f);
             where->setColor(kDim);
@@ -307,7 +307,7 @@ struct Start {
             if (i == held) b->setBackgroundColor(kLit);
         }
         if (pinned.empty()) {
-            auto t = std::make_shared<TextWidget>(loaded ? fbx::xkit::tr("Nothing is pinned. In All apps, press an app with the right button.") : std::string(), 13.0f);
+            auto t = std::make_shared<TextWidget>(loaded ? fbx::xkit::tr("Nothing is pinned. In All apps, press an app with the right button.") : std::string(), textSize(TextRole::Body));
             t->setColor(kDim);
             grid->addChild(t);
         }
@@ -465,7 +465,7 @@ struct Start {
             b->setBorderRadius(8);
             b->setBackgroundColor(c);
             b->setColor(kWhite);
-            b->setFontSize(13);
+            b->setFontSize(textSize(TextRole::Body));
             b->setAccessibilityLabel(says);
             line->addChild(b);
         };
@@ -485,7 +485,7 @@ struct Start {
             b->setAccessibilityLabel(says);
             ways->addChild(b);
         };
-        auto who = std::make_shared<TextWidget>(ask ? std::string(ask) : name, 13.0f);
+        auto who = std::make_shared<TextWidget>(ask ? std::string(ask) : name, textSize(TextRole::Body));
         who->setColor(kWhite);
         if (!ask) line->addChild(fbx::xkit::signin::face(login, name, 28));   // (the picture chosen in Settings > Accounts)
         line->addChild(who);
@@ -552,7 +552,7 @@ StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::fu
     }
     s->input->setPlaceholder(ICON_SEARCH "  " + fbx::xkit::tr("Search apps, files, notes, people, settings…"));
     s->input->setFixedSize(0, 40);
-    s->input->setFontSize(15.0f);
+    s->input->setFontSize(textSize(TextRole::Subtitle));
     s->input->setOnChanged([s](const std::string& t) { if (!t.empty()) { s->close(); s->search(t); } });
     s->input->setOnSubmit([s](const std::string&) { s->enter(); });
     s->grid->setGap(kGap);

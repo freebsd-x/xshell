@@ -123,7 +123,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         std::vector<std::shared_ptr<Widget>> row3;
         // Caps Lock
         auto caps_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(vkb_caps ? ICON_CAPS_LOCK "ON" : ICON_CAPS_LOCK, 13.0f)  // ⇪
+            std::make_shared<TextWidget>(vkb_caps ? ICON_CAPS_LOCK "ON" : ICON_CAPS_LOCK, textSize(TextRole::Body))  // ⇪
         });
         caps_card->setBackgroundColor(vkb_caps
             ? shellTheme().accentSubtle
@@ -212,7 +212,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
 
         // ── Row 5: Sym toggle, Space, Hide ───────────────────────────────────
         auto sym_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(vkb_sym ? "ABC" : "!@#", 13.0f)
+            std::make_shared<TextWidget>(vkb_sym ? "ABC" : "!@#", textSize(TextRole::Body))
         });
         sym_card->setBackgroundColor(vkb_sym
             ? shellTheme().accentSubtle
@@ -222,7 +222,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         sym_card->setFixedSize(90, 50);
 
         auto space_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(fbx::xkit::tr("SPACE"), 13.0f)
+            std::make_shared<TextWidget>(fbx::xkit::tr("SPACE"), textSize(TextRole::Body))
         });
         space_card->setBackgroundColor(ThemeRole::SurfaceRaised);
         space_card->setMainAxisAlignment(MainAxisAlignment::Center);
@@ -230,7 +230,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         space_card->setFixedSize(520, 50);
 
         auto hide_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-            std::make_shared<TextWidget>(ICON_KEYBOARD ICON_SMALL_DOWN, 13.0f)  // ⌨▾
+            std::make_shared<TextWidget>(ICON_KEYBOARD ICON_SMALL_DOWN, textSize(TextRole::Body))  // ⌨▾
         });
         hide_card->setBackgroundColor(ThemeRole::SurfaceRaised);
         hide_card->setMainAxisAlignment(MainAxisAlignment::Center);

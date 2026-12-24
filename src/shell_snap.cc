@@ -67,7 +67,7 @@ struct Snap {
             const snaps::Rect t = snaps::tileAt(here, i);
             auto tile = std::make_shared<ContainerWidget>(t.w, t.h);
             tile->setBackgroundColor(kTile);
-            tile->setBorderRadius(6);
+            tile->setBorderRadius(radius::control);
             tile->setStackAnchor(StackAnchor::TopLeft);
             tile->setMargin(t.y, 0, 0, t.x);
             parts.push_back(tile);
@@ -152,7 +152,7 @@ struct Snap {
         const float wide = std::min(240.0f, (room_w - static_cast<float>(across - 1) * kGap) / static_cast<float>(across));
         const float high = wide * 0.62f, tile_h = high + 30.0f;
         const auto rows = static_cast<size_t>(std::max(1.0f, std::floor((room_h + kGap) / (tile_h + kGap))));
-        auto title = std::make_shared<TextWidget>(fbx::xkit::tr("Choose a window to put here"), 15.0f);
+        auto title = std::make_shared<TextWidget>(fbx::xkit::tr("Choose a window to put here"), textSize(TextRole::Subtitle));
         title->setColor(kWhite);
         assist->clearChildren();
         assist->addChild(title);

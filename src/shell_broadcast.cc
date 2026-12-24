@@ -107,7 +107,7 @@ static void showImeChoices(const ImChoices& l) {
         const Color text = on ? th.onAccent : th.text;
         auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
             label(std::to_string(i + 1), 12.0f, on ? text : dim), std::make_shared<Spacer>(10, 1),
-            label(r.text_, 18.0f, text), std::make_shared<Spacer>(12, 1), label(r.note_, 12.0f, on ? text : dim)});
+            label(r.text_, textSize(TextRole::Title), text), std::make_shared<Spacer>(12, 1), label(r.note_, 12.0f, on ? text : dim)});
         row->setCrossAxisAlignment(CrossAxisAlignment::Center);
         auto b = std::make_shared<ButtonWidget>(row, [i]() {
             if (g_shell_xbus)
@@ -119,7 +119,7 @@ static void showImeChoices(const ImChoices& l) {
         list.push_back(b);
     }
     if (l.pages_ > 1)
-        list.push_back(label(std::to_string(l.page_ + 1) + " / " + std::to_string(l.pages_), 11.0f, dim));
+        list.push_back(label(std::to_string(l.page_ + 1) + " / " + std::to_string(l.pages_), textSize(TextRole::Caption), dim));
     auto card = std::make_shared<FlexColumn>(std::move(list));
     card->setGap(2.0f);
     card->setPadding(6.0f);

@@ -194,9 +194,9 @@ struct Board {
     bool adding = false;
 
     std::shared_ptr<FlexColumn> window, cards_col = std::make_shared<FlexColumn>();
-    std::shared_ptr<TextWidget> time_text = text("", 22, kWhite, 600), date_text = text("", 13, kDim);
+    std::shared_ptr<TextWidget> time_text = text("", 22, kWhite, 600), date_text = text("", textSize(TextRole::Body), kDim);
     std::shared_ptr<ButtonWidget> add_button, button;
-    std::shared_ptr<TextWidget> button_icon = text(ICON_APPS, 16, kWhite), button_temp = text("", 13, kWhite);
+    std::shared_ptr<TextWidget> button_icon = text(ICON_APPS, 16, kWhite), button_temp = text("", textSize(TextRole::Body), kWhite);
     bool button_on = true;
 
     struct Card { Kind kind; std::shared_ptr<FlexColumn> box; std::shared_ptr<std::weak_ptr<RenderNode>> grip; float w = 0, h = 0; };
@@ -475,7 +475,7 @@ struct Board {
         live = {};
         if (adding) { showAdding(); XApplication::requestFrame(); return; }
         if (items.empty()) {
-            auto none = text(tr("No widgets. Choose Add widgets to put some here."), 13, kDim);
+            auto none = text(tr("No widgets. Choose Add widgets to put some here."), textSize(TextRole::Body), kDim);
             none->setMargin(20, 0, 0, 0);
             cards_col->addChild(none);
         }
@@ -517,7 +517,7 @@ struct Board {
             line->setPadding(12);
             line->setCrossAxisAlignment(CrossAxisAlignment::Center);
             line->setBackgroundColor(kCard);
-            line->setBorderRadius(12);
+            line->setBorderRadius(radius::card);
             line->setFixedSize(kFull, 0);
             cards_col->addChild(line);
         }
@@ -530,7 +530,7 @@ struct Board {
         const float w = it.size == Size::Small ? kHalf : kFull, h = it.size == Size::Large ? 2 * kUnit + kGap : kUnit;
         const float inner = w - 2 * kCardPad;
         auto name = text(tr(board::nameOf(it.kind)), 12, kDim);
-        auto top_words = std::make_shared<FlexRow>(Widgets{text(iconOf(it.kind), 13, kDim), name, grow()});
+        auto top_words = std::make_shared<FlexRow>(Widgets{text(iconOf(it.kind), textSize(TextRole::Body), kDim), name, grow()});
         top_words->setGap(7);
         top_words->setCrossAxisAlignment(CrossAxisAlignment::Center);
         auto grip = std::make_shared<GripWidget>(top_words, Grip{
@@ -582,8 +582,8 @@ struct Board {
         switch (it.kind) {
         case Kind::Weather: {
             if (!weather) {
-                col->addChild(text(tr("The weather isn't known yet."), 13, kWhite));
-                col->addChild(text(tr(small ? "Open Weather" : "Open Weather to choose your place"), 11, kDim));
+                col->addChild(text(tr("The weather isn't known yet."), textSize(TextRole::Body), kWhite));
+                col->addChild(text(tr(small ? "Open Weather" : "Open Weather to choose your place"), textSize(TextRole::Caption), kDim));
                 return opens(col);
             }
             const WeatherCondition& c = *weather;
@@ -594,14 +594,14 @@ struct Board {
             now->setCrossAxisAlignment(CrossAxisAlignment::Center);
             if (!small) {
                 const int feels_f = c.feels_c_ * 9 / 5 + 32;
-                auto side = std::make_shared<FlexColumn>(Widgets{text(shorten(cond, 26), 13, kWhite),
+                auto side = std::make_shared<FlexColumn>(Widgets{text(shorten(cond, 26), textSize(TextRole::Body), kWhite),
                     text(fbx::xkit::trf("Feels like {0}", {board::degrees(c.feels_c_, feels_f, fahrenheit)}), 11, kDim)});
                 side->setGap(2);
                 side->setMargin(0, 0, 0, 10);
                 now->addChild(side);
             }
             col->addChild(now);
-            col->addChild(text(shorten(small ? cond : city, small ? 16 : 40), 11, kDim));
+            col->addChild(text(shorten(small ? cond : city, small ? 16 : 40), textSize(TextRole::Caption), kDim));
             if (small) return opens(col);
             const size_t show_days = std::min<size_t>(days.size(), large ? 3 : 3);
             if (show_days && (large || room > 90)) {
@@ -610,8 +610,8 @@ struct Board {
                 for (size_t d = 0; d < show_days; ++d) {
                     const WeatherForecastDay& day = days[d];
                     const std::string label = d == 0 ? tr("Today") : d == 1 ? tr("Tomorrow") : shorten(field(day.date_, sizeof(day.date_)), 10);
-                    auto one = std::make_shared<FlexColumn>(Widgets{text(label, 11, kDim), text(field(day.icon_, sizeof(day.icon_)), 18, kWhite),
-                        text(board::degrees(day.max_c_, day.max_f_, fahrenheit) + " " + board::degrees(day.min_c_, day.min_f_, fahrenheit), 11, kWhite)});
+                    auto one = std::make_shared<FlexColumn>(Widgets{text(label, textSize(TextRole::Caption), kDim), text(field(day.icon_, sizeof(day.icon_)), 18, kWhite),
+                        text(board::degrees(day.max_c_, day.max_f_, fahrenheit) + " " + board::degrees(day.min_c_, day.min_f_, fahrenheit), textSize(TextRole::Caption), kWhite)});
                     one->setGap(2);
                     one->setFixedSize((inner - 16) / 3, 0);
                     row->addChild(one);
@@ -631,7 +631,7 @@ struct Board {
             for (const auto& e : next) {
                 std::string when = e.all_day ? tr("All day") : hhmm(e.start);
                 if (e.day != today()) when = tr(e.day == today() + 1 ? "Tomorrow" : "Later") + (small ? "" : " " + when);
-                auto line = std::make_shared<FlexRow>(Widgets{[&] { auto t = text(when, 11, kWhite); t->setColor(ThemeRole::AccentText); return t; }(), text(shorten(e.title, small ? 12 : 34), 12, kWhite)});
+                auto line = std::make_shared<FlexRow>(Widgets{[&] { auto t = text(when, textSize(TextRole::Caption), kWhite); t->setColor(ThemeRole::AccentText); return t; }(), text(shorten(e.title, small ? 12 : 34), 12, kWhite)});
                 line->setGap(8);
                 col->addChild(line);
             }
@@ -641,16 +641,16 @@ struct Board {
             auto here = text(stamp("%H:%M"), small ? 26 : 30, kWhite, 600);
             live.clocks.emplace_back(here, -1);
             col->addChild(here);
-            if (cities.empty()) { col->addChild(text(tr(small ? "Add cities in Clock" : "Choose cities in Clock to see them here"), 11, kDim)); return opens(col); }
+            if (cities.empty()) { col->addChild(text(tr(small ? "Add cities in Clock" : "Choose cities in Clock to see them here"), textSize(TextRole::Caption), kDim)); return opens(col); }
             const size_t most = small ? 1 : large ? kMostCities : 3;
             const int64_t now = std::time(nullptr);
             const int here_offset = static_cast<int>(localNow().tm_gmtoff);
             for (size_t c = 0; c < std::min(most, cities.size()); ++c) {
                 const int off = cities[c].z.offset(now);
-                auto t = text(board::clockAt(now, off, false), 13, kWhite, 600);
+                auto t = text(board::clockAt(now, off, false), textSize(TextRole::Body), kWhite, 600);
                 live.clocks.emplace_back(t, static_cast<int>(c));
                 auto line = std::make_shared<FlexRow>(Widgets{text(shorten(board::cityOf(cities[c].zone), small ? 9 : 18), 12, kDim), grow(), t});
-                if (!small) line->addChild(text("  " + board::dayThere(now, off, here_offset), 11, kDim));
+                if (!small) line->addChild(text("  " + board::dayThere(now, off, here_offset), textSize(TextRole::Caption), kDim));
                 line->setFixedSize(inner, 0);
                 col->addChild(line);
             }
@@ -665,8 +665,8 @@ struct Board {
                 std::string title = field(e.title_, sizeof(e.title_));
                 const std::string body = field(e.body_, sizeof(e.body_));
                 if (title.empty()) title = body.empty() ? tr("Untitled") : body;
-                auto words = std::make_shared<FlexColumn>(Widgets{text(shorten(title, small ? 14 : 36), 13, kWhite)});
-                if (!small && !body.empty() && body != title) words->addChild(text(shorten(body, 44), 11, kDim));
+                auto words = std::make_shared<FlexColumn>(Widgets{text(shorten(title, small ? 14 : 36), textSize(TextRole::Body), kWhite)});
+                if (!small && !body.empty() && body != title) words->addChild(text(shorten(body, 44), textSize(TextRole::Caption), kDim));
                 words->setGap(2);
                 auto b = std::make_shared<ButtonWidget>(words, [this, id = e.id_] { launch("com.freebsdx.notes", "note:" + std::to_string(id)); });
                 b->setBackgroundColor(kSoft);
@@ -684,8 +684,8 @@ struct Board {
         }
         case Kind::Photos: {
             if (photo.px.empty()) {
-                col->addChild(text(photo_none ? tr("No pictures yet") : "…", 13, kWhite));
-                if (photo_none) col->addChild(text(tr(small ? "Put some in Pictures" : "Pictures in your Pictures folder are shown here"), 11, kDim));
+                col->addChild(text(photo_none ? tr("No pictures yet") : "…", textSize(TextRole::Body), kWhite));
+                if (photo_none) col->addChild(text(tr(small ? "Put some in Pictures" : "Pictures in your Pictures folder are shown here"), textSize(TextRole::Caption), kDim));
                 return opens(col);
             }
             const float most_w = inner, most_h = std::max(20.0f, room - (small ? 0 : 18));
@@ -700,7 +700,7 @@ struct Board {
         case Kind::Music: {
             const std::string title = field(music.title_, sizeof(music.title_)), artist = field(music.artist_, sizeof(music.artist_));
             auto words = std::make_shared<FlexColumn>(Widgets{text(title.empty() ? tr("Nothing playing") : shorten(title, small ? 14 : 34), 14, kWhite, 600)});
-            if (!artist.empty()) words->addChild(text(shorten(artist, small ? 16 : 40), 11, kDim));
+            if (!artist.empty()) words->addChild(text(shorten(artist, small ? 16 : 40), textSize(TextRole::Caption), kDim));
             words->setGap(2);
             col->addChild(opens(words));
             auto play = std::make_shared<ButtonWidget>(music.is_playing_ ? ICON_PAUSE : ICON_PLAY, [this] {
@@ -729,7 +729,7 @@ struct Board {
                 track->setBorderRadius(3);
                 track->setFixedSize(live.bar_w, 6);
                 if (small) {
-                    auto two = std::make_shared<FlexRow>(Widgets{text(what, 11, kDim), grow(), value});
+                    auto two = std::make_shared<FlexRow>(Widgets{text(what, textSize(TextRole::Caption), kDim), grow(), value});
                     two->setFixedSize(inner, 0);
                     auto both = std::make_shared<FlexColumn>(Widgets{two, track});
                     both->setGap(3);

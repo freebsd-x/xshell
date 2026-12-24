@@ -43,7 +43,7 @@ buildToggleTile(const char* service, uint32_t set_opcode, bool initial,
                 const char* off_text, Color off_color) {
     ToggleTileHandles<State> h;
     h.sw = std::make_shared<SwitchWidget>(initial);
-    h.status_lbl = std::make_shared<TextWidget>(fbx::xkit::tr(initial ? on_text : off_text), 11.0f);
+    h.status_lbl = std::make_shared<TextWidget>(fbx::xkit::tr(initial ? on_text : off_text), textSize(TextRole::Caption));
     h.status_lbl->setColor(initial ? on_color : off_color);
 
     auto status_lbl = h.status_lbl;

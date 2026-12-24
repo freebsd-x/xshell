@@ -52,7 +52,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         sides = std::make_shared<SegmentedControlWidget>(std::vector<std::string>{fbx::xkit::tr("One side"), fbx::xkit::tr("Both sides")}, 0);
         range->setPlaceholder("2-5");
         range->setFixedSize(120, 28);
-        range->setBorderRadius(6);
+        range->setBorderRadius(radius::control);
         range->setPadding(5);
         range->setBackgroundColor(ThemeRole::Background);
         range->setAccessibilityLabel(fbx::xkit::tr("Pages to print, for example 2-5"));
@@ -69,13 +69,13 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         body->setGap(10);
         card = std::make_shared<ContainerWidget>(body);
         card->setBackgroundColor(ThemeRole::Background, 0.97f);
-        card->setBorderRadius(12);
+        card->setBorderRadius(radius::card);
         card->setVisibility(false);
         arrange();
     }
 
     std::shared_ptr<Widget> row(const std::string& label, std::vector<std::shared_ptr<Widget>> controls) {
-        auto l = std::make_shared<TextWidget>(fbx::xkit::tr(label), 13.0f);
+        auto l = std::make_shared<TextWidget>(fbx::xkit::tr(label), textSize(TextRole::Body));
         l->setColor(kText);
         l->setFixedSize(kLabel, 0);
         controls.insert(controls.begin(), l);
@@ -94,9 +94,9 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
             more = std::string(p.description_, ::strnlen(p.description_, sizeof(p.description_)));
             if (p.state_ == 2) more = fbx::xkit::tr("stopped") + (more.empty() ? "" : " · " + more);
         }
-        auto a = std::make_shared<TextWidget>(label, 13.0f);
+        auto a = std::make_shared<TextWidget>(label, textSize(TextRole::Body));
         a->setColor(kText);
-        auto b = std::make_shared<TextWidget>(more, 11.0f);
+        auto b = std::make_shared<TextWidget>(more, textSize(TextRole::Caption));
         b->setColor(kDim);
         b->setFlexGrow(1.0f);
         auto r = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{a, b});

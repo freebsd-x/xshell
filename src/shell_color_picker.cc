@@ -39,23 +39,23 @@ ColorPickerWidgets buildColorPicker() {
     cp_swatch->setBackgroundColor(ThemeRole::AccentFill); // initial ~H200 S70 V85
 
     // Hex / RGB text labels
-    auto cp_hex_lbl = std::make_shared<TextWidget>("#33AADA", 18.0f);
+    auto cp_hex_lbl = std::make_shared<TextWidget>("#33AADA", textSize(TextRole::Title));
     cp_hex_lbl->setColor(1.0f, 1.0f, 1.0f, 1.0f);
     cp_hex_lbl->setFontWeight(600); // SemiBold
 
-    auto cp_rgb_lbl = std::make_shared<TextWidget>("rgb(51, 170, 218)", 11.0f);
+    auto cp_rgb_lbl = std::make_shared<TextWidget>("rgb(51, 170, 218)", textSize(TextRole::Caption));
     cp_rgb_lbl->setColor(ThemeRole::TextSecondary);
 
     // Slider value labels
-    auto cp_h_lbl = std::make_shared<TextWidget>("H 200", 11.0f);
+    auto cp_h_lbl = std::make_shared<TextWidget>("H 200", textSize(TextRole::Caption));
     cp_h_lbl->setColor(ThemeRole::TextSecondary);
     cp_h_lbl->setFixedSize(40, 16);
 
-    auto cp_s_lbl = std::make_shared<TextWidget>("S  70%", 11.0f);
+    auto cp_s_lbl = std::make_shared<TextWidget>("S  70%", textSize(TextRole::Caption));
     cp_s_lbl->setColor(ThemeRole::TextSecondary);
     cp_s_lbl->setFixedSize(40, 16);
 
-    auto cp_v_lbl = std::make_shared<TextWidget>("V  85%", 11.0f);
+    auto cp_v_lbl = std::make_shared<TextWidget>("V  85%", textSize(TextRole::Caption));
     cp_v_lbl->setColor(ThemeRole::TextSecondary);
     cp_v_lbl->setFixedSize(40, 16);
 

@@ -125,9 +125,9 @@ struct Notices {
 
     static std::shared_ptr<ButtonWidget> small(const std::string& text, const std::string& says, std::function<void()> act) {
         auto b = std::make_shared<ButtonWidget>(text, std::move(act));
-        b->setFontSize(11.0f);
+        b->setFontSize(textSize(TextRole::Caption));
         b->setPadding(5);
-        b->setBorderRadius(6);
+        b->setBorderRadius(radius::control);
         b->setBackgroundColor(kButton);
         b->setAccessibilityLabel(says);
         return b;
@@ -181,7 +181,7 @@ struct Notices {
         auto top = std::make_shared<FlexRow>(Widgets{body, small(ICON_CLOSE, trf("Clear: {0}", {n.title}), [this, id = n.id] { clear(id); })});
         top->setGap(6);
         // One choice per notice: clear it (or click it to open what it's about).
-        auto card = std::make_shared<FlexColumn>(Widgets{top, label(clock(n.when), 11.0f, kDim)});
+        auto card = std::make_shared<FlexColumn>(Widgets{top, label(clock(n.when), textSize(TextRole::Caption), kDim)});
         card->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
         card->setGap(8);
         card->setPadding(10);
@@ -197,7 +197,7 @@ struct Notices {
         const uint64_t number = ++next;
         auto text = std::make_shared<FlexColumn>();
         text->setGap(3);
-        if (!app.empty()) text->addChild(label(tr(app), 11.0f, kDim));   // (kept by its English name, shown in the desktop's language)
+        if (!app.empty()) text->addChild(label(tr(app), textSize(TextRole::Caption), kDim));   // (kept by its English name, shown in the desktop's language)
         lines(text, title, 13.0f, kWhite, 284, 2, 600);
         if (!message.empty()) lines(text, message, 12.0f, kText, 284, 3);
         auto body = std::make_shared<ButtonWidget>(text, [this, id, number, first = buttons.empty() ? std::function<void()>{} : buttons.front().second] {
@@ -223,7 +223,7 @@ struct Notices {
             under->setGap(8);
             for (size_t i = 0; i < buttons.size(); ++i) {
                 auto b = std::make_shared<ButtonWidget>(buttons[i].first, [this, number, does = buttons[i].second] { const auto act = does; take(number); act(); });
-                b->setFontSize(13.0f);
+                b->setFontSize(textSize(TextRole::Body));
                 b->setPadding(8);
                 b->setBorderRadius(7);
                 if (i == 0) b->setBackgroundColor(ThemeRole::AccentFill);   // (its label picks a readable colour)
@@ -234,7 +234,7 @@ struct Notices {
             all->addChild(under);
         }
         all->setPadding(14);
-        all->setBorderRadius(12);
+        all->setBorderRadius(radius::card);
         all->setBackgroundColor(ThemeRole::Background, 0.98f);
         all->setFixedSize(356, 0);
         up.push_back({id, number, all});
@@ -349,6 +349,6 @@ NoticeWidgets buildNotices() {
     n.cards->setMargin(0, 14, 76, 0);                  // (over the taskbar)
     n.cards->setVisibility(false);
     auto clear = std::make_shared<ButtonWidget>(tr("Clear All"), [] { call(NotificationOpcode::Clear, NotificationClear{}); });
-    auto header = std::make_shared<FlexRow>(Widgets{label(tr("Notifications"), 18.0f, kWhite), std::make_shared<Spacer>(1, 1, true), clear});
+    auto header = std::make_shared<FlexRow>(Widgets{label(tr("Notifications"), textSize(TextRole::Title), kWhite), std::make_shared<Spacer>(1, 1, true), clear});
     return {header, n.none, n.list, n.cards};          // (the panel they're in scrolls)
 }

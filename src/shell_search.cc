@@ -355,7 +355,7 @@ struct Search {
         inside->setGap(10);
         inside->setCrossAxisAlignment(CrossAxisAlignment::Center);
         if (!h.more.empty()) {
-            auto more = std::make_shared<TextWidget>(h.more, 11.0f);
+            auto more = std::make_shared<TextWidget>(h.more, textSize(TextRole::Caption));
             more->setColor(kDim);
             inside->addChild(more);
         }

@@ -64,7 +64,7 @@ static std::shared_ptr<TextWidget> ejectNote(uint32_t addr) {
 // pages com.freebsdx.Audio ListSinks (as Settings does) and builds one pill button per
 // output (the one in use highlighted; clicking makes it Audio's output, then rebuilds).
 void buildAudioOutputPanel(ShellContext& ctx) {
-    ctx.aout_name_lbl  = std::make_shared<TextWidget>("—", 11.0f);
+    ctx.aout_name_lbl  = std::make_shared<TextWidget>("—", textSize(TextRole::Caption));
     ctx.aout_name_lbl->setColor(ThemeRole::TextSecondary);
     // One a line, as wide as the panel: two names such as "Intel Kaby Lake (HDMI/DP 8ch)"
     // side by side ran past its edge.
@@ -126,7 +126,7 @@ void buildAudioOutputPanel(ShellContext& ctx) {
 void buildBluetoothDevicePanel(ShellContext& ctx) {
     ctx.bt_devices_col    = std::make_shared<FlexColumn>();
     ctx.bt_devices_col->setGap(4);
-    ctx.bt_status_lbl     = std::make_shared<TextWidget>("", 11.0f);
+    ctx.bt_status_lbl     = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     ctx.bt_status_lbl->setColor(ThemeRole::TextSecondary);
 
     // Paged device list loader (1 device per page, same weak_ptr pattern as scan)
@@ -160,7 +160,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                         pf->col->clearChildren();
                         pf->status->setText("");
                         if (pg.total_ == 0) {
-                            auto empty = std::make_shared<TextWidget>(tr("No paired devices"), 11.0f);
+                            auto empty = std::make_shared<TextWidget>(tr("No paired devices"), textSize(TextRole::Caption));
                             empty->setColor(ThemeRole::TextSecondary);
                             pf->col->addChild(empty);
                             return;
@@ -233,7 +233,7 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
     ctx.bt_scan_btn->setFixedSize(80, 28);
 
     // Bluetooth adapter on/off toggle
-    ctx.bt_state_lbl = std::make_shared<TextWidget>(tr("Off"), 11.0f);
+    ctx.bt_state_lbl = std::make_shared<TextWidget>(tr("Off"), textSize(TextRole::Caption));
     ctx.bt_state_lbl->setColor(ThemeRole::TextSecondary);
 
     ctx.bt_enable_btn = std::make_shared<ButtonWidget>(tr("Enable"), []() {
@@ -377,7 +377,7 @@ void buildKeyboardBacklightPanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
 
-    ctx.kb_bl_val    = std::make_shared<TextWidget>("100%", 11.0f);
+    ctx.kb_bl_val    = std::make_shared<TextWidget>("100%", textSize(TextRole::Caption));
     ctx.kb_bl_val->setColor(ThemeRole::TextSecondary);
     ctx.kb_bl_slider = std::make_shared<SliderWidget>(100.0f, 0.0f, 100.0f);
     ctx.kb_bl_slider->setOnChanged([kb_bl_val = ctx.kb_bl_val](float v) {
@@ -390,7 +390,7 @@ void buildKeyboardBacklightPanel(ShellContext& ctx) {
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
     });
     ctx.kb_bl_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-        std::make_shared<TextWidget>(ICON_KEYBOARD, 15.0f),
+        std::make_shared<TextWidget>(ICON_KEYBOARD, textSize(TextRole::Subtitle)),
         std::make_shared<Spacer>(6, 1),
         ctx.kb_bl_switch,
         std::make_shared<Spacer>(8, 1),
@@ -468,7 +468,7 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
 // is identical to the former inline block.
 void buildMicMutePanel(ShellContext& ctx) {
     ctx.mic_mute_switch  = std::make_shared<SwitchWidget>(false);
-    ctx.mic_mute_status  = std::make_shared<TextWidget>(tr("Live"), 11.0f);
+    ctx.mic_mute_status  = std::make_shared<TextWidget>(tr("Live"), textSize(TextRole::Caption));
     ctx.mic_mute_status->setColor(ThemeRole::Success); // green = live
     ctx.mic_mute_switch->setOnChanged([mic_mute_status = ctx.mic_mute_status](bool on) {
         if (!g_shell_xbus) return;

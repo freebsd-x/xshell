@@ -56,7 +56,7 @@ ShortcutsWidgets buildShortcutsHelp() {
     sc_col->setGap(2.0f);
 
     for (const auto& sec : sc_sections) {
-        auto hdr_lbl = std::make_shared<TextWidget>(fbx::xkit::tr(sec.title), 11.0f);
+        auto hdr_lbl = std::make_shared<TextWidget>(fbx::xkit::tr(sec.title), textSize(TextRole::Caption));
         hdr_lbl->setColor(ThemeRole::AccentText);
         sc_col->addChild(std::make_shared<Spacer>(1, 8));
         sc_col->addChild(hdr_lbl);

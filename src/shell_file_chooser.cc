@@ -19,7 +19,7 @@ FileChooserWidgets buildFileChooser() {
     auto fc_title_w = std::make_shared<TextWidget>(fbx::xkit::tr("Open File"), 17.0f);
     fc_title_w->setColor(ThemeRole::Text);
 
-    auto fc_path_w = std::make_shared<TextWidget>("", 11.0f);
+    auto fc_path_w = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     fc_path_w->setColor(ThemeRole::TextSecondary);
 
     auto fc_list_col = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
@@ -112,7 +112,7 @@ FileChooserWidgets buildFileChooser() {
             std::shared_ptr<Widget> entry_row;
             if (is_dir) {
                 auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                    std::make_shared<TextWidget>(icon, 13.0f),
+                    std::make_shared<TextWidget>(icon, textSize(TextRole::Body)),
                     std::make_shared<Spacer>(6, 1),
                     [&]{ auto w = std::make_shared<TextWidget>(label, 12.0f);
                          w->setColor(ThemeRole::Text); return w; }(),
@@ -125,7 +125,7 @@ FileChooserWidgets buildFileChooser() {
                 });
             } else {
                 auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
-                    std::make_shared<TextWidget>(icon, 13.0f),
+                    std::make_shared<TextWidget>(icon, textSize(TextRole::Body)),
                     std::make_shared<Spacer>(6, 1),
                     [&]{ auto w = std::make_shared<TextWidget>(label, 12.0f);
                          w->setColor(ThemeRole::Text); return w; }(),
