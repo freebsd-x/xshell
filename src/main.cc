@@ -536,7 +536,7 @@ int main() {
     qs_wifi_switch->setOnChanged([](bool on) {
         if (!g_shell_xbus) return;   // on again: back to the saved network
         g_shell_xbus->Call("com.freebsdx.Network",
-            static_cast<uint32_t>(on ? NetworkOpcode::Reconnect : NetworkOpcode::Disconnect), {}, nullptr);
+            static_cast<uint32_t>(on ? NetworkOpcode::Reconnect : NetworkOpcode::TurnOff), {}, nullptr);
     });
 
     auto qs_bt_switch = std::make_shared<SwitchWidget>(false);
