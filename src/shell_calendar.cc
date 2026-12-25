@@ -102,7 +102,7 @@ struct Month {
             if (one == now) number->setColor(ThemeRole::OnAccent);   // on the accent's fill
             number->setAlignment(Alignment::Center);
             auto mark = std::make_shared<ContainerWidget>(4.0f, 4.0f);       // something's on
-            mark->setBorderRadius(2);
+            mark->setBorderRadius(radius::pill(4.0f));
             if (!busy.contains(one)) mark->setBackgroundColor(kNone);
             else if (one == now)     mark->setBackgroundColor(ThemeRole::OnAccent);
             else                     mark->setBackgroundColor(ThemeRole::Accent);

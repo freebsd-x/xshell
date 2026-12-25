@@ -195,7 +195,7 @@ struct Bar {
         Icon& i = icons[key];
         if (i.shown) return i;
         i.mark = std::make_shared<ContainerWidget>(6.0f, 3.0f);
-        i.mark->setBorderRadius(1.5f);
+        i.mark->setBorderRadius(radius::pill(3.0f));
         auto inside = std::make_shared<FlexColumn>(Widgets{picture(key, 26.0f), std::make_shared<Spacer>(1, 4), i.mark});
         inside->setCrossAxisAlignment(CrossAxisAlignment::Center);
         // (Pressed with the keyboard, it's clicked in its middle: the row sees that.)

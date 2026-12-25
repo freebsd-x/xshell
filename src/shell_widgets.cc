@@ -721,12 +721,12 @@ struct Board {
                 value = text("", textSize(TextRole::Body), kWhite);
                 auto fill = std::make_shared<FlexRow>(Widgets{});
                 fill->setBackgroundColor(ThemeRole::Accent);
-                fill->setBorderRadius(3);
+                fill->setBorderRadius(radius::pill(6.0f));
                 fill->setFixedSize(0, 6);
                 bar = fill;
                 auto track = std::make_shared<FlexRow>(Widgets{fill});
                 track->setBackgroundColor(kTrack);
-                track->setBorderRadius(3);
+                track->setBorderRadius(radius::pill(6.0f));
                 track->setFixedSize(live.bar_w, 6);
                 if (small) {
                     auto two = std::make_shared<FlexRow>(Widgets{text(what, textSize(TextRole::Caption), kDim), grow(), value});

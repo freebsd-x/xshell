@@ -52,7 +52,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.net_rx_spark_lbl->setFontFamily("monospace");
     ctx.net_tx_spark_lbl->setFontFamily("monospace");
     ctx.net_rx_spark_lbl->setColor(ThemeRole::Success);
-    ctx.net_tx_spark_lbl->setColor({0.85f, 0.65f, 0.45f, 1.0f});
+    ctx.net_tx_spark_lbl->setColor(ThemeRole::Warning);
 
     ctx.qp_net_list = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
 
