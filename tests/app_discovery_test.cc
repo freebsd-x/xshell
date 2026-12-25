@@ -65,6 +65,21 @@ TEST(AppDiscovery, OnlyAppsThatCanStartAreListed) {
     fs::remove_all(apps);
 }
 
+// The installer is for the live stick only: its manifest names the stick's mark.
+TEST(AppDiscovery, OnlyWithItsMark) {
+    char dir[] = "/tmp/fbx-appdisc.XXXXXX";
+    ASSERT_NE(::mkdtemp(dir), nullptr);
+    const fs::path apps = dir, mark = apps / "live-mark", b = apps / "Stick.xapp";
+    fs::create_directories(b / "bin");
+    std::ofstream(b / "manifest.json") << "{\"name\": \"Stick\", \"executable\": \"bin/zzfbx_stick\", \"only_with\": \""
+                                       << mark.string() << "\"}";
+    program(b / "bin/zzfbx_stick", fs::perms::owner_all);
+    EXPECT_TRUE(AppDiscoveryService::discoverApps(apps.string()).empty());
+    std::ofstream(mark) << "";
+    EXPECT_EQ(names(AppDiscoveryService::discoverApps(apps.string())), std::vector<std::string>{"Stick"});
+    fs::remove_all(apps);
+}
+
 TEST(AppDiscovery, NoFolderNoApps) {
     EXPECT_TRUE(AppDiscoveryService::discoverApps("/nonexistent/fbx-apps").empty());
 }

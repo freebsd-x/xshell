@@ -113,6 +113,13 @@ std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& ap
                                    std::istreambuf_iterator<char>());
                 }
 
+                // Not for every system: the installer names the live stick's mark
+                // ("only_with": a file; without it there, the app isn't listed).
+                if (const std::string mark = getJsonValue(content, "only_with"); !mark.empty()) {
+                    std::error_code ec;
+                    if (!std::filesystem::exists(mark, ec)) continue;
+                }
+
                 AppMetadata app;
                 app.name = getJsonValue(content, "name");
                 if (app.name.empty()) app.name = stem;   // manifest-less bundle
