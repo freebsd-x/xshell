@@ -1053,6 +1053,11 @@ int main() {
                     if (id == "com.freebsdx.welcome") { launchApp(exec); break; }
             });
         }
+        // What a marked system opens by itself: the installer on the live stick. Only from
+        // the system's own apps (the first folder), never one a person installed.
+        if (session_begins)
+            for (const auto& app : apps)
+                if (app.opens_at_sign_in && app.bundle_path.starts_with(AppDiscoveryService::appsFolders().front())) launchApp(app.executable_path);
         // The workspace and the windows there are: after a crash, not none.
         xbus.Call("com.freebsdx.Shell", static_cast<uint32_t>(ShellOpcode::GetState), {}, nullptr);
         if (g_shell_again) LOG_INFO("Started again after a crash: picking the session up");

@@ -77,6 +77,13 @@ TEST(AppDiscovery, OnlyWithItsMark) {
     EXPECT_TRUE(AppDiscoveryService::discoverApps(apps.string()).empty());
     std::ofstream(mark) << "";
     EXPECT_EQ(names(AppDiscoveryService::discoverApps(apps.string())), std::vector<std::string>{"Stick"});
+    EXPECT_FALSE(AppDiscoveryService::discoverApps(apps.string())[0].opens_at_sign_in);
+    // Opened at sign-in when it asks, which only an app with a mark may.
+    std::ofstream(b / "manifest.json") << "{\"name\": \"Stick\", \"executable\": \"bin/zzfbx_stick\", \"only_with\": \""
+                                       << mark.string() << "\", \"opens\": \"at-sign-in\"}";
+    EXPECT_TRUE(AppDiscoveryService::discoverApps(apps.string())[0].opens_at_sign_in);
+    std::ofstream(b / "manifest.json") << "{\"name\": \"Stick\", \"executable\": \"bin/zzfbx_stick\", \"opens\": \"at-sign-in\"}";
+    EXPECT_FALSE(AppDiscoveryService::discoverApps(apps.string())[0].opens_at_sign_in);
     fs::remove_all(apps);
 }
 

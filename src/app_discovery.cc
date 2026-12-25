@@ -115,12 +115,14 @@ std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& ap
 
                 // Not for every system: the installer names the live stick's mark
                 // ("only_with": a file; without it there, the app isn't listed).
-                if (const std::string mark = getJsonValue(content, "only_with"); !mark.empty()) {
+                const std::string mark = getJsonValue(content, "only_with");
+                if (!mark.empty()) {
                     std::error_code ec;
                     if (!std::filesystem::exists(mark, ec)) continue;
                 }
 
                 AppMetadata app;
+                app.opens_at_sign_in = !mark.empty() && getJsonValue(content, "opens") == "at-sign-in";
                 app.name = getJsonValue(content, "name");
                 if (app.name.empty()) app.name = stem;   // manifest-less bundle
                 app.version = getJsonValue(content, "version");

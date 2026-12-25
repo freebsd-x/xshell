@@ -15,6 +15,9 @@ struct AppMetadata {
     std::string bundle_path;
     std::string icon_path;
     std::vector<std::string> mime_types; // MIME types this app can open, e.g. "text/plain"
+    // Opened when its person signs in ("opens": "at-sign-in"), which only an app for a
+    // marked system may ask ("only_with"): the installer on the live stick.
+    bool opens_at_sign_in = false;
 };
 
 class AppDiscoveryService {
