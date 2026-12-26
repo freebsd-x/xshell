@@ -4,6 +4,7 @@
 // files split by area from the former shell_panels.cc so they compile in
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
+#include "xkit/application.h"
 #include <format>
 #include <cerrno>
 #include <cstring>
@@ -63,8 +64,29 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     wifi_ssid_lbl->setColor(ThemeRole::AccentText);
     auto wifi_pass_input     = std::make_shared<TextInputWidget>();
     wifi_pass_input->setPlaceholder(tr("Password (empty if saved)"));
-    auto wifi_join_btn = std::make_shared<ButtonWidget>(tr("Join"),
-        [wifi_connect_col = ctx.wifi_connect_col, wifi_selected_ssid, wifi_pass_input]() {
+    wifi_pass_input->setAccessibilityLabel(tr("Password"));
+    wifi_pass_input->setPasswordMode(true);
+    wifi_pass_input->setFixedSize(0, 28);
+    wifi_pass_input->setFlexGrow(1.0f);
+    auto wifi_eye = std::make_shared<TextWidget>(ICON_EYE, textSize(TextRole::Body));
+    auto wifi_show_btn = std::make_shared<ButtonWidget>(wifi_eye);
+    wifi_show_btn->setFixedSize(28, 28);
+    auto wifi_show = [wifi_pass_input, wifi_eye, btn = std::weak_ptr<ButtonWidget>(wifi_show_btn)](bool shown) {
+        wifi_pass_input->setPasswordMode(!shown);
+        wifi_eye->setText(shown ? ICON_EYE_OFF : ICON_EYE);
+        if (auto b = btn.lock()) b->setAccessibilityLabel(tr(shown ? "Hide the password" : "Show the password"));
+    };
+    wifi_show(false);
+    wifi_show_btn->setOnPressed([wifi_pass_input, wifi_show] {
+        wifi_show(wifi_pass_input->passwordMode());
+        wifi_pass_input->focus();
+        fbx::xkit::XApplication::requestFrame();
+    });
+    auto wifi_pass_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{wifi_pass_input, wifi_show_btn});
+    wifi_pass_row->setGap(6);
+    wifi_pass_row->setFixedSize(0, 28);
+    wifi_pass_row->setCrossAxisAlignment(CrossAxisAlignment::Center);
+    auto wifi_join = [wifi_connect_col = ctx.wifi_connect_col, wifi_selected_ssid, wifi_pass_input]() {
             if (!g_shell_xbus || wifi_selected_ssid->empty()) return;
             WifiConnectRequest req{};
             std::strncpy(req.ssid_,       wifi_selected_ssid->c_str(), sizeof(req.ssid_) - 1);
@@ -72,13 +94,16 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
             g_shell_xbus->Call("com.freebsdx.Network",
                 static_cast<uint32_t>(NetworkOpcode::Connect),
                 {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
+            wifi_pass_input->setText("");
             wifi_connect_col->setVisibility(false);
-        });
+        };
+    auto wifi_join_btn = std::make_shared<ButtonWidget>(tr("Join"), wifi_join);
+    wifi_pass_input->setOnSubmit([wifi_join](const std::string&) { fbx::xkit::XApplication::post(wifi_join); });
     wifi_join_btn->setBackgroundColor(ThemeRole::AccentFill);
     wifi_join_btn->setColor(ThemeRole::OnAccent);
     wifi_join_btn->setFixedSize(60, 28);
     auto wifi_cancel_btn = std::make_shared<ButtonWidget>(tr("Cancel"),
-        [wifi_connect_col = ctx.wifi_connect_col]() { wifi_connect_col->setVisibility(false); });
+        [wifi_connect_col = ctx.wifi_connect_col, wifi_pass_input]() { wifi_pass_input->setText(""); wifi_connect_col->setVisibility(false); });
     wifi_cancel_btn->setFixedSize(60, 28);
     auto wifi_join_row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{
         wifi_join_btn, std::make_shared<Spacer>(6, 1), wifi_cancel_btn
@@ -87,7 +112,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
         std::vector<std::shared_ptr<Widget>> ch{
             wifi_ssid_lbl,
             std::make_shared<Spacer>(1, 4),
-            wifi_pass_input,
+            wifi_pass_row,
             std::make_shared<Spacer>(1, 6),
             wifi_join_row,
         };
@@ -100,7 +125,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     // Paged scan loader — uses weak_ptr self-reference to avoid circular shared_ptr
     ctx.do_scan_page = std::make_shared<std::function<void(uint32_t, bool)>>();
     *ctx.do_scan_page = [qp_net_list = ctx.qp_net_list, wifi_connect_col = ctx.wifi_connect_col,
-                     wifi_selected_ssid, wifi_ssid_lbl, wifi_pass_input,
+                     wifi_selected_ssid, wifi_ssid_lbl, wifi_pass_input, wifi_show,
                      asked = std::make_shared<uint32_t>(0),   // (asked for again before it's all here: the last one fills it)
                      do_scan_weak = std::weak_ptr<std::function<void(uint32_t, bool)>>(ctx.do_scan_page)](
                         uint32_t page, bool cached_only) {
@@ -113,7 +138,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
             static_cast<uint32_t>(NetworkOpcode::Scan),
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
             [qp_net_list, wifi_connect_col, wifi_selected_ssid,
-             wifi_ssid_lbl, wifi_pass_input, do_scan_weak, page, asked, mine = *asked](const XBusMessage& resp) {
+             wifi_ssid_lbl, wifi_pass_input, wifi_show, do_scan_weak, page, asked, mine = *asked](const XBusMessage& resp) {
                 if (mine != *asked) return;
                 WifiScanPage pg{};
                 std::memcpy(&pg, resp.payload_, sizeof(pg));
@@ -133,7 +158,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
 
                     auto conn_btn = std::make_shared<ButtonWidget>(is_active ? ICON_CHECK : ICON_ARROW_RIGHT,
                         [ssid, is_secure, wifi_connect_col,
-                         wifi_selected_ssid, wifi_ssid_lbl, wifi_pass_input]() {
+                         wifi_selected_ssid, wifi_ssid_lbl, wifi_pass_input, wifi_show]() {
                             if (!g_shell_xbus) return;
                             if (!is_secure) {
                                 WifiConnectRequest req{};
@@ -145,10 +170,13 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                                 *wifi_selected_ssid = ssid;
                                 wifi_ssid_lbl->setText(trf("Connect to: {0}", {ssid}));
                                 wifi_pass_input->setText("");
+                                wifi_show(false);
                                 wifi_connect_col->setVisibility(true);
+                                fbx::xkit::XApplication::post([wifi_pass_input] { wifi_pass_input->focus(); });   // (once it's there)
                             }
                         });
                     conn_btn->setFixedSize(28, 24);
+                    conn_btn->setAccessibilityLabel(is_active ? ssid + ", " + tr("Connected") : trf("Connect to: {0}", {ssid}));
                     if (is_active)
                         conn_btn->setBackgroundColor(ThemeRole::AccentFill);
 
