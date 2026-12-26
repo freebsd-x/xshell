@@ -2,6 +2,8 @@
 // Ctrl+Alt+Del's Lock, Switch user, Sign out and Task Manager, or, the first time
 // Ctrl+Alt+Esc is pressed, whether to force quit the desktop. (A second press of
 // it within 5 s quits without the shell, so a stuck shell can't keep anyone in.)
+// And who the desktop still waits for before it ends (leaveDesktop).
+#include "shared/aside.h"
 #include "shell_panels.h"
 #include "shared/icons.h"
 #include "xkit/application.h"
@@ -9,12 +11,15 @@
 #include "xkit/render_node.h"
 #include "xkit/translator.h"
 
+#include <chrono>
 #include <cstring>
+#include <thread>
 
 namespace {
 
 using Widgets = std::vector<std::shared_ptr<Widget>>;
 using fbx::xkit::tr;
+using fbx::xkit::trf;
 const Color kWhite = shellTheme().text, kDim = shellTheme().textSecondary, kButton = shellTheme().hover,
             kDanger = shellTheme().dangerFill;
 
@@ -104,7 +109,7 @@ struct Secure {
             way(ICON_SWAP, tr("Switch user"), [this] { hide(); tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SwitchUser)); });
         way(ICON_PERSON, tr("Sign Out"), [this] {
             question(tr("Sign out?"), tr("Save your work first: apps that are open close."), tr("Sign Out"),
-                     [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); });
+                     [] { leaveDesktop("Sign Out Anyway", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); }); });
         });
         way(ICON_TREND, tr("Task Manager"), [this] { hide(); openIn("com.freebsdx.taskmanager", ""); });
         card->addChild(std::make_shared<Spacer>(0, 6));
@@ -138,7 +143,107 @@ struct Secure {
     }
 };
 
+// Shown while an app that was asked to close is still open: its own question is in its
+// window, so this is off to the side and takes neither the keyboard nor the screen.
+struct Leaving {
+    std::shared_ptr<FlexColumn> window = std::make_shared<FlexColumn>();
+    std::string anyway;
+    std::function<void()> go;                        // null: not leaving
+    uint32_t round = 0, raised = 0;                  // answers for an earlier round are dropped
+
+    void start(const char* label, std::function<void()> then) {
+        if (go) return;                              // (one at a time)
+        anyway = tr(label);
+        go = std::move(then);
+        raised = 0;
+        ask(true, ++round);
+    }
+    void stop() {
+        go = nullptr;
+        ++round;
+        window->setVisibility(false);
+        XApplication::requestFrame();
+    }
+    void leave() {
+        const auto then = go;
+        stop();
+        if (then) then();
+    }
+    void ask(bool begin, uint32_t mine) {
+        if (!g_shell_xbus) return leave();
+        const DesktopCloseRequest req{begin ? 1u : 0u};
+        g_shell_xbus->Call("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::AskToClose), {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
+                           [this, begin, mine](const XBusMessage& m) {
+            if (mine != round || !go) return;
+            DesktopCloseReply r{};
+            std::memcpy(&r, m.payload_, sizeof(r));
+            if (r.locked_) return stop();            // (nobody's there to answer)
+            if (r.left_ == 0) return leave();
+            if (!begin) show(r);                     // (most are gone by the second look)
+            fbx::aside([this, mine] {
+                std::this_thread::sleep_for(std::chrono::milliseconds(400));
+                XApplication::post([this, mine] { if (mine == round && go) ask(false, mine); });
+            });
+        });
+    }
+    void show(const DesktopCloseReply& r) {
+        if (raised == r.window_ && window->isVisible()) return;
+        if (raised != r.window_) {
+            raised = r.window_;                      // its question comes to the front, once
+            g_shell_xbus->Call("com.freebsdx.Window", static_cast<uint32_t>(WindowOpcode::Raise), {reinterpret_cast<const uint8_t*>(&raised), sizeof(raised)}, nullptr);
+        }
+        std::string title(r.title_, ::strnlen(r.title_, sizeof(r.title_)));
+        if (title.starts_with("* ")) title = title.substr(2);
+        window->clearChildren();
+        const auto line = [&](const std::string& s, TextRole size, Color c, int weight) {
+            auto t = std::make_shared<TextWidget>(s, textSize(size));
+            t->setColor(c);
+            t->setFontWeight(weight);
+            t->setWrap(true);
+            window->addChild(t);
+        };
+        const std::string says = trf("{0} is still open", {title.empty() ? tr("An app") : title});
+        line(says, TextRole::Subtitle, kWhite, 600);
+        line(tr("Save your work there or close it, and this goes on by itself."), TextRole::Body, kDim, 400);
+        const auto button = [](const std::string& what, Color c, std::function<void()> press) {
+            auto b = std::make_shared<ButtonWidget>(what, std::move(press));
+            b->setPadding(9);
+            b->setBorderRadius(radius::control);
+            b->setBackgroundColor(c);
+            b->setColor(kWhite);
+            b->setFontSize(textSize(TextRole::Body));
+            b->setAccessibilityLabel(what);
+            return b;
+        };
+        auto row = std::make_shared<FlexRow>(Widgets{button(tr("Cancel"), kButton, [this] { stop(); }), button(anyway, kDanger, [this] { leave(); })});
+        row->setGap(8);
+        window->addChild(row);
+        window->setVisibility(true);
+        XApplication::announce(says);
+        XApplication::requestFrame();
+    }
+};
+Leaving* g_leaving = nullptr;
+
 }  // namespace
+
+std::shared_ptr<Widget> buildLeaving() {
+    g_leaving = new Leaving;                         // (as long as the desktop runs)
+    const auto& w = g_leaving->window;
+    w->setGap(10);
+    w->setPadding(18);
+    w->setFixedSize(380, 0);
+    w->setBackgroundColor(shellTheme().surface);
+    w->setBorderRadius(radius::card);
+    w->setStackAnchor(StackAnchor::BottomRight);
+    w->setMargin(0, 14, 76, 0);                      // over the taskbar
+    w->setVisibility(false);
+    return w;
+}
+void leaveDesktop(const char* anyway, std::function<void()> go) {
+    if (g_leaving) g_leaving->start(anyway, std::move(go));
+    else go();
+}
 
 SecureWidgets buildSecure() {
     auto* s = new Secure;                            // (as long as the desktop runs)

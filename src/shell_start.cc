@@ -502,18 +502,18 @@ struct Start {
                 });
             way(ICON_PERSON, fbx::xkit::tr("Sign Out"), [this] {
                 yes_ = fbx::xkit::tr("Sign Out");
-                leaving("Save your work first. Sign out?", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); });
+                leaving("Save your work first. Sign out?", [] { leaveDesktop("Sign Out Anyway", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); }); });
             });
             way(ICON_MOON, fbx::xkit::tr("Sleep"), [this] { close(); tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Suspend)); });
             way(ICON_RESET, fbx::xkit::tr("Restart"), [this] {
                 yes_ = fbx::xkit::tr("Restart");
                 ask_ = othersSay("Restart");
-                leaving(ask_.empty() ? "Save your work first. Restart the computer?" : ask_.c_str(), [] { tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Reboot)); });
+                leaving(ask_.empty() ? "Save your work first. Restart the computer?" : ask_.c_str(), [] { leaveDesktop("Restart Anyway", [] { tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Reboot)); }); });
             });
             way(ICON_POWER, fbx::xkit::tr("Shut Down"), [this] {
                 yes_ = fbx::xkit::tr("Shut Down");
                 ask_ = othersSay("Shut down");
-                leaving(ask_.empty() ? "Save your work first. Shut the computer down?" : ask_.c_str(), [] { tell("com.freebsdx.System", 0x02u); });
+                leaving(ask_.empty() ? "Save your work first. Shut the computer down?" : ask_.c_str(), [] { leaveDesktop("Shut Down Anyway", [] { tell("com.freebsdx.System", 0x02u); }); });
             });
         }
         foot->addChild(line);

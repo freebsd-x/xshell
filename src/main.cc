@@ -970,6 +970,7 @@ int main() {
     ctx.emoji_window = emoji.window;
     const SecureWidgets secure = buildSecure();
     ctx.secure = secure.show;
+    const auto leaving = buildLeaving();
     auto search_for = std::make_shared<std::string>();       // typed in the Start menu
     std::vector<SearchApp> start_apps;
     const std::string mine = fbx::shared::appdata::dataRoot() + "/apps/";   // (the person's own: they may uninstall it)
@@ -986,7 +987,7 @@ int main() {
     });
     behind->setVisibility(false);
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
-        wallpaper, behind, desktop, start_menu, search_portal, qs_panel, action_center, ctx.widgets.window, snap.assist, bar.popup, snap.panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, emoji.window, bar.all, bar.switcher, capture.preview, capture.area, capture.bar, capture.counting, secure.window
+        wallpaper, behind, desktop, start_menu, search_portal, qs_panel, action_center, ctx.widgets.window, snap.assist, bar.popup, snap.panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, emoji.window, bar.all, bar.switcher, capture.preview, capture.area, capture.bar, capture.counting, leaving, secure.window
     });
     root_overlay->setAlignment(Alignment::Center);
 

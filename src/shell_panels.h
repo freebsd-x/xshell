@@ -300,6 +300,10 @@ struct SecureWidgets {
     std::function<void(int)> show;
 };
 SecureWidgets buildSecure();
+// Before `go` ends the desktop, the open apps are asked to close, as by their close button;
+// `anyway` ("Sign Out Anyway") is the button that doesn't wait for them (shell_secure.cc).
+std::shared_ptr<Widget> buildLeaving();
+void leaveDesktop(const char* anyway, std::function<void()> go);
 // Keyboard shortcut help overlay (Super+/) (shell_shortcuts.cc): what main() and the XBus handler use of it.
 struct ShortcutsWidgets {
     std::shared_ptr<ContainerWidget> overlay;
