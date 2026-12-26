@@ -192,10 +192,11 @@ struct Leaving {
         if (title.starts_with("* ")) title = title.substr(2);
         const bool window_left = r.what_ == DesktopCloseReply::Window;
         const std::string says = r.what_ == DesktopCloseReply::FilesJob ? tr("Files are still being copied or moved")
+                               : r.what_ == DesktopCloseReply::FilesQuestion ? tr("Copying or moving files needs an answer")
                                : trf(window_left ? "{0} is still open" : "{0} is still running in Terminal", {title.empty() ? tr("An app") : title});
         if (says == shown && raised == r.window_ && window->isVisible()) return;
         shown = says;
-        if (window_left && raised != r.window_) {
+        if (r.window_ && raised != r.window_) {
             raised = r.window_;                      // its question comes to the front, once
             g_shell_xbus->Call("com.freebsdx.Window", static_cast<uint32_t>(WindowOpcode::Raise), {reinterpret_cast<const uint8_t*>(&raised), sizeof(raised)}, nullptr);
         }
@@ -209,7 +210,9 @@ struct Leaving {
             window->addChild(t);
         };
         line(says, TextRole::Subtitle, kWhite, 600);
-        line(tr(window_left ? "Save your work there or close it, and this goes on by itself." : "Once it's finished, this goes on by itself."), TextRole::Body, kDim, 400);
+        line(tr(window_left ? "Save your work there or close it, and this goes on by itself."
+                : r.what_ == DesktopCloseReply::FilesQuestion ? "Say what to do with the name that's taken. Once it's finished, this goes on by itself."
+                                                              : "Once it's finished, this goes on by itself."), TextRole::Body, kDim, 400);
         const auto button = [](const std::string& what, Color c, std::function<void()> press) {
             auto b = std::make_shared<ButtonWidget>(what, std::move(press));
             b->setPadding(9);

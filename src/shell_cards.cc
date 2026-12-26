@@ -58,7 +58,10 @@ CardWidgets buildCards() {
     pc_msg->setColor(ThemeRole::TextSecondary);
     auto pc_hosts = std::make_shared<FlexColumn>();   // network: each host it asks for
     auto pc_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
-    auto pc_answer = [pc_app_id, pc_perm, pc_overlay_ptr](bool allow) {
+    // A press meant for what was there before (another question, a window) isn't an answer.
+    auto pc_since = std::make_shared<std::chrono::steady_clock::time_point>();
+    auto pc_answer = [pc_app_id, pc_perm, pc_overlay_ptr, pc_since](bool allow) {
+        if (std::chrono::steady_clock::now() - *pc_since < std::chrono::milliseconds(400)) return;
         if (*pc_overlay_ptr) (*pc_overlay_ptr)->setVisibility(false);
         if (!g_shell_xbus || pc_app_id->empty()) return;
         AppSandboxPermRequest req{};
@@ -85,7 +88,7 @@ CardWidgets buildCards() {
     pc_overlay->setFixedSize(460, 150);
     pc_overlay->setVisibility(false);
     *pc_overlay_ptr = pc_overlay;
-    g_show_consent = [pc_app_id, pc_perm, pc_title, pc_msg, pc_hosts, pc_overlay](const AppSandboxConsentRequest& r) {
+    g_show_consent = [pc_since, pc_app_id, pc_perm, pc_title, pc_msg, pc_hosts, pc_overlay](const AppSandboxConsentRequest& r) {
         char id[sizeof(r.identifier_) + 1]{}, name[sizeof(r.display_name_) + 1]{};
         std::memcpy(id, r.identifier_, sizeof(r.identifier_));
         std::memcpy(name, r.display_name_, sizeof(r.display_name_));
@@ -95,6 +98,7 @@ CardWidgets buildCards() {
                                               : "a protected resource";
         *pc_app_id = id;
         *pc_perm   = r.permission_;
+        *pc_since  = std::chrono::steady_clock::now();
         const std::string app = name[0] ? name : id;
                 pc_title->setText(trf("Allow {0}?", {app}));
         pc_msg->setText(r.permission_ == 0 ? trf("{0} would like to send and receive data with:", {app})
