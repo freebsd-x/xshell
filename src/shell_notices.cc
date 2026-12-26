@@ -1,5 +1,6 @@
 // Notifications: a card in the corner for a moment, and the list they stay in until they're
 // cleared. The compositor keeps the list (com.freebsdx.Notification); this shows it.
+#include "shared/aside.h"
 #include "shell_panels.h"
 #include "shared/personal_data.h"
 #include "xshell/shell_sandbox.h"
@@ -241,10 +242,10 @@ struct Notices {
         if (up.size() > 3) up.erase(up.begin());
         arrange();
         XApplication::announce(title + ". " + message);
-        std::thread([this, number, ms = std::clamp<uint32_t>(ms ? ms : 6000, 2000, 30000)] {
+        fbx::aside([this, number, ms = std::clamp<uint32_t>(ms ? ms : 6000, 2000, 30000)] {
             std::this_thread::sleep_for(std::chrono::milliseconds(ms));
             XApplication::post([this, number] { take(number); });
-        }).detach();
+        });
     }
     void take(uint64_t number) { if (std::erase_if(up, [number](const Card& c) { return c.number == number; })) arrange(); }
     void drop(uint32_t id) { if (std::erase_if(up, [id](const Card& c) { return c.id == id; })) arrange(); }

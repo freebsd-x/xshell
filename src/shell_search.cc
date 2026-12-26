@@ -1,5 +1,6 @@
 // The search window (Super+Space): apps, settings, sums, notes, people, events and files,
 // the likeliest at the top, where Enter opens it. What's read for it stays in memory.
+#include "shared/aside.h"
 #include "shell_panels.h"
 #include "shared/personal_data.h"
 #include "shell_sum.h"
@@ -50,7 +51,7 @@ private:
         {
             std::lock_guard lk(m_);
             what();
-            if (!started_) { started_ = true; std::thread([this] { run(); }).detach(); }
+            if (!started_) { started_ = true; fbx::aside([this] { run(); }); }
         }
         cv_.notify_one();
     }

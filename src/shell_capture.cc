@@ -1,6 +1,7 @@
 // Pictures and videos of the screen: the bar that asks of what, the area drawn over the
 // screen, what's done with a picture once it's taken, and the mark of a recording. The
 // compositor does the capturing (com.freebsdx.Screenshot); none of this is in it.
+#include "shared/aside.h"
 #include "shell_capture.h"
 #include "shell_panels.h"
 #include "shell_windows.h"
@@ -358,7 +359,7 @@ struct Capture {
         const int fd = fbx::xshell::sandbox::openFile(path);
         const uint32_t mine = ++asked;
         if (fd < 0) return seen(nullptr);
-        std::thread([this, fd, mine, name = path] {
+        fbx::aside([this, fd, mine, name = path] {
             const fbx::xserver::UniqueFd file(fd);
             struct Small { std::vector<uint8_t> rgba; uint32_t w = 0, h = 0; };
             auto s = std::make_shared<Small>();
@@ -374,7 +375,7 @@ struct Capture {
                 }
                 seen(p);
             });
-        }).detach();
+        });
     }
     void seen(const std::shared_ptr<Widget>& picture) {
         preview->clearChildren();
