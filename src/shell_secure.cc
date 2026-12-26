@@ -150,6 +150,7 @@ struct Leaving {
     std::string anyway;
     std::function<void()> go;                        // null: not leaving
     uint32_t round = 0, raised = 0;                  // answers for an earlier round are dropped
+    std::string shown;                               // what it says now
 
     void start(const char* label, std::function<void()> then) {
         if (go) return;                              // (one at a time)
@@ -187,13 +188,18 @@ struct Leaving {
         });
     }
     void show(const DesktopCloseReply& r) {
-        if (raised == r.window_ && window->isVisible()) return;
-        if (raised != r.window_) {
+        std::string title(r.title_, ::strnlen(r.title_, sizeof(r.title_)));
+        if (title.starts_with("* ")) title = title.substr(2);
+        const bool window_left = r.what_ == DesktopCloseReply::Window;
+        const std::string says = r.what_ == DesktopCloseReply::FilesJob ? tr("Files are still being copied or moved")
+                               : trf(window_left ? "{0} is still open" : "{0} is still running in Terminal", {title.empty() ? tr("An app") : title});
+        if (says == shown && raised == r.window_ && window->isVisible()) return;
+        shown = says;
+        if (window_left && raised != r.window_) {
             raised = r.window_;                      // its question comes to the front, once
             g_shell_xbus->Call("com.freebsdx.Window", static_cast<uint32_t>(WindowOpcode::Raise), {reinterpret_cast<const uint8_t*>(&raised), sizeof(raised)}, nullptr);
         }
-        std::string title(r.title_, ::strnlen(r.title_, sizeof(r.title_)));
-        if (title.starts_with("* ")) title = title.substr(2);
+        raised = r.window_;
         window->clearChildren();
         const auto line = [&](const std::string& s, TextRole size, Color c, int weight) {
             auto t = std::make_shared<TextWidget>(s, textSize(size));
@@ -202,9 +208,8 @@ struct Leaving {
             t->setWrap(true);
             window->addChild(t);
         };
-        const std::string says = trf("{0} is still open", {title.empty() ? tr("An app") : title});
         line(says, TextRole::Subtitle, kWhite, 600);
-        line(tr("Save your work there or close it, and this goes on by itself."), TextRole::Body, kDim, 400);
+        line(tr(window_left ? "Save your work there or close it, and this goes on by itself." : "Once it's finished, this goes on by itself."), TextRole::Body, kDim, 400);
         const auto button = [](const std::string& what, Color c, std::function<void()> press) {
             auto b = std::make_shared<ButtonWidget>(what, std::move(press));
             b->setPadding(9);
@@ -243,6 +248,11 @@ std::shared_ptr<Widget> buildLeaving() {
 void leaveDesktop(const char* anyway, std::function<void()> go) {
     if (g_leaving) g_leaving->start(anyway, std::move(go));
     else go();
+}
+
+void restartOrShutDown(bool off) {
+    if (off) leaveDesktop("Shut Down Anyway", [] { Secure::tell("com.freebsdx.System", static_cast<uint32_t>(SystemOpcode::Shutdown)); });
+    else leaveDesktop("Restart Anyway", [] { Secure::tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Reboot)); });
 }
 
 SecureWidgets buildSecure() {

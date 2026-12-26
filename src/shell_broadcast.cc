@@ -434,6 +434,15 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
+            // Settings' Restart and Shut Down, asked and answered there.
+            if (std::strcmp(msg.service_name_, "com.freebsdx.Session") == 0 && msg.transaction_id_ == 0 &&
+                msg.opcode_ == static_cast<uint32_t>(DesktopSessionOpcode::Leave)) {
+                DesktopLeave leave{};
+                std::memcpy(&leave, msg.payload_, sizeof(leave));
+                restartOrShutDown(leave.off_ != 0);
+                return;
+            }
+
             // Reset idle counter on actual user input (key, mouse, touch, scroll)
             if (std::strcmp(msg.service_name_, "com.freebsdx.Shell") == 0) {
                 const auto* im = reinterpret_cast<const InputMessage*>(msg.payload_);

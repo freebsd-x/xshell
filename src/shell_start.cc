@@ -508,12 +508,12 @@ struct Start {
             way(ICON_RESET, fbx::xkit::tr("Restart"), [this] {
                 yes_ = fbx::xkit::tr("Restart");
                 ask_ = othersSay("Restart");
-                leaving(ask_.empty() ? "Save your work first. Restart the computer?" : ask_.c_str(), [] { leaveDesktop("Restart Anyway", [] { tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Reboot)); }); });
+                leaving(ask_.empty() ? "Save your work first. Restart the computer?" : ask_.c_str(), [] { restartOrShutDown(false); });
             });
             way(ICON_POWER, fbx::xkit::tr("Shut Down"), [this] {
                 yes_ = fbx::xkit::tr("Shut Down");
                 ask_ = othersSay("Shut down");
-                leaving(ask_.empty() ? "Save your work first. Shut the computer down?" : ask_.c_str(), [] { leaveDesktop("Shut Down Anyway", [] { tell("com.freebsdx.System", 0x02u); }); });
+                leaving(ask_.empty() ? "Save your work first. Shut the computer down?" : ask_.c_str(), [] { restartOrShutDown(true); });
             });
         }
         foot->addChild(line);

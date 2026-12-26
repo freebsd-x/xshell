@@ -304,6 +304,7 @@ SecureWidgets buildSecure();
 // `anyway` ("Sign Out Anyway") is the button that doesn't wait for them (shell_secure.cc).
 std::shared_ptr<Widget> buildLeaving();
 void leaveDesktop(const char* anyway, std::function<void()> go);
+void restartOrShutDown(bool off);
 // Keyboard shortcut help overlay (Super+/) (shell_shortcuts.cc): what main() and the XBus handler use of it.
 struct ShortcutsWidgets {
     std::shared_ptr<ContainerWidget> overlay;
