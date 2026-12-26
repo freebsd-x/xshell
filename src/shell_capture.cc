@@ -145,7 +145,7 @@ struct Capture {
 
     // Counting down, then waiting until none of this is on the screen.
     Clock::time_point until{}, at{};
-    std::shared_ptr<TextWidget> number = text("", 34);
+    std::shared_ptr<TextWidget> number = text("", textSize(TextRole::Display));
 
     // A picture just taken.
     std::string path;

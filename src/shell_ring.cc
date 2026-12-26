@@ -10,7 +10,7 @@ namespace {
 struct RingWindow {
     uint32_t id = 0;
     bool     shown = false;
-    std::shared_ptr<TextWidget> time = std::make_shared<TextWidget>("", 44.0f), what = std::make_shared<TextWidget>("", textSize(TextRole::Title)), more = std::make_shared<TextWidget>("", textSize(TextRole::Body));
+    std::shared_ptr<TextWidget> time = std::make_shared<TextWidget>("", textSize(TextRole::Hero)), what = std::make_shared<TextWidget>("", textSize(TextRole::Title)), more = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     std::shared_ptr<ButtonWidget> snooze, stop;
     std::shared_ptr<ContainerWidget> card;
 
