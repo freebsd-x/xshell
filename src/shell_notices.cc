@@ -280,7 +280,7 @@ void openPath(const std::string& path) {
         MimeHandlerInfo& info = found.handler_;
         info.app_id_[sizeof(info.app_id_) - 1] = '\0';
         if (info.app_id_[0]) launchApp(info.app_id_, path);
-        else noticeHere("Files", "Nothing here opens that", path.substr(path.rfind('/') + 1));
+        else noticeHere("Files", tr("Nothing here opens that"), path.substr(path.rfind('/') + 1));
     });
 }
 
