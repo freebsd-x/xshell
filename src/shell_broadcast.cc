@@ -566,6 +566,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 noticeUpdates(st);
             }
 
+            if (std::strcmp(msg.service_name_, "com.freebsdx.PkgUpdates") == 0) updateState(msg);
+
             // Color filter toggled, type or intensity changed
             if (std::strcmp(msg.service_name_, "com.freebsdx.ColorFilter") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(ColorFilterOpcode::StateChanged)) {

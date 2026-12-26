@@ -198,6 +198,8 @@ StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::fu
 // What's set in Settings and done by the shell (shell_settings.cc). `first`: the session has
 // only begun, and what was open is opened again.
 void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<void(const std::string& exec)> open);
+void lookForUpdates();                                               // asks for the daily look (every hour)
+void updateState(const XBusMessage& m);                              // com.freebsdx.PkgUpdates told
 void shellSettingChanged(const XBusMessage& m);                    // com.freebsdx.Configuration told
 void shellSettingsWindows(const std::vector<fbx::xshell::bar::Win>& windows);
 void shellSettingsSecond();                                        // once a second

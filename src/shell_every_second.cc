@@ -3,6 +3,7 @@
 // and Bluetooth say; every 30 s the wake lock and battery, every hour the disks and
 // updates; and the notices that come of them. (Moved out of main()'s XBus connect
 // handler as it was.)
+#include "shared/aside.h"
 #include "shell_panels.h"
 #include "xkit/application.h"
 #include "xkit/translator.h"
@@ -165,6 +166,10 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
         }
         for (const auto& name : crashed) postNotice(tr("System"), trf("App crashed: {0}", {name}), tr("The application exited unexpectedly."));
 
+        // (Some minutes after signing in, with the network up; and every hour, for the day to pass.)
+        static const uint32_t first_look = std::getenv("FBX_LOOK_AFTER") ? static_cast<uint32_t>(std::atoi(std::getenv("FBX_LOOK_AFTER"))) : 180;
+        if (tick == first_look || tick % 3600 == 0) lookForUpdates();
+
         if (tick % 3600 == 0) {
             ask("com.freebsdx.Disk", DiskOpcode::ListZpools, [](const XBusMessage& r) {
                 ZpoolListPage pg{};
@@ -183,7 +188,7 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
             });
         }
     };
-    std::thread([every_second] {
+    fbx::aside([every_second] {
         auto waiting = std::make_shared<std::atomic<bool>>(false);   // one at a time, if the UI is busy
         for (uint32_t tick = 1;; ++tick) {
             if (g_freeze_for_test.exchange(false))
@@ -192,5 +197,5 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
                 XApplication::post([every_second, waiting, tick] { waiting->store(false); every_second(tick); });
             std::this_thread::sleep_for(std::chrono::seconds(1));
         }
-    }).detach();
+    });
 }

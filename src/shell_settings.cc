@@ -61,7 +61,12 @@ struct Kept {
     std::vector<std::string> pictures;
     size_t at = 0;
 
+    // The daily look for updates: on unless switched off; a notice only for what it finds, not
+    // for what somebody is looking at in Settings.
+    bool updates = true, looking = false;
+
     void heard(const std::string& key, const std::string& v) {
+        if (key == "shell.updates") { updates = v != "0"; return; }
         if (key == "shell.restore") {
             restore = v == "1";
             if (std::exchange(first, false) && restore) for (const auto& id : std::vector(kept)) open(id);
@@ -157,7 +162,7 @@ void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<v
     auto session = linesOf("session");
     if (!session.empty()) k.kept.assign(session.begin() + 1, session.end());
     if (const auto l = linesOf("wp-rotate"); l.size() >= 4) k.at = static_cast<size_t>(std::max(0, number(l[3], 0)));
-    for (const char* key : {"shell.restore", "shell.interrupt", "shell.rotate"}) {
+    for (const char* key : {"shell.restore", "shell.interrupt", "shell.rotate", "shell.updates"}) {
         char asked[256]{};
         std::strncpy(asked, key, sizeof(asked) - 1);
         g_shell_xbus->Call("com.freebsdx.Configuration", kGet, {reinterpret_cast<const uint8_t*>(asked), sizeof(asked)}, [key = std::string(key), all](const XBusMessage& m) {
@@ -211,3 +216,24 @@ void shellSettingsWindows(const std::vector<fbx::xshell::bar::Win>& windows) {
 }
 
 void shellSettingsSecond() { kept().second(); }
+
+void lookForUpdates() {
+    if (!g_shell_xbus || !kept().updates) return;
+    g_shell_xbus->Call("com.freebsdx.PkgUpdates", static_cast<uint32_t>(PkgOpcode::LookDaily), {}, [](const XBusMessage& m) {
+        DesktopUpdateState s{};
+        std::memcpy(&s, m.payload_, sizeof(s));
+        if (s.state_ == DesktopUpdate::Checking) kept().looking = true;
+    });
+}
+
+void updateState(const XBusMessage& m) {
+    if (m.opcode_ != static_cast<uint32_t>(PkgOpcode::DesktopChanged) || !kept().looking) return;
+    DesktopUpdateState s{};
+    std::memcpy(&s, m.payload_, sizeof(s));
+    if (s.state_ == DesktopUpdate::Checking) return;
+    kept().looking = false;
+    if (s.state_ != DesktopUpdate::Available) return;
+    const std::string version(s.available_, ::strnlen(s.available_, sizeof(s.available_)));
+    postNotice(fbx::xkit::tr("Updates"), version.empty() ? fbx::xkit::tr("Security updates for FreeBSD") : fbx::xkit::tr("A new version of FreeBSD-X"),
+               fbx::xkit::tr("Click to install it in Settings."), "com.freebsdx.settings", "updates");
+}
