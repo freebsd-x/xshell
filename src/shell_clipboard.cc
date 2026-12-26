@@ -217,13 +217,16 @@ ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xb
 
     // Initial load of clipboard history
     auto load_ch_page = std::make_shared<std::function<void(uint32_t)>>();
-    *load_ch_page = [ch_entries, rebuild_ch, load_ch_page, &xbus](uint32_t page) {
+    *load_ch_page = [ch_entries, rebuild_ch, load_ch_page, &xbus,
+                     asked = std::make_shared<uint32_t>(0)](uint32_t page) {   // (copied twice at once: the last asked fills it)
+        if (page == 0) { ++*asked; ch_entries->clear(); }
         ClipHistoryPageRequest req{};
         req.page_ = page;
         xbus.Call("com.freebsdx.ClipboardHistory",
                   static_cast<uint32_t>(ClipboardHistoryOpcode::GetPage),
                   {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                  [page, ch_entries, rebuild_ch, load_ch_page](const XBusMessage& ack) {
+                  [page, ch_entries, rebuild_ch, load_ch_page, asked, mine = *asked](const XBusMessage& ack) {
+                      if (mine != *asked) return;
                       ClipHistoryPage pg{};
                       std::memcpy(&pg, ack.payload_, sizeof(pg));
                       if (pg.valid_) {

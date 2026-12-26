@@ -14,6 +14,7 @@
 #include <thread>
 #include "shared/icons.h"
 #include "shared/audio_device_icon.h"
+#include "xkit/application.h"
 
 // Why a drive couldn't be ejected, by device, until it's tried again: the lists are
 // built anew every few seconds.
@@ -118,56 +119,44 @@ void buildAudioOutputPanel(ShellContext& ctx) {
 }
 
 // Bluetooth device panel. A paired-device list + status label (rebuild_bt_devices
-// pages com.freebsdx.Bluetooth ListDevices via a local self-recursive PageFetcher,
-// one device/page, each row a name + RSSI + Connect/Disconnect) + a Scan button +
+// pages com.freebsdx.Bluetooth ListDevices, one device/page, each row a name + RSSI +
+// what's next for it: Pair, Connect or Disconnect) + a Scan button +
 // an adapter on/off toggle (Enable/Disable buttons in bt_toggle_row + state label,
-// visibility flipped by update_bt_ui). The PageFetcher stays builder-local.
-// Behaviour identical to the former inline block.
+// visibility flipped by update_bt_ui).
 void buildBluetoothDevicePanel(ShellContext& ctx) {
     ctx.bt_devices_col    = std::make_shared<FlexColumn>();
     ctx.bt_devices_col->setGap(4);
     ctx.bt_status_lbl     = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     ctx.bt_status_lbl->setColor(ThemeRole::TextSecondary);
 
-    // Paged device list loader (1 device per page, same weak_ptr pattern as scan)
+    // The devices, one a page, asked for one after the other; the list changes once they're
+    // all here (asked for again meanwhile, the last one asked fills it).
     ctx.rebuild_bt_devices = std::make_shared<std::function<void()>>();
     *ctx.rebuild_bt_devices = [bt_devices_col = ctx.bt_devices_col, bt_status_lbl = ctx.bt_status_lbl,
-                            rbd_weak = std::weak_ptr<std::function<void()>>(ctx.rebuild_bt_devices)]() {
+                               asked = std::make_shared<uint32_t>(0)]() {
         if (!g_shell_xbus) return;
-        bt_devices_col->clearChildren();
-        bt_status_lbl->setText(tr("Loading…"));
-
-        // Inner page fetcher declared as shared_ptr so it can self-reference
-        struct PageFetcher {
-            std::shared_ptr<FlexColumn>   col;
-            std::shared_ptr<TextWidget>   status;
-            std::function<void(uint32_t)> fetch;
-        };
-        auto pf = std::make_shared<PageFetcher>();
-        pf->col    = bt_devices_col;
-        pf->status = bt_status_lbl;
-        pf->fetch  = [pf_weak = std::weak_ptr<PageFetcher>(pf)](uint32_t page) mutable {
-            if (!g_shell_xbus) return;
+        if (bt_devices_col->children().empty()) bt_status_lbl->setText(tr("Loading…"));
+        auto got = std::make_shared<std::vector<BluetoothDevice>>();
+        auto fetch = std::make_shared<std::function<void(uint32_t)>>();
+        *fetch = [bt_devices_col, bt_status_lbl, got, asked, mine = ++*asked,
+                  wf = std::weak_ptr<std::function<void(uint32_t)>>(fetch)](uint32_t page) {
             g_shell_xbus->Call("com.freebsdx.Bluetooth",
                 static_cast<uint32_t>(BluetoothOpcode::ListDevices),
                 {reinterpret_cast<const uint8_t*>(&page), sizeof(page)},
-                [pf_weak, page](const XBusMessage& resp) {
-                    auto pf = pf_weak.lock();
-                    if (!pf) return;
+                [bt_devices_col, bt_status_lbl, got, asked, mine, f = wf.lock(), page](const XBusMessage& resp) {   // (f: alive while a page is asked for)
+                    if (mine != *asked) return;
                     BluetoothDevicePage pg{};
                     std::memcpy(&pg, resp.payload_, sizeof(pg));
-                    if (page == 0) {
-                        pf->col->clearChildren();
-                        pf->status->setText("");
-                        if (pg.total_ == 0) {
-                            auto empty = std::make_shared<TextWidget>(tr("No paired devices"), textSize(TextRole::Caption));
-                            empty->setColor(ThemeRole::TextSecondary);
-                            pf->col->addChild(empty);
-                            return;
-                        }
+                    if (pg.count_ > 0) got->push_back(pg.devices_[0]);
+                    if (pg.has_more_ && page < 63 && f) { (*f)(page + 1); return; }
+                    bt_status_lbl->setText("");
+                    bt_devices_col->clearChildren();
+                    if (got->empty()) {
+                        auto empty = std::make_shared<TextWidget>(tr("No paired devices"), textSize(TextRole::Caption));
+                        empty->setColor(ThemeRole::TextSecondary);
+                        bt_devices_col->addChild(empty);
                     }
-                    if (pg.count_ > 0) {
-                        const auto& dev = pg.devices_[0];
+                    for (const auto& dev : *got) {
                         std::string name = dev.name_[0]
                             ? std::string(dev.name_)
                             : std::string(dev.addr_.str_);
@@ -179,16 +168,15 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                             : ThemeRole::Text);
 
                         std::string addr_s(dev.addr_.str_);
+                        const auto op = connected        ? BluetoothOpcode::Disconnect
+                                      : dev.paired_ != 0 ? BluetoothOpcode::Connect : BluetoothOpcode::Pair;
                         auto action_btn = std::make_shared<ButtonWidget>(
-                            tr(connected ? "Disconnect" : "Connect"),
-                            [addr_s, connected]() {
+                            tr(connected ? "Disconnect" : dev.paired_ != 0 ? "Connect" : "Pair"),
+                            [addr_s, op]() {
                                 if (!g_shell_xbus) return;
                                 BluetoothDeviceRequest req{};
                                 std::strncpy(req.addr_.str_, addr_s.c_str(),
                                     sizeof(req.addr_.str_) - 1);
-                                auto op = connected
-                                    ? BluetoothOpcode::Disconnect
-                                    : BluetoothOpcode::Connect;
                                 g_shell_xbus->Call("com.freebsdx.Bluetooth",
                                     static_cast<uint32_t>(op),
                                     {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
@@ -212,14 +200,12 @@ void buildBluetoothDevicePanel(ShellContext& ctx) {
                                 action_btn});
                         row->setGap(6);
                         row->setAlignment(Alignment::Center);
-                        pf->col->addChild(row);
+                        bt_devices_col->addChild(row);
                     }
-                    if (pg.has_more_) {
-                        if (auto p = pf_weak.lock()) p->fetch(page + 1);
-                    }
+                    XApplication::requestFrame();
                 });
         };
-        pf->fetch(0);
+        (*fetch)(0);
     };
 
     ctx.bt_scan_btn = std::make_shared<ButtonWidget>(ICON_SEARCH " " + tr("Scan"),

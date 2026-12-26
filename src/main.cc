@@ -485,7 +485,7 @@ int main() {
 
     // ── Bluetooth device panel ── (carved into buildBluetoothDevicePanel; device
     // list/status + rebuild + scan-btn + adapter toggle (state/enable/disable/
-    // toggle-row) + update_bt_ui escape — the paged PageFetcher stays builder-local.
+    // toggle-row) + update_bt_ui escape.
     // Aliases keep card/broadcast/reply/timer refs unchanged.)
     buildBluetoothDevicePanel(ctx);
     auto& bt_devices_col     = ctx.bt_devices_col;

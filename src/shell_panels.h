@@ -516,8 +516,7 @@ struct ShellContext {
     std::shared_ptr<std::function<void(uint32_t, bool)>> do_scan_page;   // (page, cached_only)
     std::shared_ptr<ButtonWidget>     qp_disc_btn;
 
-    // Bluetooth device panel (device list + scan + adapter on/off) — the paged
-    // PageFetcher stays builder-local (inside rebuild_bt_devices).
+    // Bluetooth device panel (device list + scan + adapter on/off).
     std::shared_ptr<FlexColumn>       bt_devices_col;
     std::shared_ptr<TextWidget>       bt_status_lbl;
     std::shared_ptr<std::function<void()>> rebuild_bt_devices;

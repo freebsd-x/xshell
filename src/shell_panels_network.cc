@@ -101,17 +101,20 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.do_scan_page = std::make_shared<std::function<void(uint32_t, bool)>>();
     *ctx.do_scan_page = [qp_net_list = ctx.qp_net_list, wifi_connect_col = ctx.wifi_connect_col,
                      wifi_selected_ssid, wifi_ssid_lbl, wifi_pass_input,
+                     asked = std::make_shared<uint32_t>(0),   // (asked for again before it's all here: the last one fills it)
                      do_scan_weak = std::weak_ptr<std::function<void(uint32_t, bool)>>(ctx.do_scan_page)](
                         uint32_t page, bool cached_only) {
         if (!g_shell_xbus) return;
         WifiScanRequest req{};
         req.page_ = page;
         req.cached_only_ = cached_only ? 1 : 0;
+        if (page == 0) ++*asked;
         g_shell_xbus->Call("com.freebsdx.Network",
             static_cast<uint32_t>(NetworkOpcode::Scan),
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
             [qp_net_list, wifi_connect_col, wifi_selected_ssid,
-             wifi_ssid_lbl, wifi_pass_input, do_scan_weak, page](const XBusMessage& resp) {
+             wifi_ssid_lbl, wifi_pass_input, do_scan_weak, page, asked, mine = *asked](const XBusMessage& resp) {
+                if (mine != *asked) return;
                 WifiScanPage pg{};
                 std::memcpy(&pg, resp.payload_, sizeof(pg));
                 if (pg.page_ == 0) qp_net_list->clearChildren();

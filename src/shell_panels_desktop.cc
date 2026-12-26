@@ -106,14 +106,17 @@ void buildSystemTrayPanel(ShellContext& ctx) {
 
     // Paged loader for tray entries
     ctx.load_tray = std::make_shared<std::function<void(uint32_t)>>();
-    *ctx.load_tray = [tray_row = ctx.tray_row, load_tray = ctx.load_tray](uint32_t page) {
+    *ctx.load_tray = [tray_row = ctx.tray_row, load_tray = ctx.load_tray,
+                      asked = std::make_shared<uint32_t>(0)](uint32_t page) {   // (two apps' icons at once: the last asked fills it)
         if (!g_shell_xbus) return;
+        if (page == 0) ++*asked;
         TrayPageRequest req{};
         req.page_ = page;
         g_shell_xbus->Call("com.freebsdx.Tray",
             static_cast<uint32_t>(TrayOpcode::ListEntries),
             {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-            [tray_row, load_tray, page](const XBusMessage& resp) {
+            [tray_row, load_tray, page, asked, mine = *asked](const XBusMessage& resp) {
+                if (mine != *asked) return;
                 TrayEntryPage pg{};
                 std::memcpy(&pg, resp.payload_, sizeof(pg));
 
