@@ -167,6 +167,7 @@ std::map<pid_t, std::string> g_child_pids; // pid → display name (capped at 64
 // ── Screen Time "Time's up" card ──────────────────────────────────────────────
 // Set once the card is built; the AppTimeLimit LimitReached broadcast shows it.
 std::function<void(const AppTimeLimitReached&)> g_show_times_up;
+std::function<bool(const InputMessage&)> g_card_keys;
 
 // ── First-use permission card ─────────────────────────────────────────────────
 // Set once the card is built; the AppSandbox ConsentRequested broadcast shows it.

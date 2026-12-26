@@ -2,9 +2,18 @@
 // the first-use permission question (g_show_times_up, g_show_consent). (Moved out of main.cc as it was.)
 #include "shell_panels.h"
 #include "shared/icons.h"
+#include "xkit/application.h"
+#include "xkit/element.h"
 #include <cstring>
 #include <sstream>
 #include <string>
+
+// A button chosen with Tab before the question came, or in it, isn't pressed by the next Enter.
+// (A field being typed in keeps the keyboard.)
+static void letGo() {
+    const auto now = XApplication::getFocusedElement();
+    if (const auto node = now ? now->getRenderNode() : nullptr; node && node->cursor() == CursorShape::Pointer) XApplication::requestFocus(nullptr);
+}
 
 CardWidgets buildCards() {
     // ── Screen Time "Time's up" card ─────────────────────────────────────────
@@ -18,6 +27,7 @@ CardWidgets buildCards() {
     auto tu_overlay_ptr = std::make_shared<std::shared_ptr<Widget>>(nullptr);
     auto tu_send = [tu_app_id, tu_overlay_ptr](AppTimeLimitOpcode op, uint32_t minutes) {
         if (*tu_overlay_ptr) (*tu_overlay_ptr)->setVisibility(false);
+        letGo();
         if (!g_shell_xbus || tu_app_id->empty()) return;
         AppTimeLimitAppRequest req{};
         std::strncpy(req.app_id_, tu_app_id->c_str(), sizeof(req.app_id_) - 1);
@@ -47,6 +57,18 @@ CardWidgets buildCards() {
     tu_overlay->setVisibility(false);
     *tu_overlay_ptr = tu_overlay;
 
+    // The keyboard in a question: Tab goes to its answers and between them, Enter or Space
+    // gives the one it's on; with none chosen neither does anything.
+    const auto keysOf = [](std::shared_ptr<Widget> card, std::shared_ptr<Widget> one, std::shared_ptr<Widget> other) {
+        return [card, one, other](const InputMessage& in) {
+            if (!card->isVisible() || in.value_a_ != 15 || (in.modifiers_ & (2u | 4u | 8u))) return false;
+            const auto now = XApplication::getFocusedElement();
+            (void)XApplication::focusWidget(now && now->sourceWidget() == one ? other : one);
+            XApplication::requestFrame();
+            return true;
+        };
+    };
+
     // ── First-use permission card ────────────────────────────────────────────
     // A sandboxed app asked for the camera / microphone / screen for the first
     // time; its request waits until the user answers here (SetPermission).
@@ -63,6 +85,7 @@ CardWidgets buildCards() {
     auto pc_answer = [pc_app_id, pc_perm, pc_overlay_ptr, pc_since](bool allow) {
         if (std::chrono::steady_clock::now() - *pc_since < std::chrono::milliseconds(400)) return;
         if (*pc_overlay_ptr) (*pc_overlay_ptr)->setVisibility(false);
+        letGo();
         if (!g_shell_xbus || pc_app_id->empty()) return;
         AppSandboxPermRequest req{};
         std::strncpy(req.identifier_, pc_app_id->c_str(), sizeof(req.identifier_) - 1);
@@ -114,6 +137,7 @@ CardWidgets buildCards() {
             pc_hosts->addChild(h);
         }
         pc_overlay->setFixedSize(460, 150 + 18 * static_cast<float>(n));
+        letGo();
         pc_overlay->setVisibility(true);
     };
     g_show_times_up = [tu_app_id, tu_msg, tu_overlay](const AppTimeLimitReached& r) {
@@ -122,8 +146,12 @@ CardWidgets buildCards() {
         std::memcpy(name, r.app_name_, sizeof(r.app_name_));
         *tu_app_id = id;
                 tu_msg->setText(trf("{0} has reached today's {1}-minute limit.", {std::string(name[0] ? name : id), std::to_string(r.limit_minutes_)}));
+        letGo();
         tu_overlay->setVisibility(true);
     };
 
+    g_card_keys = [consent = keysOf(pc_overlay, pc_deny_btn, pc_allow_btn), times_up = keysOf(tu_overlay, tu_more_btn, tu_close_btn)](const InputMessage& in) {
+        return consent(in) || times_up(in);
+    };
     return {tu_overlay, pc_overlay};
 }

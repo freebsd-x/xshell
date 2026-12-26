@@ -117,6 +117,7 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
     XApplication::setOnShortcut([esc_order, start, emoji, search_portal, search, fc_overlay, fc_cancel_btn, capture, snap, board = ctx.widgets](const InputMessage& in) {
         if (in.type_ != InputEventType::KeyPress || in.value_b_ == 0 || (in.modifiers_ & (2u | 4u | 8u)))
             return false;
+        if (g_card_keys && g_card_keys(in)) return true;
         constexpr int kEsc = 1, kUp = 103, kDown = 108, kLeft = 105, kRight = 106, kEnter = 28, kPadEnter = 96, kMenu = 127, kF10 = 68;
         // The widgets board: arrows between widgets, Enter opens one, Menu (Shift+F10) its menu.
         if ((in.value_a_ == kUp || in.value_a_ == kDown || in.value_a_ == kLeft || in.value_a_ == kRight) &&

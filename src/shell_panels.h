@@ -422,6 +422,7 @@ struct WinRule {
 };
 extern bool g_shell_dark;                          // follows the Theme service
 extern std::function<void(const AppTimeLimitReached&)> g_show_times_up;
+extern std::function<bool(const InputMessage&)> g_card_keys;   // a key for one of the two, if it's open (shell_cards.cc)
 extern std::function<void(const AppSandboxConsentRequest&)> g_show_consent;
 extern std::function<void(const PrintShow&)> g_show_print;   // shell_print.cc
 extern std::function<bool()>                 g_cancel_print; // true if it was open
