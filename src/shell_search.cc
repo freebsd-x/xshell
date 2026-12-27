@@ -132,7 +132,8 @@ struct Search {
         files.clear();
         reader.freshen();
         fbx::shared::NotesSearchRequest q{};
-        callWithText<NotesStatusResponse>("com.freebsdx.Notes", NotesOpcode::ListAll, q, "", [this](const NotesStatusResponse&, const std::string& text) {
+        callWithText<NotesStatusResponse>("com.freebsdx.Notes", NotesOpcode::ListAll, q, "", [this](const NotesStatusResponse& r, const std::string& text) {
+            if (!r.success_) return;
             notes.clear();
             for (const auto& f : personal::readRecords(text)) notes.push_back(personal::noteFrom(f));
             if (window->isVisible()) show();

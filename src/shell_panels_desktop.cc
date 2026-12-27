@@ -157,7 +157,8 @@ void buildSystemTrayPanel(ShellContext& ctx) {
 // header row + result column and the rebuild callback that renders up to 4 note
 // cards. Behaviour is identical to the former inline block.
 void loadNotesMini(const std::shared_ptr<std::function<void(const std::vector<NoteEntry>&)>>& show) {
-    callWithText<NotesStatusResponse>("com.freebsdx.Notes", NotesOpcode::ListAll, 0u, "", [show](const NotesStatusResponse&, const std::string& text) {
+    callWithText<NotesStatusResponse>("com.freebsdx.Notes", NotesOpcode::ListAll, 0u, "", [show](const NotesStatusResponse& r, const std::string& text) {
+        if (!r.success_) return;                          // (what's shown stays)
         std::vector<NoteEntry> some;
         for (const auto& f : personal::readRecords(text)) {
             if (some.size() == 4) break;                  // (what the panel has room for)
