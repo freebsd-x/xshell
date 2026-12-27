@@ -6,6 +6,7 @@
 #include "shell_panels.h"
 #include "shell_windows.h"
 #include "xkit/application.h"
+#include "xkit/dialog.h"
 #include "xkit/element.h"
 #include "xkit/media_file.h"
 #include "xkit/render_node.h"
@@ -410,8 +411,10 @@ struct Capture {
         XApplication::requestFrame();
     }
     void remove() {
+        Dialog::confirm("Delete this picture?", "It's deleted for good. This can't be undone.", "Delete", [this, name = path.substr(path.rfind('/') + 1)] { removeNow(name); });
+    }
+    void removeNow(const std::string& name) {
         CaptureDeleteRequest d{};
-        const std::string name = path.substr(path.rfind('/') + 1);
         std::strncpy(d.filename_, name.c_str(), sizeof(d.filename_) - 1);
         if (g_shell_xbus) g_shell_xbus->Call("com.freebsdx.Captures", static_cast<uint32_t>(CaptureOpcode::DeleteCapture), {reinterpret_cast<const uint8_t*>(&d), sizeof(d)}, nullptr);
     }
