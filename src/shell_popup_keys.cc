@@ -4,6 +4,7 @@
 // taskbar following the theme and the Start button lit. (Moved out of main() as it was.)
 #include "shell_popup_keys.h"
 #include "xkit/application.h"
+#include "xkit/overlay.h"
 #include <algorithm>
 #include <utility>
 
@@ -79,8 +80,10 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
             }
         }
 
+        const auto& over = OverlayManager::instance().overlays();       // (a menu too: its arrows, Enter and Esc)
         const bool want = std::any_of(kb_popups.begin(), kb_popups.end(),
-                                      [](const auto& w) { return w && w->isVisible(); });
+                                      [](const auto& w) { return w && w->isVisible(); }) ||
+                          std::any_of(over.begin(), over.end(), [](const OverlaySpec& o) { return o.menu; });
         if (want != *grabbed && g_shell_xbus) {
             *grabbed = want;
             uint32_t on = want ? 1u : 0u;
@@ -122,6 +125,13 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
         if (in.value_a_ == 15)
             for (const auto& w : cards)
                 if (w->isVisible()) return XApplication::moveFocusWithin(w, (in.modifiers_ & 1u) == 0);
+        // And in an open panel it stays there, from its first: it went to the taskbar's buttons
+        // under it. (Something asked over it has it: xkit's own.)
+        if (in.value_a_ == 15 && OverlayManager::question(OverlayManager::instance().overlays()) < 0) {
+            if (fc_overlay->isVisible()) return XApplication::moveFocusWithin(fc_overlay, (in.modifiers_ & 1u) == 0);
+            for (const auto& w : esc_order)
+                if (w && w->isVisible()) return XApplication::moveFocusWithin(w, (in.modifiers_ & 1u) == 0);
+        }
         constexpr int kEsc = 1, kUp = 103, kDown = 108, kLeft = 105, kRight = 106, kEnter = 28, kPadEnter = 96, kMenu = 127, kF10 = 68;
         // The widgets board: arrows between widgets, Enter opens one, Menu (Shift+F10) its menu.
         if ((in.value_a_ == kUp || in.value_a_ == kDown || in.value_a_ == kLeft || in.value_a_ == kRight) &&
