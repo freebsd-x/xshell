@@ -75,6 +75,7 @@ struct Picker {
     struct Cell { std::shared_ptr<ButtonWidget> shown; std::string sign, name; };
     std::vector<Cell> cells;
     size_t chosen = 0;
+    bool marked = false;                         // whether `chosen` is lit: Enter in the field is its
 
     // The list, when the window is first opened.
     void read() {
@@ -142,6 +143,7 @@ struct Picker {
         grid->clearChildren();
         cells.clear();
         chosen = 0;
+        marked = false;
         std::shared_ptr<FlexRow> row;
         for (const Emoji* e : what) {
             if (cells.size() % kAcross == 0) {
@@ -198,6 +200,7 @@ struct Picker {
         if (i >= cells.size()) return;
         cells[chosen].shown->setBackgroundColor(kNone);
         chosen = i;
+        marked = true;
         cells[i].shown->setBackgroundColor(kChosen);
         say(cells[i].name);
         if (!speak) return;
@@ -205,12 +208,22 @@ struct Picker {
         XApplication::announce(cells[i].name);
         XApplication::requestFrame();
     }
-    // The arrow keys. (The first press shows where they are.)
+    // The arrow keys. (The first press shows where they are.) One thing's lit, by them or by
+    // Tab, and Enter is that one's: they take the keyboard back to the field.
     void move(int dx, int dy) {
         if (cells.empty()) return;
-        const bool any = !says->text().empty();
+        const bool any = marked;
+        if (const auto on = XApplication::getFocusedElement(); !on || on->sourceWidget() != input) (void)XApplication::focusWidget(input);
         const auto to = static_cast<ptrdiff_t>(chosen) + dx + dy * kAcross;
         mark(!any ? 0 : to < 0 || to >= static_cast<ptrdiff_t>(cells.size()) ? chosen : static_cast<size_t>(to), true);
+    }
+    // Tab went on: the mark goes, but in the field, with something looked for, Enter takes the first.
+    void tabbed() {
+        const auto on = XApplication::getFocusedElement();
+        if (on && on->sourceWidget() == input && !typed.empty() && !cells.empty()) { mark(chosen, false); return; }
+        if (chosen < cells.size()) cells[chosen].shown->setBackgroundColor(kNone);
+        if (std::exchange(marked, false)) say("");
+        XApplication::requestFrame();
     }
     void say(const std::string& s) { says->setText(s); }
 
@@ -252,7 +265,7 @@ EmojiWidgets buildEmoji() {
     p->input->setFixedSize(0, 36);
     p->input->setFontSize(textSize(TextRole::Subtitle));
     p->input->setOnChanged([p](const std::string& t) { p->typed = t; p->show(); });
-    p->input->setOnSubmit([p](const std::string&) { p->choose(p->chosen); });
+    p->input->setOnSubmit([p](const std::string&) { if (p->marked) p->choose(p->chosen); });
 
     auto tabs = std::make_shared<FlexRow>(Widgets{});
     tabs->setMainAxisAlignment(MainAxisAlignment::SpaceBetween);
@@ -289,5 +302,5 @@ EmojiWidgets buildEmoji() {
     p->window->setStackAnchor(StackAnchor::BottomRight);
     p->window->setMargin(0, 14, 76, 0);          // over the taskbar
     p->window->setVisibility(false);
-    return {p->window, p->input, [p] { p->opened(); }, [p](int dx, int dy) { p->move(dx, dy); }};
+    return {p->window, p->input, [p] { p->opened(); }, [p](int dx, int dy) { p->move(dx, dy); }, [p] { p->tabbed(); }};
 }

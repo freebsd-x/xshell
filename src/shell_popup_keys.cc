@@ -80,10 +80,12 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
             }
         }
 
-        const auto& over = OverlayManager::instance().overlays();       // (a menu too: its arrows, Enter and Esc)
+        // (A menu too: its arrows, Enter and Esc. And a question: Start closes before it asks
+        // about uninstalling, and the keys went to the window behind until it was clicked.)
+        const auto& over = OverlayManager::instance().overlays();
         const bool want = std::any_of(kb_popups.begin(), kb_popups.end(),
                                       [](const auto& w) { return w && w->isVisible(); }) ||
-                          std::any_of(over.begin(), over.end(), [](const OverlaySpec& o) { return o.menu; });
+                          std::any_of(over.begin(), over.end(), [](const OverlaySpec& o) { return o.menu || o.modal; });
         if (want != *grabbed && g_shell_xbus) {
             *grabbed = want;
             uint32_t on = want ? 1u : 0u;
@@ -130,7 +132,13 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
         if (in.value_a_ == 15 && OverlayManager::question(OverlayManager::instance().overlays()) < 0) {
             if (fc_overlay->isVisible()) return XApplication::moveFocusWithin(fc_overlay, (in.modifiers_ & 1u) == 0);
             for (const auto& w : esc_order)
-                if (w && w->isVisible()) return XApplication::moveFocusWithin(w, (in.modifiers_ & 1u) == 0);
+                if (w && w->isVisible()) {
+                    const bool moved = XApplication::moveFocusWithin(w, (in.modifiers_ & 1u) == 0);
+                    if (w == start.window) start.tabbed();
+                    else if (w == emoji.window) emoji.tabbed();
+                    else if (w == board.window) board.tabbed();
+                    return moved;
+                }
         }
         constexpr int kEsc = 1, kUp = 103, kDown = 108, kLeft = 105, kRight = 106, kEnter = 28, kPadEnter = 96, kMenu = 127, kF10 = 68;
         // The widgets board: arrows between widgets, Enter opens one, Menu (Shift+F10) its menu.

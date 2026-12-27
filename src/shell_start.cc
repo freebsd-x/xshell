@@ -421,8 +421,11 @@ struct Start {
     }
 
     // ── The keyboard ────────────────────────────────────────────────────────
+    // One thing's lit, by the arrows or by Tab, and Enter is that one's: the arrows take the
+    // keyboard back to the field, and Tab (below) takes their mark away.
     void move(int dx, int dy) {
         if (rows.empty()) return;
+        if (const auto on = XApplication::getFocusedElement(); !on || on->sourceWidget() != input) (void)XApplication::focusWidget(input);
         if (row == kNo) row = column = 0;
         else {
             rows[row][column].shown->setBackgroundColor(kNone);
@@ -438,6 +441,12 @@ struct Start {
         c.shown->setBackgroundColor(kLit);
         (void)XApplication::reveal(c.shown);
         XApplication::announce(c.says);
+        XApplication::requestFrame();
+    }
+    void tabbed() {
+        if (row < rows.size() && column < rows[row].size()) rows[row][column].shown->setBackgroundColor(kNone);
+        row = kNo;
+        column = 0;
         XApplication::requestFrame();
     }
     void enter() {
@@ -573,5 +582,5 @@ StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::fu
     s->window->setStackAnchor(StackAnchor::BottomLeft);
     s->window->setMargin(0, 0, 76, 14);              // over the taskbar
     s->window->setVisibility(false);
-    return {s->window, s->input, [s] { s->opened(); }, [s](int dx, int dy) { s->move(dx, dy); }};
+    return {s->window, s->input, [s] { s->opened(); }, [s](int dx, int dy) { s->move(dx, dy); }, [s] { s->tabbed(); }};
 }

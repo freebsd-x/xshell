@@ -167,6 +167,7 @@ struct EmojiWidgets {
     std::shared_ptr<TextInputWidget> input;
     std::function<void()> opened;                 // it has just been shown
     std::function<void(int dx, int dy)> move;     // the arrow keys
+    std::function<void()> tabbed;                 // Tab went on in it: the arrows' mark goes
 };
 EmojiWidgets buildEmoji();
 struct SearchApp { std::string name, exec, id, icon, english; bool mine = false; };   // (english: its name before tr, found by it too; mine: the person installed it)
@@ -192,6 +193,7 @@ struct StartWidgets {
     std::shared_ptr<TextInputWidget> input;                       // typed letters go there
     std::function<void()> opened;                                 // when it's been shown
     std::function<void(int dx, int dy)> move;                     // an arrow key
+    std::function<void()> tabbed;                                 // Tab went on in it: the arrows' mark goes
 };
 StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::function<void(const std::string&)> search);
 
@@ -237,6 +239,7 @@ struct BoardWidgets {
     std::function<void(const XBusMessage&)> heard;
     std::function<bool(int dx, int dy)> move;                     // the arrow keys, while it's open
     std::function<bool()> enter, menu;                            // Enter; the Menu key or Shift+F10
+    std::function<void()> tabbed;                                 // Tab went on in it: the arrows' mark goes
 };
 BoardWidgets buildBoard(std::vector<SearchApp> apps);
 

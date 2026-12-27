@@ -821,6 +821,12 @@ struct Board {
         XApplication::requestFrame();
     }
 
+    void unpick() {
+        if (current < cards.size()) cards[current].box->setBackgroundColor(kCard);
+        current = kNo;
+        XApplication::requestFrame();
+    }
+
     void menu(size_t i) {
         if (i >= items.size() || i >= cards.size()) return;
         const Kind k = items[i].kind;
@@ -882,6 +888,7 @@ struct Board {
 
     bool move(int dx, int dy) {
         if (adding || cards.empty()) return false;
+        XApplication::requestFocus(nullptr);     // (one thing's lit: what Tab was on isn't Enter's any more)
         pick(board::step(board::layout(items), current, dx, dy));
         return true;
     }
@@ -995,6 +1002,7 @@ BoardWidgets buildBoard(std::vector<SearchApp> apps) {
         b->open(b->current);
         return true;
     };
+    out.tabbed = [b] { b->unpick(); };
     out.menu = [b] {
         if (!b->window->isVisible() || b->adding || b->current >= b->items.size()) return false;
         b->menu(b->current);
