@@ -426,6 +426,7 @@ struct Start {
     void move(int dx, int dy) {
         if (rows.empty()) return;
         if (const auto on = XApplication::getFocusedElement(); !on || on->sourceWidget() != input) (void)XApplication::focusWidget(input);
+        else XApplication::requestFocus(on);         // (Tab goes on from there, not from what was clicked)
         if (row == kNo) row = column = 0;
         else {
             rows[row][column].shown->setBackgroundColor(kNone);

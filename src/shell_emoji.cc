@@ -214,6 +214,7 @@ struct Picker {
         if (cells.empty()) return;
         const bool any = marked;
         if (const auto on = XApplication::getFocusedElement(); !on || on->sourceWidget() != input) (void)XApplication::focusWidget(input);
+        else XApplication::requestFocus(on);         // (Tab goes on from there, not from what was clicked)
         const auto to = static_cast<ptrdiff_t>(chosen) + dx + dy * kAcross;
         mark(!any ? 0 : to < 0 || to >= static_cast<ptrdiff_t>(cells.size()) ? chosen : static_cast<size_t>(to), true);
     }
