@@ -566,6 +566,12 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 onBatteryReading(ps);
             }
 
+            // Settings' Open Recovery: the computer restarts, once the open apps have closed
+            if (std::strcmp(msg.service_name_, "com.freebsdx.Power") == 0 &&
+                msg.opcode_ == static_cast<uint32_t>(PowerOpcode::RebootRecovery)) {
+                leaveDesktop("Restart Anyway", [] { if (g_shell_xbus) g_shell_xbus->Call("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::RebootRecovery), {}, nullptr); });
+            }
+
             // Updates available — refresh badge and post one notification
             if (std::strcmp(msg.service_name_, "com.freebsdx.Update") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(UpdateOpcode::UpdatesAvailable)) {
