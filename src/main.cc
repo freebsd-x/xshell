@@ -167,7 +167,6 @@ std::map<pid_t, std::string> g_child_pids; // pid → display name (capped at 64
 // ── Screen Time "Time's up" card ──────────────────────────────────────────────
 // Set once the card is built; the AppTimeLimit LimitReached broadcast shows it.
 std::function<void(const AppTimeLimitReached&)> g_show_times_up;
-std::function<bool(const InputMessage&)> g_card_keys;
 
 // ── First-use permission card ─────────────────────────────────────────────────
 // Set once the card is built; the AppSandbox ConsentRequested broadcast shows it.
@@ -1006,7 +1005,8 @@ int main() {
         secure.window, bar.all, emoji.window, shortcuts_overlay, notes_overlay, cp_overlay, ch_overlay, search_portal,
         start_menu, action_center, qs_panel, ctx.widgets.window};
     installPopupKeys(ctx, {start, behind, search_for, emoji, search, action_center, fc, taskbar, start_row, start_btn, start_place,
-                           logo_on_dark, logo_on_light, bar, capture, snap, kb_popups, esc_order});
+                           logo_on_dark, logo_on_light, bar, capture, snap, kb_popups, esc_order,
+                           {ring_overlay, pc_overlay, tu_overlay, print_overlay}});
 
     return XApplication::Run(root_overlay, "/tmp/freebsdx.sock", false, true,
         [&ctx, clock_w, net_btn, search_portal, action_center, qs_wifi_switch, qs_bt_switch, qs_dnd_switch, qs_dark_switch, qs_bright_slider, qs_bright_val,

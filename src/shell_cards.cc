@@ -10,7 +10,7 @@
 
 // A button chosen with Tab before the question came, or in it, isn't pressed by the next Enter.
 // (A field being typed in keeps the keyboard.)
-static void letGo() {
+void letGo() {
     const auto now = XApplication::getFocusedElement();
     if (const auto node = now ? now->getRenderNode() : nullptr; node && node->cursor() == CursorShape::Pointer) XApplication::requestFocus(nullptr);
 }
@@ -56,18 +56,6 @@ CardWidgets buildCards() {
     tu_overlay->setFixedSize(420, 150);
     tu_overlay->setVisibility(false);
     *tu_overlay_ptr = tu_overlay;
-
-    // The keyboard in a question: Tab goes to its answers and between them, Enter or Space
-    // gives the one it's on; with none chosen neither does anything.
-    const auto keysOf = [](std::shared_ptr<Widget> card, std::shared_ptr<Widget> one, std::shared_ptr<Widget> other) {
-        return [card, one, other](const InputMessage& in) {
-            if (!card->isVisible() || in.value_a_ != 15 || (in.modifiers_ & (2u | 4u | 8u))) return false;
-            const auto now = XApplication::getFocusedElement();
-            (void)XApplication::focusWidget(now && now->sourceWidget() == one ? other : one);
-            XApplication::requestFrame();
-            return true;
-        };
-    };
 
     // ── First-use permission card ────────────────────────────────────────────
     // A sandboxed app asked for the camera / microphone / screen for the first
@@ -150,8 +138,5 @@ CardWidgets buildCards() {
         tu_overlay->setVisibility(true);
     };
 
-    g_card_keys = [consent = keysOf(pc_overlay, pc_deny_btn, pc_allow_btn), times_up = keysOf(tu_overlay, tu_more_btn, tu_close_btn)](const InputMessage& in) {
-        return consent(in) || times_up(in);
-    };
     return {tu_overlay, pc_overlay};
 }

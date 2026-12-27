@@ -177,6 +177,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
         sides->setSelected(s.duplex_ != 0);
         state();
         arrange();
+        letGo();
         card->setVisibility(true);
         ++looked;
         look(0);
@@ -232,6 +233,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
             a.duplex_ = sides->selected() == 1;
         }
         card->setVisibility(false);
+        letGo();
         if (g_shell_xbus)
             g_shell_xbus->Call("com.freebsdx.Print", static_cast<uint32_t>(PrintSpoolerOpcode::Answer),
                                {reinterpret_cast<const uint8_t*>(&a), sizeof(a)}, nullptr);

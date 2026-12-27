@@ -114,10 +114,14 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
     // Esc closes the topmost open popup (not the permission / Time's-up
     // cards: those need an answer) and cancels the file chooser. In search, ↓ / ↑
     // move through the results (Enter opens one).
-    XApplication::setOnShortcut([esc_order, start, emoji, search_portal, search, fc_overlay, fc_cancel_btn, capture, snap, board = ctx.widgets](const InputMessage& in) {
+    XApplication::setOnShortcut([cards = k.cards, esc_order, start, emoji, search_portal, search, fc_overlay, fc_cancel_btn, capture, snap, board = ctx.widgets](const InputMessage& in) {
         if (in.type_ != InputEventType::KeyPress || in.value_b_ == 0 || (in.modifiers_ & (2u | 4u | 8u)))
             return false;
-        if (g_card_keys && g_card_keys(in)) return true;
+        // Tab goes to a card's answers, not the taskbar's buttons under it; Enter or Space gives
+        // the one it's on, and with none chosen does nothing.
+        if (in.value_a_ == 15)
+            for (const auto& w : cards)
+                if (w->isVisible()) return XApplication::moveFocusWithin(w, (in.modifiers_ & 1u) == 0);
         constexpr int kEsc = 1, kUp = 103, kDown = 108, kLeft = 105, kRight = 106, kEnter = 28, kPadEnter = 96, kMenu = 127, kF10 = 68;
         // The widgets board: arrows between widgets, Enter opens one, Menu (Shift+F10) its menu.
         if ((in.value_a_ == kUp || in.value_a_ == kDown || in.value_a_ == kLeft || in.value_a_ == kRight) &&

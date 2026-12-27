@@ -17,12 +17,13 @@ struct RingWindow {
     void act(ClockAction a) {
         const ClockAct q{id, a};
         g_shell_xbus->Call("com.freebsdx.Clock", static_cast<uint32_t>(ClockOpcode::Act), {reinterpret_cast<const uint8_t*>(&q), sizeof(q)}, nullptr);
+        letGo();
         card->setVisibility(false);                  // (the next one, if there is one, comes with Changed)
         XApplication::requestFrame();
     }
     void see(const ClockRinging& r) {
         if (!r.count_) {
-            if (card->isVisible()) { card->setVisibility(false); XApplication::requestFrame(); }
+            if (card->isVisible()) { letGo(); card->setVisibility(false); XApplication::requestFrame(); }
             return;
         }
         id = r.first_.id_;
@@ -41,6 +42,7 @@ struct RingWindow {
         what->setText(label.empty() ? fbx::xkit::tr(timer ? "Time's up" : "Alarm") : label);
         more->setText(r.count_ > 1 ? fbx::xkit::trf("and {0} more", {std::to_string(r.count_ - 1)}) : "");
         more->setVisibility(r.count_ > 1);
+        if (!card->isVisible()) letGo();
         card->setVisibility(true);
         XApplication::requestFrame();
     }

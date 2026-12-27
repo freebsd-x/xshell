@@ -23,5 +23,6 @@ struct PopupKeys {
     SnapWidgets snap;
     std::vector<std::shared_ptr<Widget>> kb_popups;    // open: the shell has the keyboard
     std::vector<std::shared_ptr<Widget>> esc_order;    // Esc closes the first open one
+    std::vector<std::shared_ptr<Widget>> cards;        // that ask something, the topmost first: Tab stays in one
 };
 void installPopupKeys(ShellContext& ctx, const PopupKeys& k);
