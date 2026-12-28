@@ -84,6 +84,20 @@ inline Does click(const Group& g) {
     return g.front ? Does::Minimize : Does::Raise;
 }
 
+// What Super and its number do: as a click, but with several windows it goes to the one used
+// last, and pressed again through them, as they were opened. `windows`: as for groups().
+struct ByKey { Does does; uint32_t id; };
+inline ByKey byKey(const Group& g, const std::vector<Win>& windows) {
+    const Does d = click(g);
+    if (d == Does::Open) return {d, 0};
+    if (d != Does::Choose) return {d, g.windows[0].id};
+    const auto last = std::find_if(windows.begin(), windows.end(), [&](const Win& w) { return keyOf(w) == g.key; });
+    if (last == windows.end()) return {Does::Raise, g.windows[0].id};
+    if (!g.front) return {Does::Raise, last->id};
+    const auto at = std::find_if(g.windows.begin(), g.windows.end(), [&](const Win& w) { return w.id == last->id; });
+    return {Does::Raise, at == g.windows.end() || at + 1 == g.windows.end() ? g.windows[0].id : (at + 1)->id};
+}
+
 // The key at `from` dragged to where the one at `to` is.
 inline void moveTo(std::vector<std::string>& order, size_t from, size_t to) {
     if (from >= order.size() || to >= order.size() || from == to) return;

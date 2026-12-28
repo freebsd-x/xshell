@@ -483,6 +483,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 ctx.emoji_window->setVisibility(!ctx.emoji_window->isVisible());
             } else if (input->type_ == InputEventType::WidgetsToggle && ctx.widgets.window) {
                 ctx.widgets.window->setVisibility(!ctx.widgets.window->isVisible());
+            } else if (input->type_ == InputEventType::TaskbarApp && input->value_a_ >= 0) {
+                start_menu->setVisibility(false);
+                search_portal->setVisibility(false);
+                bar.number(static_cast<size_t>(input->value_a_));
             } else if (input->type_ == InputEventType::SecureMenu && ctx.secure) {
                 ctx.secure(input->value_a_);
             } else if (input->type_ == InputEventType::AssistantListen) {

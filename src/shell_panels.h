@@ -183,6 +183,7 @@ struct TaskbarWidgets {
     std::function<bool(const std::string& id)> pinned;
     std::function<void(const std::string& id)> pin;            // or takes it off
     std::function<const std::vector<fbx::xshell::bar::Win>&()> windows;   // the one used last first
+    std::function<void(size_t)> number;                        // the app at this place (Super+1..9)
 };
 // A live picture of a window, where this widget is.
 std::shared_ptr<Widget> windowPicture(uint32_t surface_id, float w, float h);

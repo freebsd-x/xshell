@@ -312,6 +312,14 @@ struct Bar {
             case bar::Does::Choose:   if (popped == g.key && popup->isVisible() && !by_hover) close(); else { show(i); by_hover = false; } break;
         }
     }
+    void number(size_t i) {                          // Super+1..9
+        if (i >= groups.size()) return;
+        close();
+        endView();
+        const auto [does, id] = bar::byKey(groups[i], windows);
+        if (does == bar::Does::Open) open(groups[i].key);
+        else tell(does == bar::Does::Minimize ? WindowOpcode::Minimize : WindowOpcode::Raise, id);
+    }
     void open(const std::string& key) { if (const auto* a = appOf(key)) launchApp(a->exec); }
 
     // ── Menus ──
@@ -731,5 +739,5 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
             [b](const WindowRow& r) { b->sees(r); }, [b](uint32_t id) { b->showSwitcher(id); }, [b] { b->endSwitcher(); },
             [b](bool open) { if (open) b->showView(); else b->endView(); },
             [b](const std::string& id) { return b->isPinned(id); }, [b](const std::string& id) { b->pin(id); },
-            [b]() -> const std::vector<bar::Win>& { return b->windows; }};
+            [b]() -> const std::vector<bar::Win>& { return b->windows; }, [b](size_t i) { b->number(i); }};
 }
