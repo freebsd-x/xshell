@@ -1019,7 +1019,15 @@ int main() {
     {
         g_shell_xbus = &xbus;
         LOG_INFO("Shell connected to XBus. Starting status polling...");
+        // Where a slow start went: each step's time, said once it's over 300 ms in all.
+        const auto began = std::chrono::steady_clock::now();
+        std::string laps;
+        const auto lap = [&](const char* what) {
+            laps += std::string(laps.empty() ? "" : ", ") + what + " " +
+                    std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count());
+        };
         const bool session_begins = runAutostart();   // the session's compositor is up: launch login items
+        lap("login items");
         // Sandboxed once this returns, like the apps (shell_sandbox.h).
         // FBX_NO_SANDBOX=1 keeps it out, for debugging.
         // Every app's icon read now: in the sandbox no path opens, and an icon first drawn
@@ -1027,15 +1035,18 @@ int main() {
         // kept by its path; drawn at any size from it.)
         for (const auto& app : apps)
             if (app.icon_path.ends_with(".svg")) (void)fbx::xrender::ImageDecoder::decode(app.icon_path, 32, 32);
+        lap("icons");
         fbx::xkit::signin::keepFaces();   // (Start's account picture: read in the folder after the sandbox)
         if (const char* no = std::getenv("FBX_NO_SANDBOX"); !(no && std::strcmp(no, "1") == 0))
             XApplication::sandboxShell();
+        lap("sandbox");
         std::vector<SearchApp> all_apps;
         for (const auto& app : apps) all_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
         startShellSettings(session_begins, std::move(all_apps), [](const std::string& exec) {
             const auto id = g_app_ids.find(exec);
             if (id == g_app_ids.end() || !g_autostarted.contains(id->second)) launchApp(exec);
         });
+        lap("settings");
         // The desktop's icons (#39): Files, on a surface of its own under the windows. Not
         // counted as opening Files. (A second one, the shell started again, is refused by
         // the compositor and ends.)
@@ -1045,6 +1056,7 @@ int main() {
                     LOG_WARN("The desktop's icons couldn't be started");
                 break;
             }
+        lap("desktop icons");
         // A first sign-in: the welcome (#41), until it's been seen ("welcome.done" set;
         // the compositor sets it for anyone who had settings before it).
         if (session_begins) {
@@ -1063,8 +1075,10 @@ int main() {
         // The workspace and the windows there are: after a crash, not none.
         xbus.Call("com.freebsdx.Shell", static_cast<uint32_t>(ShellOpcode::GetState), {}, nullptr);
         if (g_shell_again) LOG_INFO("Started again after a crash: picking the session up");
+        lap("welcome");
         loadRecentFiles();
         loadRecentQueries();
+        lap("recent");
         // What each quick setting is now: Wi-Fi, Bluetooth, Night Light, keyboard backlight,
         // airplane mode, sound outputs, mic, reduce motion, wake lock, mono audio, colour
         // filter. (shell_initial_state.cc)
@@ -1074,6 +1088,9 @@ int main() {
 
         // Audio player for notification chime (kept alive for the session)
         auto audio = std::make_shared<AudioPlayer>(xbus);
+        lap("state and sound");
+        if (std::chrono::steady_clock::now() - began > std::chrono::milliseconds(300))
+            LOG_WARN("The shell's start was slow, ms from connecting: {}", laps);
 
         if (load_tray && *load_tray) (*load_tray)(0);
 
