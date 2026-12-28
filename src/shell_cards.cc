@@ -124,6 +124,26 @@ CardWidgets buildCards() {
             h->setColor(ThemeRole::Text);
             pc_hosts->addChild(h);
         }
+        // The AI on this computer: how much is fetched, and from where. Asked each time.
+        if (r.permission_ == kConsentLocalAi) {
+            std::istringstream sizes(detail);
+            uint64_t model = 0, speech = 0;
+            sizes >> model >> speech;
+            const auto shown = [](uint64_t bytes) {
+                char t[32];
+                std::snprintf(t, sizeof(t), bytes >= 1'000'000'000 ? "%.1f GB" : "%.0f MB", static_cast<double>(bytes) / (bytes >= 1'000'000'000 ? 1e9 : 1e6));
+                return std::string(t);
+            };
+            pc_title->setText(tr("Set up an AI on this computer?"));
+            pc_msg->setText(trf("{0} would like to have these fetched from huggingface.co:", {app}));
+            for (const std::string& line : {trf("The model, Qwen2.5 1.5B: {0}", {shown(model)}), speech ? trf("The speech model, Whisper base: {0}", {shown(speech)}) : std::string()}) {
+                if (line.empty()) continue;
+                auto h = std::make_shared<TextWidget>(line, textSize(TextRole::Body));
+                h->setColor(ThemeRole::Text);
+                pc_hosts->addChild(h);
+                ++n;
+            }
+        }
         pc_overlay->setFixedSize(460, 150 + 18 * static_cast<float>(n));
         letGo();
         pc_overlay->setVisibility(true);
