@@ -37,6 +37,8 @@ ShortcutsWidgets buildShortcutsHelp() {
         { "Apps",     { {"Super",               "Start menu"},
                         {"Super + Space",       "Spotlight search"},
                         {"Super + 1 to 9",      "Open an app on the taskbar"},
+                        {"Super + F",           "Open Files"},
+                        {"Super + S",           "Open Settings"},
                         {"Super + Enter",       "Open the Terminal"},
                         {"Super + W",           "Widgets"},
                         {"Super + H",           "Ask the Assistant aloud"},

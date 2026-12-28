@@ -487,6 +487,10 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 start_menu->setVisibility(false);
                 search_portal->setVisibility(false);
                 bar.number(static_cast<size_t>(input->value_a_));
+            } else if (input->type_ == InputEventType::OpenApp) {
+                start_menu->setVisibility(false);
+                search_portal->setVisibility(false);
+                openIn(input->value_a_ == 0 ? "com.freebsdx.files" : "com.freebsdx.settings", "");
             } else if (input->type_ == InputEventType::SecureMenu && ctx.secure) {
                 ctx.secure(input->value_a_);
             } else if (input->type_ == InputEventType::AssistantListen) {
