@@ -13,6 +13,7 @@
 #include <ctime>
 #include <thread>
 #include "shared/icons.h"
+#include "shared/personal_data.h"
 #include "shared/audio_device_icon.h"
 #include "xkit/application.h"
 
@@ -39,7 +40,7 @@ static void ejectUsbDrive(uint32_t addr, const std::string& name, std::function<
             if (res.ok_) {
                 g_eject_notes.erase(addr);
                 std::strncpy(note.title_, tr("You can pull the drive out").c_str(), sizeof(note.title_) - 1);
-                std::strncpy(note.message_, name.c_str(), sizeof(note.message_) - 1);
+                fbx::shared::personal::put(note.message_, name);
             } else {
                 g_eject_notes[addr] = res.message_;
                 std::strncpy(note.title_, tr("The drive wasn't ejected").c_str(), sizeof(note.title_) - 1);
