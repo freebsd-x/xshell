@@ -9,7 +9,6 @@
 #include "xkit/application.h"
 #include "xrender/image_decoder.h"
 #include "xkit/sign_in.h"
-#include "xkit/audio_player.h"
 #include "xkit/clipboard.h"
 #include "xshell/app_discovery.h"
 #include "xrender/font_manager.h"
@@ -1056,8 +1055,6 @@ int main(int argc, char** argv) {
                                update_mic_mute_ui, update_reduce_motion_ui, update_wl_ui, update_monoaud_ui, update_cf_ui, qs_dnd_switch});
         loadAppUses();
 
-        // Audio player for notification chime (kept alive for the session)
-        auto audio = std::make_shared<AudioPlayer>(xbus);
         lap("state and sound");
         if (std::chrono::steady_clock::now() - began > std::chrono::milliseconds(300))
             LOG_WARN("The shell's start was slow, ms from connecting: {}", laps);
@@ -1135,7 +1132,6 @@ int main(int argc, char** argv) {
         ctx.fc_sel_w = fc_sel_w;
         ctx.fc_selected = fc_selected;
         ctx.rebuild_fc = rebuild_fc;
-        ctx.audio = audio;
         ctx.shortcuts_overlay = shortcuts_overlay;
         ctx.qs_dnd_switch = qs_dnd_switch;
         ctx.notes_overlay = notes_overlay;

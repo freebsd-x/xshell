@@ -185,7 +185,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& fc_sel_w = ctx.fc_sel_w;
     auto& fc_selected = ctx.fc_selected;
     auto& rebuild_fc = ctx.rebuild_fc;
-    auto& audio = ctx.audio;
     auto& show_osd = ctx.show_osd;
     auto& notif_badge_lbl = ctx.notif_badge_lbl;
     auto& notif_badge_box = ctx.notif_badge_box;
@@ -278,8 +277,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     NotificationPayload payload{};
                     std::memcpy(&payload, msg.payload_, sizeof(payload));
                     noticeCame(payload);
-                    if (payload.timeout_ms_ == kNotificationNoCard) return;     // (quiet time: the compositor says how many there were)
-                    audio->playChime();
                 } else if (msg.opcode_ == static_cast<uint32_t>(NotificationOpcode::Dismiss)) {
                     uint32_t id = 0;
                     std::memcpy(&id, msg.payload_, sizeof(id));

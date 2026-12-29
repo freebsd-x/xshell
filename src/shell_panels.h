@@ -10,7 +10,6 @@
 // builder bodies can name widgets/IPC types unqualified.
 
 #include <map>
-#include "xkit/audio_player.h"
 #include "xkit/translator.h"
 #include "xkit/local_time.h"
 #include "xkit/widget.h"
@@ -606,7 +605,6 @@ struct ShellContext {
     std::shared_ptr<TextWidget> fc_sel_w;
     std::shared_ptr<std::string> fc_selected;
     std::shared_ptr<std::function<void (const std::string &)>> rebuild_fc;
-    std::shared_ptr<AudioPlayer> audio;
     std::shared_ptr<ContainerWidget> shortcuts_overlay;
     std::shared_ptr<SwitchWidget> qs_dnd_switch;
     std::shared_ptr<ContainerWidget> notes_overlay;
