@@ -2,9 +2,28 @@
 // Its list and Clear are wired in the XBus handler. (Moved out of main.cc as it was.)
 #include "shell_panels.h"
 #include "shared/icons.h"
+#include "shared/personal_data.h"
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <functional>
+
+namespace {
+uint32_t chosen_id = 0;                 // the entry tapped last: here there's only its beginning
+
+// The entry's whole text onto the clipboard, from where it's kept; then `then`, if it's there still.
+void copyEntry(uint32_t id, std::function<void()> then = {}) {
+    if (!g_shell_xbus) return;
+    ClipHistoryIdRequest req{};
+    req.id_ = id;
+    g_shell_xbus->Call("com.freebsdx.ClipboardHistory", static_cast<uint32_t>(ClipboardHistoryOpcode::Copy), {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
+                       [then = std::move(then)](const XBusMessage& m) {
+        ClipHistoryStatusResponse done{};
+        std::memcpy(&done, m.payload_, sizeof(done));
+        if (done.success_ && then) then();
+    });
+}
+}  // namespace
 
 ClipboardWidgets buildClipboardHistory() {
     // ── Clipboard History Overlay ─────────────────────────────────────────────
@@ -52,15 +71,14 @@ ClipboardWidgets buildClipboardHistory() {
                     ch_xform_status->setText(fbx::xkit::tr("Tap an entry first"));
                     return;
                 }
-                std::string out = fn(*ch_selected_text);
-                if (!g_shell_xbus) return;
-                char buf[256] = {};
-                std::strncpy(buf, out.c_str(), sizeof(buf) - 1);
-                g_shell_xbus->Call("com.freebsdx.Clipboard", 0x01,
-                    {reinterpret_cast<const uint8_t*>(buf), sizeof(buf)},
-                    [ch_xform_status](const XBusMessage&) {
+                copyEntry(chosen_id, [ch_xform_status, fn] {
+                    if (!g_shell_xbus) return;
+                    Clipboard::getString(*g_shell_xbus, [ch_xform_status, fn](const std::string& whole) {
+                        if (whole.empty() || !g_shell_xbus) return;
+                        Clipboard::setString(*g_shell_xbus, fn(whole));
                         ch_xform_status->setText(ICON_CHECK " " + fbx::xkit::tr("Copied"));
                     });
+                });
             });
         btn->setFixedSize(0, 26);   // (as wide as its words: Korean ones are longer)
         btn->setPadding(8);
@@ -124,7 +142,7 @@ ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xb
     auto ch_selected_text = ch.selected_text; auto ch_xform_status = ch.xform_status; auto ch_overlay = ch.overlay;
     auto rebuild_ch = std::make_shared<std::function<void()>>();
     *rebuild_ch = [ch_entries, ch_list_col_ptr, ch_overlay,
-                   ch_selected_text, ch_xform_status, &xbus]() {
+                   ch_selected_text, ch_xform_status]() {
         auto lc_base = *ch_list_col_ptr;
         if (!lc_base) return;
         auto lc = std::dynamic_pointer_cast<FlexColumn>(lc_base);
@@ -143,12 +161,14 @@ ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xb
         auto is_image_path = [](const std::string& t) -> bool {
             if (t.empty() || t[0] != '/') return false;
             if (t.find('\n') != std::string::npos) return false;
+            std::string low = t;
+            for (char& c : low) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);      // (a camera's .JPG)
             const char* exts[] = { ".png", ".jpg", ".jpeg", ".gif",
                                    ".webp", ".bmp", nullptr };
             for (int i = 0; exts[i]; ++i) {
                 size_t el = std::strlen(exts[i]);
-                if (t.size() >= el &&
-                    t.compare(t.size() - el, el, exts[i]) == 0)
+                if (low.size() >= el &&
+                    low.compare(low.size() - el, el, exts[i]) == 0)
                     return true;
             }
             return false;
@@ -156,15 +176,12 @@ ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xb
 
         for (const auto& [id, text] : *ch_entries) {
             std::string entry_text = text;
-            auto paste_and_close = [entry_text, ch_overlay, ch_selected_text,
-                                    ch_xform_status, &xbus]() {
+            auto paste_and_close = [id, entry_text, ch_overlay, ch_selected_text,
+                                    ch_xform_status]() {
                 *ch_selected_text = entry_text;
                 ch_xform_status->setText("");
-                char buf[256] = {};
-                std::strncpy(buf, entry_text.c_str(), sizeof(buf) - 1);
-                xbus.Call("com.freebsdx.Clipboard", 0x01,
-                          {reinterpret_cast<const uint8_t*>(buf), sizeof(buf)},
-                          [](const XBusMessage&){});
+                chosen_id = id;
+                copyEntry(id);
                 ch_overlay->setVisibility(false);
             };
 
@@ -187,14 +204,10 @@ ClipboardLoaders wireClipboardHistory(const ClipboardWidgets& ch, XBusClient& xb
                 row->setPadding(0);
                 lc->addChild(row);
             } else {
-                // Plain text preview — first 60 chars, newlines → spaces
-                std::string preview;
-                size_t count = 0;
-                for (char c : text) {
-                    if (count >= 60) { preview += "..."; break; }
-                    preview += (c == '\n') ? ' ' : c;
-                    ++count;
-                }
+                // Its beginning, on one line, in whole letters.
+                std::string preview = personal::cut(text, 60);
+                if (preview.size() < text.size()) preview += "…";
+                for (char& c : preview) if (c == '\n' || c == '\r' || c == '\t') c = ' ';
                 auto row = std::make_shared<ButtonWidget>(preview, paste_and_close);
                 row->setFixedSize(0, 42);
                 row->setPadding(14);
