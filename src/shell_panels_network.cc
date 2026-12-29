@@ -209,10 +209,9 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
 
 // Airplane Mode (cross-coupled). A switch bound to com.freebsdx.AirplaneMode
 // SetEnabled; enabling it immediately clears the sibling Wi-Fi/Bluetooth QS
-// switches, and update_ap_ui restores them from the reported state. Those sibling
+// switches, which follow their own services from then on. Those sibling
 // switches (qs_wifi_switch/qs_bt_switch) are main()-locals passed by const-ref —
 // program lifetime, so capturing copies in the escaping closures is safe.
-// Behaviour identical to the former inline block.
 void buildAirplaneModePanel(ShellContext& ctx,
                                    const std::shared_ptr<SwitchWidget>& qs_wifi_switch,
                                    const std::shared_ptr<SwitchWidget>& qs_bt_switch) {
@@ -231,15 +230,7 @@ void buildAirplaneModePanel(ShellContext& ctx,
         }
     });
 
-    ctx.update_ap_ui = [ap_switch = ctx.ap_switch, qs_wifi_switch, qs_bt_switch]
-                       (const AirplaneModeState& st) {
-        ap_switch->setValue(st.enabled_ != 0);
-        if (st.enabled_) {
-            qs_wifi_switch->setValue(false);
-            qs_bt_switch->setValue(false);
-        } else {
-            qs_wifi_switch->setValue(st.wifi_was_on_ != 0);
-            qs_bt_switch->setValue(st.bt_was_on_ != 0);
-        }
-    };
+    // (Its own switch only. Wi-Fi and Bluetooth say themselves what they are: set from here
+    // they were wrong at each start, and Bluetooth said "off" while it was on.)
+    ctx.update_ap_ui = [ap_switch = ctx.ap_switch](const AirplaneModeState& st) { ap_switch->setValue(st.enabled_ != 0); };
 }
