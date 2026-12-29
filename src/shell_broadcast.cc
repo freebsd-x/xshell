@@ -7,6 +7,7 @@
 // (moved verbatim) the names it always used. It only reads them, as the
 // non-mutable lambda did.
 #include "shell_panels.h"
+#include <sys/stat.h>
 #include <atomic>
 #include <filesystem>
 #include "xkit/application.h"
@@ -313,9 +314,15 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                     std::string file_path(req.file_path_);
                     if (file_path.empty()) {   // too long for the message: it came beside it
                         const auto fd = XApplication::getBus()->takeIncomingFd();
-                        char path[PATH_MAX];
-                        const ssize_t n = fd.isValid() ? ::pread(fd.get(), path, sizeof(path) - 1, 0) : 0;
-                        if (n > 0) file_path.assign(path, ::strnlen(path, static_cast<size_t>(n)));
+                        // (8 KiB: a web address for "Open in Chromium" is often longer than
+                        // a path may be. One longer still isn't opened cut short.)
+                        char path[8192];
+                        struct stat st {};
+                        const ssize_t n = fd.isValid() && ::fstat(fd.get(), &st) == 0 ? ::pread(fd.get(), path, sizeof(path) - 1, 0) : 0;
+                        const size_t length = n > 0 ? ::strnlen(path, static_cast<size_t>(n)) : 0;
+                        const bool cut = n > 0 && length == static_cast<size_t>(n) && st.st_size > n;
+                        if (length > 0 && !cut) file_path.assign(path, length);
+                        if (file_path.empty()) return;
                     }
                     // "file": a file opened with the app that opens its kind (the
                     // compositor's, for a finished download the Browser asks it to open).
