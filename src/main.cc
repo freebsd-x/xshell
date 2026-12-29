@@ -961,9 +961,8 @@ int main() {
     start_menu = start.window;
     ctx.start_menu = start_menu;
     // Under the taskbar and the popups: a click next to them puts them away.
-    auto behind = std::make_shared<BehindWidget>([start_menu, action_center, qs_panel, board = ctx.widgets.window] {
-        for (const auto& w : std::initializer_list<std::shared_ptr<Widget>>{start_menu, action_center, qs_panel, board}) w->setVisibility(false);
-    });
+    const std::vector<std::shared_ptr<Widget>> panels{start_menu, action_center, qs_panel, ctx.widgets.window};
+    auto behind = std::make_shared<BehindWidget>([panels] { for (const auto& w : panels) w->setVisibility(false); }, panels);
     behind->setVisibility(false);
     auto root_overlay = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{
         wallpaper, behind, desktop, start_menu, search_portal, qs_panel, action_center, ctx.widgets.window, snap.assist, bar.popup, snap.panel, vkb_anchor, fc_overlay, ch_overlay, cp_overlay, shortcuts_overlay, osd_overlay, notes_overlay, print_overlay, notices.cards, tu_overlay, pc_overlay, ring_overlay, emoji.window, bar.all, bar.switcher, capture.preview, capture.area, capture.bar, capture.counting, leaving, secure.window

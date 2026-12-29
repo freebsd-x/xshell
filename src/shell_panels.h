@@ -246,9 +246,13 @@ BoardWidgets buildBoard(std::vector<SearchApp> apps);
 // The whole screen under an open popup, with nothing to see: a press on it puts that away.
 class BehindWidget : public Widget {
 public:
-    explicit BehindWidget(std::function<void()> pressed) : pressed(std::move(pressed)) {}
+    // `panels`: beside it in the stack. A click on a plain part of one of them (its margin, a
+    // name) comes here too, as nothing there took it: that's no click next to it.
+    explicit BehindWidget(std::function<void()> pressed, std::vector<std::shared_ptr<Widget>> panels = {})
+        : pressed(std::move(pressed)), panels(std::move(panels)) {}
     [[nodiscard]] std::shared_ptr<Element> createElement() noexcept override;
     std::function<void()> pressed;
+    std::vector<std::shared_ptr<Widget>> panels;
 };
 
 // Pictures and videos of the screen (shell_capture.cc).

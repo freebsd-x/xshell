@@ -56,6 +56,8 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
     ctx.net_tx_spark_lbl->setColor(ThemeRole::Warning);
 
     ctx.qp_net_list = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{});
+    ctx.qp_net_list->setCrossAxisAlignment(CrossAxisAlignment::Stretch);
+    ctx.qp_net_list->setGap(2);
 
     // Wi-Fi connect panel — shown inline when user taps "→" on a secured network.
     ctx.wifi_connect_col     = std::make_shared<FlexColumn>();
@@ -156,7 +158,16 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                         ? ThemeRole::Success
                         : ThemeRole::Text);
 
-                    auto conn_btn = std::make_shared<ButtonWidget>(is_active ? ICON_CHECK : ICON_ARROW_RIGHT,
+                    // The whole row is the button. (It was the arrow alone: a click on the name
+                    // did nothing but put the panel away.)
+                    auto mark = std::make_shared<TextWidget>(is_active ? ICON_CHECK : ICON_ARROW_RIGHT, textSize(TextRole::Body));
+                    auto row = std::make_shared<FlexRow>(
+                        std::vector<std::shared_ptr<Widget>>{
+                            name_lbl, std::make_shared<Spacer>(1, 1, true), mark, std::make_shared<Spacer>(8, 1)});   // (the scroll bar's)
+                    row->setGap(4);
+                    row->setCrossAxisAlignment(CrossAxisAlignment::Center);
+                    row->setFlexGrow(1.0f);
+                    auto conn_btn = std::make_shared<ButtonWidget>(row,
                         [ssid, is_secure, wifi_connect_col,
                          wifi_selected_ssid, wifi_ssid_lbl, wifi_pass_input, wifi_show]() {
                             if (!g_shell_xbus) return;
@@ -175,17 +186,12 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                                 fbx::xkit::XApplication::post([wifi_pass_input] { wifi_pass_input->focus(); });   // (once it's there)
                             }
                         });
-                    conn_btn->setFixedSize(28, 24);
+                    conn_btn->setFixedSize(0, 32);
+                    conn_btn->setPadding(4);
+                    conn_btn->setBorderRadius(radius::control);
+                    conn_btn->setBackgroundColor(ThemeRole::Surface);
                     conn_btn->setAccessibilityLabel(is_active ? ssid + ", " + tr("Connected") : trf("Connect to: {0}", {ssid}));
-                    if (is_active)
-                        conn_btn->setBackgroundColor(ThemeRole::AccentFill);
-
-                    auto row = std::make_shared<FlexRow>(
-                        std::vector<std::shared_ptr<Widget>>{
-                            name_lbl, std::make_shared<Spacer>(1, 1, true), conn_btn});
-                    row->setGap(4);
-                    row->setAlignment(Alignment::Center);
-                    qp_net_list->addChild(row);
+                    qp_net_list->addChild(conn_btn);
                 }
                 if (pg.has_more_ && page < 15) {
                     if (auto fn = do_scan_weak.lock()) (*fn)(page + 1, true);

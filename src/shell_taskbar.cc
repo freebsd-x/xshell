@@ -722,6 +722,17 @@ public:
     void unmount() noexcept override { parent_.reset(); }
     [[nodiscard]] bool handleEvent(const InputMessage& e) noexcept override {
         if (!(e.type_ == InputEventType::MouseButton && e.char_value_ != 0) && e.type_ != InputEventType::TouchDown) return false;
+        const auto& panels = static_cast<BehindWidget&>(*widget_).panels;
+        if (const auto stack = parent_.lock())
+            for (const auto& n : stack->getRenderNode()->children()) {
+                const auto owner = n->getOwnerElement();
+                const auto w = owner ? owner->sourceWidget() : nullptr;
+                if (!w || !w->isVisible() || std::ranges::find(panels, w) == panels.end()) continue;
+                const Offset o = n->getAbsoluteOffset();
+                const auto size = n->getSize();
+                const float x = static_cast<float>(e.value_a_), y = static_cast<float>(e.value_b_);
+                if (x >= o.x_ && y >= o.y_ && x < o.x_ + size.width_ && y < o.y_ + size.height_) return true;
+            }
         if (const auto go = static_cast<BehindWidget&>(*widget_).pressed) go();
         XApplication::requestFrame();
         return true;
