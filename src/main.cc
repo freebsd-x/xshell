@@ -670,8 +670,8 @@ int main() {
     net_btn->setPadding(6);
     net_btn->setBackgroundColor(kTransparent);
 
-    // Bluetooth button — toggles qs_panel
-    auto bt_btn = std::make_shared<ButtonWidget>("BT", [qs_panel]() {
+    // Bluetooth button — toggles qs_panel. (Shown while Bluetooth is on: shell_every_second.cc.)
+    auto bt_btn = std::make_shared<ButtonWidget>(ICON_BLUETOOTH, [qs_panel]() {
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
     bt_btn->setPadding(6);

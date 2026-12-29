@@ -213,7 +213,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                             BluetoothState st{};
                             std::memcpy(&st, r.payload_, sizeof(st));
                             if (!btJustTapped()) qs_bt_switch->setValue(st.enabled_ != 0);
-                            bt_btn->setText(st.enabled_ ? ICON_BLUETOOTH : "BT");
+                            bt_btn->setVisibility(st.enabled_ != 0);
                         });
                     if (rebuild_bt_devices && *rebuild_bt_devices) (*rebuild_bt_devices)();
                 }
