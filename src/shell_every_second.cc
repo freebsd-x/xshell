@@ -143,12 +143,14 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
             for (const auto& [pid, status, for_memory] : gone) {
                 const auto it = g_child_pids.find(pid);
                 if (it == g_child_pids.end()) continue;
-                if (WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL) {
-                    // Something ended it (Task Manager, a tab that was closed, the system when
-                    // memory runs out): it didn't crash.
+                const int by = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+                if (by == SIGKILL || by == SIGTERM || by == SIGHUP || by == SIGINT) {
+                    // Something ended it, or asked it to end (Task Manager, an app's reset, a tab
+                    // that was closed, the system when memory runs out): it didn't crash.
                     if (for_memory) no_memory.push_back(it->second);
-                    fbx::event::warn(std::format("App was ended{}: {} (pid {})", for_memory ? ", as memory had run out" : "",
-                                                 it->second, pid));
+                    const std::string what = std::format("App was ended{}: {} (pid {})", for_memory ? ", as memory had run out" : "", it->second, pid);
+                    if (by == SIGKILL) fbx::event::warn(what);
+                    else fbx::event::info(what);
                 } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
                     crashed.push_back(it->second);
                     fbx::event::warn(std::format("App ended badly: {} (pid {}, {})", it->second, pid,
