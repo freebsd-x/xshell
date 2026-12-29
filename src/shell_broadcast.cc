@@ -147,7 +147,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     auto& search_portal = ctx.search_portal;
     auto& start_menu = ctx.start_menu;
     auto& action_center = ctx.action_center;
-    auto& ws_pips = ctx.ws_pips;
     auto& bar = ctx.bar;
     auto& apps = ctx.apps;
     auto& net_btn = ctx.net_btn;
@@ -355,14 +354,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::WorkspaceChanged)) {
                     WorkspaceChangedPayload payload{};
                     std::memcpy(&payload, msg.payload_, sizeof(payload));
-                    for (int i = 0; i < kNumWorkspaces; ++i) {
-                        (*ws_pips)[i]->setColor(
-                            i == static_cast<int>(payload.index_)
-                                ? shellTheme().text
-                                : shellTheme().textSecondary);
-                    }
-                    // Track current workspace, update WS wallpaper strip highlight, load wallpaper
-                    g_current_ws = static_cast<int>(payload.index_);
+                    bar.workspaceIs(static_cast<uint8_t>(payload.index_));
                 } else if (msg.opcode_ == static_cast<uint32_t>(ShellOpcode::SwitcherUpdate)) {
                     uint32_t id = 0;
                     std::memcpy(&id, msg.payload_, sizeof(id));
@@ -483,10 +475,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 ctx.emoji_window->setVisibility(!ctx.emoji_window->isVisible());
             } else if (input->type_ == InputEventType::WidgetsToggle && ctx.widgets.window) {
                 ctx.widgets.window->setVisibility(!ctx.widgets.window->isVisible());
-            } else if (input->type_ == InputEventType::TaskbarApp && input->value_a_ >= 0) {
-                start_menu->setVisibility(false);
-                search_portal->setVisibility(false);
-                bar.number(static_cast<size_t>(input->value_a_));
             } else if (input->type_ == InputEventType::OpenApp) {
                 start_menu->setVisibility(false);
                 search_portal->setVisibility(false);

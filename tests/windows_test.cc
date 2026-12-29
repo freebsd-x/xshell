@@ -51,27 +51,19 @@ TEST(WindowGroups, OneIconForEachAppInTheUsersOrder) {
     EXPECT_EQ(Does::Raise, click(groups(order, pinned, open)[0]));
 }
 
-TEST(WindowGroups, SuperAndItsNumberGoesThroughAnAppsWindows) {
-    Keys order;
-    const Keys pinned{"files", "mail"};
-    // (The one used last first; the notes were opened 2, 5, 7.)
-    std::vector<Win> open{{3, 3, false, 1, 1, "files", "home"}, {5, 5, false, 1, 1, "notes", "b"}, {7, 7, false, 1, 1, "notes", "c"}, {2, 2, true, 1, 1, "notes", "a"}};
-    const auto press = [&](size_t i) { return byKey(groups(order, pinned, open)[i], open); };
-    EXPECT_EQ(Does::Open, press(1).does);
-    EXPECT_EQ(Does::Minimize, press(0).does);        // its only one, in front
-    EXPECT_EQ(3u, press(0).id);
-    const auto raise = [&](uint32_t id) {
-        const auto at = std::ranges::find(open, id, &Win::id);
-        std::rotate(open.begin(), at, at + 1);
-        open.front().minimized = false;
-    };
-    for (const uint32_t next : {5u, 7u, 2u, 5u}) {   // the one used last, then on, and round
-        const ByKey k = press(2);
-        EXPECT_EQ(Does::Raise, k.does);
-        EXPECT_EQ(next, k.id);
-        raise(k.id);
-    }
-    EXPECT_EQ(Does::Raise, press(0).does);
+// The numbers on the taskbar: the workspaces in use, once there's more than the first.
+TEST(Workspaces, HaveNumbersOnceThereAreSeveral) {
+    using D = std::vector<uint8_t>;
+    Win a{1, 1, false, 1, 1, "files", "home"}, b{2, 2, true, 1, 1, "notes", "b"};
+    EXPECT_EQ(D{}, desks({}, 0));
+    EXPECT_EQ(D{}, desks({a, b}, 0));
+    EXPECT_EQ((D{0, 4}), desks({a, b}, 4));          // (an empty one, in view)
+    b.desk = 2;
+    EXPECT_EQ((D{0, 2}), desks({a, b}, 0));
+    EXPECT_EQ((D{0, 2, 8}), desks({b, a}, 8));
+    EXPECT_EQ((D{2}), desks({b}, 2));
+    ASSERT_EQ(1u, onDesk({a, b}, 2).size());
+    EXPECT_EQ(2u, onDesk({a, b}, 2)[0].id);
 }
 
 TEST(WindowGroups, AProgramTheDesktopDoesntKnowGoesByItsTitle) {

@@ -93,7 +93,6 @@ extern std::vector<std::pair<std::string,std::string>> g_recent_files;
 extern std::array<std::string, kNumClipSlots> g_clip_slots;
 extern std::atomic<uint32_t> g_idle_ticks;
 extern std::atomic<uint32_t> g_idle_lock_secs;
-extern int g_current_ws;
 extern std::string g_wifi_ssid;
 extern bool g_dnd_sched_on;
 extern int  g_dnd_sched_start;
@@ -132,7 +131,6 @@ void launchApp(const std::string& exec_path, const std::string& file_path = "") 
 // the big broadcast/timer capture lists — is untouched by each extraction.
 // ── Shared with the broadcast dispatcher (shell_broadcast.cc) ────────────────
 // Defined in main.cc; declared here so the dispatcher can reach them.
-inline constexpr int kNumWorkspaces      = 1;   // single workspace (WindowStack::kWorkspaceCount)
 // Notifications (shell_notices.cc).
 struct NoticeWidgets { std::shared_ptr<Widget> header, none, list, cards; };
 NoticeWidgets buildNotices();
@@ -183,7 +181,8 @@ struct TaskbarWidgets {
     std::function<bool(const std::string& id)> pinned;
     std::function<void(const std::string& id)> pin;            // or takes it off
     std::function<const std::vector<fbx::xshell::bar::Win>&()> windows;   // the one used last first
-    std::function<void(size_t)> number;                        // the app at this place (Super+1..9)
+    std::shared_ptr<Widget> workspaces;                        // their numbers, once there are several
+    std::function<void(uint8_t)> workspaceIs;                  // the one in view
 };
 // A live picture of a window, where this widget is.
 std::shared_ptr<Widget> windowPicture(uint32_t surface_id, float w, float h);
@@ -585,7 +584,6 @@ struct ShellContext {
     std::shared_ptr<ContainerWidget> cp_overlay;
     std::shared_ptr<FlexColumn> search_portal;
     std::shared_ptr<Widget> action_center;
-    std::shared_ptr<std::array<std::shared_ptr<TextWidget>, 1>> ws_pips;
     TaskbarWidgets bar;
     SnapWidgets snap;
     std::vector<fbx::xshell::AppMetadata> apps;

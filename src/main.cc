@@ -143,8 +143,6 @@ void pushRecentQuery(const std::string& q) noexcept {
 std::atomic<uint32_t> g_idle_ticks{0};
 std::atomic<uint32_t> g_idle_lock_secs{300}; // 0 = never; default 5 min
 
-// Current workspace index — updated on WorkspaceChanged broadcasts
-int g_current_ws = 0;
 
 // Current connected Wi-Fi SSID — updated on NetworkChanged / GetStatus; used to
 // highlight the active network in the scan list.
@@ -685,26 +683,6 @@ int main() {
     vol_btn->setPadding(6);
     vol_btn->setBackgroundColor(kTransparent);
 
-    // Workspace pips. Single workspace for now (matches the compositor's
-    // WindowStack::kWorkspaceCount), so the switcher strip is built but left out
-    // of the taskbar below — raise this and re-add ws_row to re-enable it.
-    // (kNumWorkspaces = 1: shell_panels.h)
-    auto ws_pips = std::make_shared<std::array<std::shared_ptr<TextWidget>, kNumWorkspaces>>();
-    std::vector<std::shared_ptr<Widget>> pip_widgets;
-    pip_widgets.reserve(kNumWorkspaces * 2 - 1);
-    for (int i = 0; i < kNumWorkspaces; ++i) {
-        auto pip = std::make_shared<TextWidget>(std::to_string(i + 1), textSize(TextRole::Body));
-        pip->setColor(i == 0
-            ? shellTheme().text
-            : shellTheme().textSecondary);
-        (*ws_pips)[i] = pip;
-        pip_widgets.push_back(pip);
-        if (i < kNumWorkspaces - 1)
-            pip_widgets.push_back(std::make_shared<Spacer>(5, 1));
-    }
-    auto ws_row = std::make_shared<FlexRow>(std::move(pip_widgets));
-    (void)ws_row;  // single workspace: built for easy re-enable, not shown in the taskbar
-
     // The open windows and the pinned apps (shell_taskbar.cc).
     std::vector<SearchApp> bar_apps;
     for (const auto& app : apps) bar_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
@@ -805,6 +783,7 @@ int main() {
         std::make_shared<Spacer>(14, 1), tip(ctx.widgets.button, "Widgets"), std::make_shared<Spacer>(10, 1),
         tip(start_place, "Start"), std::make_shared<Spacer>(20, 1),
         bar.icons, std::make_shared<Spacer>(1, 1, true),
+        bar.workspaces,
         capture.mark,
         tray_row,  std::make_shared<Spacer>(8, 1),
         tip(vol_btn, "Sound"), std::make_shared<Spacer>(8, 1),
@@ -1010,7 +989,7 @@ int main() {
 
     return XApplication::Run(root_overlay, "/tmp/freebsdx.sock", false, true,
         [&ctx, clock_w, net_btn, search_portal, action_center, qs_wifi_switch, qs_bt_switch, qs_dnd_switch, qs_dark_switch, qs_bright_slider, qs_bright_val,
-         qs_vol_slider, qs_vol_val, bt_btn, vol_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, rebuild_bt_devices, update_bt_ui, ws_pips, bar, snap,
+         qs_vol_slider, qs_vol_val, bt_btn, vol_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, rebuild_bt_devices, update_bt_ui, bar, snap,
          apps, load_tray, fc_overlay, fc_request_id, fc_current_path, fc_filter_mime, fc_save_mode, fc_title_w, fc_ok_btn, fc_save_field, fc_sel_w,
          fc_selected, ch_overlay, ch_entries, ch_list_col_ptr, ch_clear_btn, cp_overlay, cp_h, cp_s, cp_v, cp_recent, cp_swatch, cp_hex_lbl,
          cp_rgb_lbl, cp_h_lbl, cp_s_lbl, cp_v_lbl, update_cp, cp_copy_hex_btn, cp_copy_rgb_btn, cp_recent_row, rebuild_fc, update_battery,
@@ -1145,7 +1124,6 @@ int main() {
         ctx.cp_overlay = cp_overlay;
         ctx.search_portal = search_portal;
         ctx.action_center = action_center;
-        ctx.ws_pips = ws_pips;
         ctx.bar = bar;
         ctx.snap = snap;
         ctx.apps = apps;

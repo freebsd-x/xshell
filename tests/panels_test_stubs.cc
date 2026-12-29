@@ -15,7 +15,6 @@ std::vector<std::pair<std::string,std::string>> g_recent_files;
 std::array<std::string, kNumClipSlots> g_clip_slots;
 std::atomic<uint32_t> g_idle_ticks;
 std::atomic<uint32_t> g_idle_lock_secs;
-int g_current_ws;
 std::string g_wifi_ssid;
 bool g_dnd_sched_on;
 int  g_dnd_sched_start;

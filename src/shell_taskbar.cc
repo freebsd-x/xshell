@@ -137,7 +137,11 @@ struct Bar {
 
     std::vector<SearchApp> apps;
     std::vector<std::string> pinned, order;
-    std::vector<bar::Win> windows;                  // the one used last first
+    std::vector<bar::Win> windows;                  // the one used last first; the workspace in view's before the others'
+    uint8_t desk = 0;                               // that workspace
+    std::shared_ptr<FlexRow> numbers = std::make_shared<FlexRow>();   // the workspaces, once there are several
+    std::vector<uint8_t> numbered;
+    uint8_t numbered_at = 0;
     std::vector<bar::Group> groups;
     bar::Rows rows;
     bool loaded = false;
@@ -311,14 +315,6 @@ struct Bar {
             case bar::Does::Minimize: close(); tell(WindowOpcode::Minimize, g.windows[0].id); break;
             case bar::Does::Choose:   if (popped == g.key && popup->isVisible() && !by_hover) close(); else { show(i); by_hover = false; } break;
         }
-    }
-    void number(size_t i) {                          // Super+1..9
-        if (i >= groups.size()) return;
-        close();
-        endView();
-        const auto [does, id] = bar::byKey(groups[i], windows);
-        if (does == bar::Does::Open) open(groups[i].key);
-        else tell(does == bar::Does::Minimize ? WindowOpcode::Minimize : WindowOpcode::Raise, id);
     }
     void open(const std::string& key) { if (const auto* a = appOf(key)) launchApp(a->exec); }
 
@@ -519,7 +515,8 @@ struct Bar {
         if (!switcher->isVisible() || !tiles.contains(to)) {
             int sw = 0, sh = 0;
             XApplication::windowSize(sw, sh);
-            const size_t n = windows.size();
+            const auto here = bar::onDesk(windows, desk);       // (it goes through this workspace's)
+            const size_t n = here.size();
             float wide = n <= 4 ? 260.0f : n <= 10 ? 210.0f : n <= 18 ? 160.0f : 120.0f;
             const float most = static_cast<float>(sw) * 0.86f;
             wide = std::min(wide, most - 48.0f);
@@ -530,8 +527,8 @@ struct Bar {
                 auto line = std::make_shared<FlexRow>(Widgets{});
                 line->setGap(8);
                 for (size_t k = i; k < std::min(n, i + across); ++k) {
-                    auto t = tile(windows[k], wide, wide * 0.62f, false, true);
-                    tiles[windows[k].id] = t;
+                    auto t = tile(here[k], wide, wide * 0.62f, false, true);
+                    tiles[here[k].id] = t;
                     line->addChild(t);
                 }
                 switcher->addChild(line);
@@ -558,10 +555,11 @@ struct Bar {
     void showView() {
         close();
         endSwitcher();
-        if (windows.empty()) { told(false); return; }
+        const auto here = bar::onDesk(windows, desk);
+        if (here.empty()) { told(false); return; }
         int sw = 0, sh = 0;
         XApplication::windowSize(sw, sh);
-        const size_t n = windows.size();
+        const size_t n = here.size();
         float wide = n <= 2 ? 440.0f : n <= 4 ? 360.0f : n <= 9 ? 280.0f : n <= 16 ? 210.0f : 160.0f;
         const float most = static_cast<float>(sw) * 0.9f;
         wide = std::min(wide, most - 48.0f);
@@ -570,7 +568,7 @@ struct Bar {
         for (size_t i = 0; i < n; i += across) {
             auto line = std::make_shared<FlexRow>(Widgets{});
             line->setGap(12);
-            for (size_t k = i; k < std::min(n, i + across); ++k) line->addChild(tile(windows[k], wide, wide * 0.62f, true, true));
+            for (size_t k = i; k < std::min(n, i + across); ++k) line->addChild(tile(here[k], wide, wide * 0.62f, true, true));
             view_card->addChild(line);
         }
         view_dim->setFixedSize(static_cast<float>(sw), static_cast<float>(sh));
@@ -594,12 +592,45 @@ struct Bar {
                            {reinterpret_cast<const uint8_t*>(&on), sizeof(on)}, nullptr);
     }
 
+    // ── Workspaces ──
+    void deskIs(uint8_t now) {
+        desk = now;
+        number();
+    }
+    void number() {
+        const auto shown = bar::desks(windows, desk);
+        if (shown == numbered && numbered_at == desk) return;
+        numbered = shown;
+        numbered_at = desk;
+        numbers->clearChildren();
+        for (const uint8_t d : shown) {
+            auto b = std::make_shared<ButtonWidget>(std::to_string(d + 1), [d] {
+                if (!g_shell_xbus) return;
+                WinWorkspaceRequest q{};                     // (no window: just go there)
+                q.workspace_idx_ = d;
+                g_shell_xbus->Call("com.freebsdx.Window", static_cast<uint32_t>(WindowOpcode::SetWorkspace),
+                                   {reinterpret_cast<const uint8_t*>(&q), sizeof(q)}, nullptr);
+            });
+            b->setKey("workspace:" + std::to_string(d));
+            b->setFixedSize(26.0f, 28.0f);
+            b->setPadding(3);
+            b->setBorderRadius(radius::control);
+            if (d == desk) b->setBackgroundColor(ThemeRole::AccentSubtle);
+            else           b->setBackgroundColor(kNone);
+            b->setAccessibilityLabel(trf(d == desk ? "Workspace {0}, in view" : "Workspace {0}", {std::to_string(d + 1)}));
+            numbers->addChild(b);
+        }
+        numbers->setVisibility(!shown.empty());
+        XApplication::requestFrame();
+    }
+
     void sees(const WindowRow& r) {
         auto list = rows.take(r);
         if (!list || *list == windows) return;
         windows = std::move(*list);
         if (changed) changed(windows);
         build();
+        number();
         if (view->isVisible()) showView();               // (one closed from it, or opened)
         if (popup->isVisible()) {                       // one closed, or a title changed
             for (size_t i = 0; i < groups.size(); ++i) if (groups[i].key == popped && !groups[i].windows.empty()) { const bool h = by_hover; show(i); by_hover = h; return; }
@@ -616,7 +647,7 @@ struct Bar {
             view_card->clearChildren();
             told(false);
         }
-        if (view->isVisible() && windows.empty()) endView();      // (the last one closed in it)
+        if (view->isVisible() && bar::onDesk(windows, desk).empty()) endView();      // (the last one closed in it)
         float x = 0, y = 0;
         XApplication::cursorPosition(x, y);
         const auto now = Clock::now();
@@ -723,6 +754,9 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
     b->switcher->setGap(8);
     b->switcher->setCrossAxisAlignment(CrossAxisAlignment::Center);
     b->switcher->setStackAnchor(StackAnchor::Center);
+    b->numbers->setGap(2);
+    b->numbers->setCrossAxisAlignment(CrossAxisAlignment::Center);
+    b->numbers->setVisibility(false);
     b->view_card->setBackgroundColor(kNone);
     b->view_card->setGap(14);
     b->view_card->setCrossAxisAlignment(CrossAxisAlignment::Center);
@@ -739,5 +773,5 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
             [b](const WindowRow& r) { b->sees(r); }, [b](uint32_t id) { b->showSwitcher(id); }, [b] { b->endSwitcher(); },
             [b](bool open) { if (open) b->showView(); else b->endView(); },
             [b](const std::string& id) { return b->isPinned(id); }, [b](const std::string& id) { b->pin(id); },
-            [b]() -> const std::vector<bar::Win>& { return b->windows; }, [b](size_t i) { b->number(i); }};
+            [b]() -> const std::vector<bar::Win>& { return b->windows; }, b->numbers, [b](uint8_t now) { b->deskIs(now); }};
 }

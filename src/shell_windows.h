@@ -19,6 +19,7 @@ struct Win {
     std::string app, title;
     uint32_t group = 0;              // snapped with others (#38): the taskbar shows them as one
     uint8_t layout = 0, zone = 0;
+    uint8_t desk = 0;                // the workspace it's on
     bool operator==(const Win&) const = default;
 };
 
@@ -31,7 +32,7 @@ public:
         if (r.list_ != list_ || r.index_ != got_.size()) return std::nullopt;       // (the next list will do)
         const auto text = [](const char* s, size_t most) { return std::string(s, ::strnlen(s, most)); };
         got_.push_back({r.window_, r.surface_id_, r.minimized_ != 0, static_cast<float>(std::max<uint16_t>(1, r.w_)), static_cast<float>(std::max<uint16_t>(1, r.h_)),
-                        text(r.app_, sizeof(r.app_)), text(r.title_, sizeof(r.title_)), r.snap_group_, r.snap_layout_, r.snap_zone_});
+                        text(r.app_, sizeof(r.app_)), text(r.title_, sizeof(r.title_)), r.snap_group_, r.snap_layout_, r.snap_zone_, r.desk_});
         if (got_.size() < r.count_) return std::nullopt;
         return std::move(got_);
     }
@@ -84,18 +85,20 @@ inline Does click(const Group& g) {
     return g.front ? Does::Minimize : Does::Raise;
 }
 
-// What Super and its number do: as a click, but with several windows it goes to the one used
-// last, and pressed again through them, as they were opened. `windows`: as for groups().
-struct ByKey { Does does; uint32_t id; };
-inline ByKey byKey(const Group& g, const std::vector<Win>& windows) {
-    const Does d = click(g);
-    if (d == Does::Open) return {d, 0};
-    if (d != Does::Choose) return {d, g.windows[0].id};
-    const auto last = std::find_if(windows.begin(), windows.end(), [&](const Win& w) { return keyOf(w) == g.key; });
-    if (last == windows.end()) return {Does::Raise, g.windows[0].id};
-    if (!g.front) return {Does::Raise, last->id};
-    const auto at = std::find_if(g.windows.begin(), g.windows.end(), [&](const Win& w) { return w.id == last->id; });
-    return {Does::Raise, at == g.windows.end() || at + 1 == g.windows.end() ? g.windows[0].id : (at + 1)->id};
+// The workspaces the taskbar has numbers for: those with windows, and the one in view (`now`).
+// None while that's the first alone.
+inline std::vector<uint8_t> desks(const std::vector<Win>& windows, uint8_t now) {
+    std::vector<uint8_t> out{now};
+    for (const Win& w : windows) if (std::find(out.begin(), out.end(), w.desk) == out.end()) out.push_back(w.desk);
+    std::sort(out.begin(), out.end());
+    if (out.size() == 1 && out[0] == 0) out.clear();
+    return out;
+}
+// The windows on one of them.
+inline std::vector<Win> onDesk(const std::vector<Win>& windows, uint8_t desk) {
+    std::vector<Win> out;
+    for (const Win& w : windows) if (w.desk == desk) out.push_back(w);
+    return out;
 }
 
 // The key at `from` dragged to where the one at `to` is.
