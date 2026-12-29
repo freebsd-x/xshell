@@ -76,6 +76,14 @@ void askInitialState(XBusClient& xbus, const InitialStateHandles& h) {
             std::memcpy(&st, r.payload_, sizeof(st));
             update_reduce_motion_ui(st);
         });
+    // Do Not Disturb, as it was left
+    xbus.Call("com.freebsdx.DoNotDisturb",
+        static_cast<uint32_t>(DoNotDisturbOpcode::GetState), {},
+        [sw = h.dnd_switch](const XBusMessage& r) {
+            DoNotDisturbState st{};
+            std::memcpy(&st, r.payload_, sizeof(st));
+            if (sw) sw->setValue(st.enabled_ != 0);
+        });
     // Initial wake lock state
     xbus.Call("com.freebsdx.WakeLock",
         static_cast<uint32_t>(WakeLockOpcode::GetState), {},

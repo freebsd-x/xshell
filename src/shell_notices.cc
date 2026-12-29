@@ -305,9 +305,9 @@ void noticeAsks(const std::string& app, const std::string& title, const std::str
     notices().card(0, app, title, message, 15000, std::move(buttons));
 }
 
-void noticeCame(const NotificationPayload& p, bool quiet) {
+void noticeCame(const NotificationPayload& p) {
     const auto s = [](const auto& field) { return std::string(field, ::strnlen(field, sizeof(field))); };
-    if (quiet || p.timeout_ms_ == kNotificationNoCard || notices().looking) return;       // (it's in the list)
+    if (p.timeout_ms_ == kNotificationNoCard || notices().looking) return;       // (it's in the list)
     notices().card(p.id_, s(p.app_name_), s(p.title_), s(p.message_), p.timeout_ms_);
 }
 

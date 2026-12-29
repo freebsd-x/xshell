@@ -87,16 +87,12 @@ struct PomoLogEntry {
     int         duration;  // seconds
 };
 
-extern bool g_dnd;
 extern uint32_t g_accent_idx;
 extern std::vector<std::pair<std::string,std::string>> g_recent_files;
 extern std::array<std::string, kNumClipSlots> g_clip_slots;
 extern std::atomic<uint32_t> g_idle_ticks;
 extern std::atomic<uint32_t> g_idle_lock_secs;
 extern std::string g_wifi_ssid;
-extern bool g_dnd_sched_on;
-extern int  g_dnd_sched_start;
-extern int  g_dnd_sched_end;
 extern bool g_ns_sched_on;
 extern int  g_ns_sched_start;
 extern int  g_ns_sched_end;
@@ -134,7 +130,7 @@ void launchApp(const std::string& exec_path, const std::string& file_path = "") 
 // Notifications (shell_notices.cc).
 struct NoticeWidgets { std::shared_ptr<Widget> header, none, list, cards; };
 NoticeWidgets buildNotices();
-void noticeCame(const fbx::shared::NotificationPayload& p, bool quiet);    // quiet: into the list with no card
+void noticeCame(const fbx::shared::NotificationPayload& p);
 void noticeGone(uint32_t id);
 void noticeHere(const std::string& app, const std::string& title, const std::string& message);   // a card, and in no list
 // The same with buttons under it, and longer; pressing one, or the card (as the first one), puts it away.
@@ -407,6 +403,7 @@ struct InitialStateHandles {
     std::function<void(const WakeLockState&)> update_wl_ui;
     std::function<void(const MonoAudioState&)> update_monoaud_ui;
     std::function<void(const ColorFilterState&)> update_cf_ui;
+    std::shared_ptr<SwitchWidget> dnd_switch;
 };
 void askInitialState(XBusClient& xbus, const InitialStateHandles& h);
 extern int g_vol_preset;              // (main.cc) the volume preset chosen, -1 none
@@ -442,10 +439,6 @@ std::shared_ptr<Widget> buildPrintWindow();                  // sets both
 extern std::function<void()>                 g_see_ringing;   // shell_ring.cc: an alarm, perhaps
 std::shared_ptr<Widget> buildRingWindow();                   // sets it
 void saveRecentFiles() noexcept;
-extern std::set<std::string>           g_dnd_exceptions;        // app names allowed through DND
-extern std::atomic<uint32_t>           g_dnd_suppressed_count;
-extern std::mutex                      g_dnd_digest_mtx;
-extern std::map<std::string, uint32_t> g_dnd_suppressed_apps;  // app → suppressed count
 
 struct ShellContext {
     // Game Mode

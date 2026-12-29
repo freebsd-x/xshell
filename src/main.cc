@@ -58,8 +58,6 @@ using namespace fbx::shared;
 
 XBusClient* g_shell_xbus = nullptr;  // non-static: shared with shell_panels.cc (declared extern in shell_panels.h)
 
-// Do Not Disturb — checked before showing notification cards
-bool g_dnd = false;
 bool g_shell_dark = true;   // follows the Theme service (startup query + ThemeChanged)
 
 // Current theme state — kept in sync with ThemeService so toggles don't clobber accent
@@ -148,11 +146,6 @@ std::atomic<uint32_t> g_idle_lock_secs{300}; // 0 = never; default 5 min
 // highlight the active network in the scan list.
 std::string g_wifi_ssid;
 
-// ── DND Schedule ─────────────────────────────────────────────────────────────
-bool g_dnd_sched_on    = false;
-int  g_dnd_sched_start = 22; // hour to begin DND (default 10 PM)
-int  g_dnd_sched_end   = 7;  // hour to end DND   (default  7 AM)
-
 // ── Night Shift Schedule ──────────────────────────────────────────────────────
 bool g_ns_sched_on       = false;
 int  g_ns_sched_start    = 20; // hour to enable  (default 8 PM)
@@ -185,11 +178,6 @@ int g_theme_preset = -1; // -1 = custom; 0-4 = one of kPresets[]
 static std::mutex g_usage_mtx;
 static std::map<pid_t, std::time_t>    g_child_launch_times; // pid → launch wall-clock
 static std::map<std::string, uint32_t> g_app_usage_secs;     // name → total seconds today
-
-// ── DND missed-notification digest ───────────────────────────────────────────
-std::atomic<uint32_t>           g_dnd_suppressed_count{0};
-std::mutex                      g_dnd_digest_mtx;
-std::map<std::string, uint32_t> g_dnd_suppressed_apps; // app → suppressed count
 
 // parseTimerInput, fmtCountdown — defined in shell_helpers.h
 
@@ -1065,7 +1053,7 @@ int main(int argc, char** argv) {
         // airplane mode, sound outputs, mic, reduce motion, wake lock, mono audio, colour
         // filter. (shell_initial_state.cc)
         askInitialState(xbus, {rebuild_bt_devices, update_bt_ui, update_nl_ui, update_kb_bl_ui, update_ap_ui, rebuild_aout,
-                               update_mic_mute_ui, update_reduce_motion_ui, update_wl_ui, update_monoaud_ui, update_cf_ui});
+                               update_mic_mute_ui, update_reduce_motion_ui, update_wl_ui, update_monoaud_ui, update_cf_ui, qs_dnd_switch});
         loadAppUses();
 
         // Audio player for notification chime (kept alive for the session)

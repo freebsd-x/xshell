@@ -6,7 +6,13 @@
 
 QuickControls buildQuickControls() {
     auto qs_dnd_switch = std::make_shared<SwitchWidget>(false);
-    qs_dnd_switch->setOnChanged([](bool on) { g_dnd = on; });
+    qs_dnd_switch->setOnChanged([](bool on) {           // (the same one as in Settings)
+        if (!g_shell_xbus) return;
+        DoNotDisturbRequest req{};
+        req.enabled_ = on ? 1u : 0u;
+        g_shell_xbus->Call("com.freebsdx.DoNotDisturb", static_cast<uint32_t>(DoNotDisturbOpcode::SetState),
+                           {reinterpret_cast<const uint8_t*>(&req), sizeof(req)}, nullptr);
+    });
 
     auto qs_dark_switch = std::make_shared<SwitchWidget>(false);
     qs_dark_switch->setOnChanged([](bool on) {

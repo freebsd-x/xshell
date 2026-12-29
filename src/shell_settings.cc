@@ -14,7 +14,6 @@
 
 namespace sandbox = fbx::xshell::sandbox;
 
-std::set<std::string> g_dnd_exceptions;              // the apps that come through
 
 namespace {
 
@@ -70,10 +69,6 @@ struct Kept {
         if (key == "shell.restore") {
             restore = v == "1";
             if (std::exchange(first, false) && restore) for (const auto& id : std::vector(kept)) open(id);
-        } else if (key == "shell.interrupt") {
-            g_dnd_exceptions.clear();
-            std::istringstream in(v);
-            for (std::string one; std::getline(in, one, ',');) if (!one.empty()) g_dnd_exceptions.insert(one);
         } else if (key == "shell.rotate") {
             const size_t a = v.find('|'), b = a == v.npos ? a : v.find('|', a + 1);
             if (b == v.npos) return;

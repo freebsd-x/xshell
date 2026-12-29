@@ -277,17 +277,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 if (msg.opcode_ == static_cast<uint32_t>(NotificationOpcode::Post)) {
                     NotificationPayload payload{};
                     std::memcpy(&payload, msg.payload_, sizeof(payload));
-                    // DND: no card, unless the app is in the priority exceptions list
-                    const std::string app(payload.app_name_, ::strnlen(payload.app_name_, sizeof(payload.app_name_)));
-                    const bool quiet = g_dnd && !g_dnd_exceptions.contains(app);
-                    noticeCame(payload, quiet);
-                    if (payload.timeout_ms_ == kNotificationNoCard) return;     // (the compositor says how many there were)
-                    if (quiet) {
-                        ++g_dnd_suppressed_count;
-                        std::lock_guard<std::mutex> dlk(g_dnd_digest_mtx);
-                        if (!app.empty()) ++g_dnd_suppressed_apps[app];
-                        return;
-                    }
+                    noticeCame(payload);
+                    if (payload.timeout_ms_ == kNotificationNoCard) return;     // (quiet time: the compositor says how many there were)
                     audio->playChime();
                 } else if (msg.opcode_ == static_cast<uint32_t>(NotificationOpcode::Dismiss)) {
                     uint32_t id = 0;
@@ -649,6 +640,16 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 ImChoices l{};
                 std::memcpy(&l, msg.payload_, sizeof(l));
                 showImeChoices(l);
+                return;
+            }
+
+            // Do Not Disturb, turned on or off in Settings, or its time is over
+            if (std::strcmp(msg.service_name_, "com.freebsdx.DoNotDisturb") == 0 &&
+                msg.opcode_ == static_cast<uint32_t>(DoNotDisturbOpcode::StateChanged)) {
+                DoNotDisturbState st{};
+                std::memcpy(&st, msg.payload_, sizeof(st));
+                qs_dnd_switch->setValue(st.enabled_ != 0);
+                XApplication::requestFrame();
                 return;
             }
 

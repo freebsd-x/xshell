@@ -131,19 +131,6 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
                 onBatteryReading(s);
             });
         }
-        if (g_dnd_suppressed_count && !g_dnd) {                  // Do Not Disturb is over
-            const uint32_t count = g_dnd_suppressed_count.exchange(0);
-            std::string from;
-            {
-                std::lock_guard<std::mutex> lk(g_dnd_digest_mtx);
-                for (const auto& [app, _] : g_dnd_suppressed_apps) from += (from.empty() ? "" : ", ") + app;
-                g_dnd_suppressed_apps.clear();
-            }
-                        noticeHere(tr("System"), count == 1 ? tr("1 notification while Do Not Disturb was on")
-                                                : trf("{0} notifications while Do Not Disturb was on", {std::to_string(count)}),
-                       from.empty() ? tr("They're in the list.") : trf("From {0}", {from}));
-        }
-
         // Programs that ended, and how.
         std::vector<std::string> crashed, no_memory;
         {
