@@ -272,6 +272,16 @@ struct Board {
     }
     void keep() const { setConfig("shell.widgets", board::text(items)); }
 
+    // The sky in the desktop's language: the site only says it in English, so by its icon.
+    static std::string sky(const std::string& english, const std::string& icon) {
+        if (!fbx::xkit::korean()) return english;
+        static const std::pair<const char*, const char*> kKo[] = {
+            {ICON_SUN, "맑음"}, {ICON_PARTLY_CLOUDY, "구름 조금"}, {ICON_CLOUD, "흐림"}, {ICON_SHOWERS, "이슬비"}, {ICON_RAIN, "비"},
+            {ICON_STORM, "뇌우"}, {ICON_SNOWFLAKE, "눈"}, {ICON_SNOW, "진눈깨비"}, {ICON_FOG, "안개"}};
+        for (const auto& [i, ko] : kKo) if (icon == i) return ko;
+        return english;
+    }
+
     void askWeather() {
         if (!g_shell_xbus) return;
         g_shell_xbus->Call("com.freebsdx.Weather", static_cast<uint32_t>(WeatherOpcode::GetCurrent), {}, [this](const XBusMessage& m) { heardWeather(m); });
@@ -437,6 +447,7 @@ struct Board {
             if (key == "taskbar.weather") { button_on = value != "0"; button->setVisibility(button_on); XApplication::requestFrame(); }
         } else if (from("com.freebsdx.Weather") && m.opcode_ == static_cast<uint32_t>(WeatherOpcode::WeatherChanged)) {
             heardWeather(m);
+            if (window->isVisible()) { days.clear(); askDay(0); }   // (the days came with it)
         } else if (from("com.freebsdx.MediaPlayer") && m.opcode_ == static_cast<uint32_t>(MediaPlayerOpcode::StateChanged)) {
             std::memcpy(&music, m.payload_, sizeof(music));
             redraw();
@@ -587,7 +598,7 @@ struct Board {
                 return opens(col);
             }
             const WeatherCondition& c = *weather;
-            const std::string cond = field(c.condition_, sizeof(c.condition_)), city = field(c.city_, sizeof(c.city_));
+            const std::string cond = sky(field(c.condition_, sizeof(c.condition_)), field(c.icon_, sizeof(c.icon_))), city = field(c.city_, sizeof(c.city_));
             auto now = std::make_shared<FlexRow>(Widgets{text(field(c.icon_, sizeof(c.icon_)), small ? 28 : 36, kWhite),
                                                          text(board::degrees(c.temp_c_, c.temp_f_, fahrenheit), small ? 26 : 34, kWhite, 600)});
             now->setGap(8);
