@@ -23,7 +23,7 @@ ClipboardWidgets buildClipboardHistory() {
     ch_hdr->setGap(8);
 
     auto ch_title = std::make_shared<TextWidget>(fbx::xkit::tr("Clipboard History"), textSize(TextRole::Subtitle));
-    ch_title->setColor(1.0f, 1.0f, 1.0f, 1.0f);
+    ch_title->setColor(ThemeRole::Text);
     ch_title->setFlexGrow(1.0f);
     ch_hdr->addChild(ch_title);
 

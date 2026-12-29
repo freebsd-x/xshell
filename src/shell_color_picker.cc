@@ -40,7 +40,7 @@ ColorPickerWidgets buildColorPicker() {
 
     // Hex / RGB text labels
     auto cp_hex_lbl = std::make_shared<TextWidget>("#33AADA", textSize(TextRole::Title));
-    cp_hex_lbl->setColor(1.0f, 1.0f, 1.0f, 1.0f);
+    cp_hex_lbl->setColor(ThemeRole::Text);
     cp_hex_lbl->setFontWeight(600); // SemiBold
 
     auto cp_rgb_lbl = std::make_shared<TextWidget>("rgb(51, 170, 218)", textSize(TextRole::Caption));
@@ -110,7 +110,7 @@ ColorPickerWidgets buildColorPicker() {
     {
         auto title = std::make_shared<TextWidget>(ICON_PALETTE "  " + fbx::xkit::tr("Color Picker"), textSize(TextRole::Subtitle));
         title->setFontWeight(600); // SemiBold
-        title->setColor(1.0f, 1.0f, 1.0f, 1.0f);
+        title->setColor(ThemeRole::Text);
         cp_panel_col->addChild(title);
     }
     cp_panel_col->addChild(cp_swatch);
