@@ -322,7 +322,8 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                         const size_t length = n > 0 ? ::strnlen(path, static_cast<size_t>(n)) : 0;
                         const bool cut = n > 0 && length == static_cast<size_t>(n) && st.st_size > n;
                         if (length > 0 && !cut) file_path.assign(path, length);
-                        if (file_path.empty()) return;
+                        // (Nothing beside it either: the app alone is wanted, with no file.)
+                        if (fd.isValid() && file_path.empty()) return;
                     }
                     // "file": a file opened with the app that opens its kind (the
                     // compositor's, for a finished download the Browser asks it to open).
