@@ -237,7 +237,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                         : ICON_SWAP;
                     std::string iface_label = n.current_ssid_[0]
                         ? std::string(n.current_ssid_)
-                        : "ETH";
+                        : fbx::xkit::tr("Ethernet");
                     // The icon alone: its name is in its tooltip and Quick Settings.
                     net_btn->setText(n.current_ssid_[0] ? (bars.empty() ? std::string(ICON_WIFI) : bars) : std::string(ICON_NETWORK));
                     qp_conn_w->setText(ICON_DOT " " + iface_label);
@@ -248,12 +248,12 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                             std::format("  {} dBm", n.signal_strength_));
                     else
                         qp_signal_w->setText("");
-                    qp_disc_btn->setVisibility(true);
+                    qp_disc_btn->setVisibility(n.current_ssid_[0] != 0);   // (it leaves the Wi-Fi network)
                 }
                 // Update Wi-Fi switch, sub-label, and tracked SSID
                 g_wifi_ssid = n.is_connected_ && n.current_ssid_[0]
                     ? std::string(n.current_ssid_) : "";
-                qs_wifi_switch->setValue(n.is_connected_);
+                qs_wifi_switch->setValue(n.is_connected_ && n.current_ssid_[0]);
                 // Refresh the list so the active network's highlight follows: the
                 // last scan's results (a new scan ends with NetworkChanged too, so
                 // asking for one here would never stop).
