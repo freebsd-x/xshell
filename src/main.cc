@@ -808,6 +808,7 @@ int main(int argc, char** argv) {
     // The bar along the whole bottom edge, in a translucent "glass" fill. (Its ends
     // kept in from the screen's edges by a spacer each, where the floating bar's were.)
     taskbar->setPadding(8);
+    taskbar->setFixedSize(0, 56);                    // (the height only: the compositor's kDockHeight, kept for it)
     taskbar->setBackgroundColor(ThemeRole::Background, 0.88f);
     taskbar->setCrossAxisAlignment(CrossAxisAlignment::Center);
 
