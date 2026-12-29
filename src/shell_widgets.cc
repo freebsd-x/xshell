@@ -13,6 +13,7 @@
 #include "xshell/shell_sandbox.h"
 #include "shared/icons.h"
 #include "shared/personal_data.h"
+#include "../../../apps/Clock.xapp/src/korean_cities.h"
 #include "../../../apps/Clock.xapp/src/zones.h"
 
 #include <algorithm>
@@ -237,6 +238,10 @@ struct Board {
 
     // ── Asking ──────────────────────────────────────────────────────────────
 
+    static std::string cityShown(const std::string& zone) {
+        const std::string_view ko = fbx::xkit::korean() ? zones::koreanName(zone) : std::string_view{};
+        return ko.empty() ? board::cityOf(zone) : std::string(ko);
+    }
     static void config(const std::string& key, std::function<void(const std::string&)> then) {
         if (!g_shell_xbus) return;
         char k[32]{};
@@ -660,7 +665,7 @@ struct Board {
                 const int off = cities[c].z.offset(now);
                 auto t = text(board::clockAt(now, off, false), textSize(TextRole::Body), kWhite, 600);
                 live.clocks.emplace_back(t, static_cast<int>(c));
-                auto line = std::make_shared<FlexRow>(Widgets{text(shorten(board::cityOf(cities[c].zone), small ? 9 : 18), 12, kDim), grow(), t});
+                auto line = std::make_shared<FlexRow>(Widgets{text(shorten(cityShown(cities[c].zone), small ? 9 : 18), 12, kDim), grow(), t});
                 if (!small) line->addChild(text("  " + board::dayThere(now, off, here_offset), textSize(TextRole::Caption), kDim));
                 line->setFixedSize(inner, 0);
                 col->addChild(line);
