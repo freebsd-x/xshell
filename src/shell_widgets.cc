@@ -6,6 +6,7 @@
 #include "shell_panels.h"
 #include "widgets_board.h"
 #include "xkit/application.h"
+#include "xkit/clock_text.h"
 #include "xkit/menu.h"
 #include "xkit/render_node.h"
 #include "xkit/text_call.h"
@@ -86,7 +87,8 @@ std::string stamp(const char* format) {
 }
 int today() { const std::tm t = localNow(); return personal::dayOf(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday); }
 int minuteNow() { const std::tm t = localNow(); return t.tm_hour * 60 + t.tm_min; }
-std::string hhmm(int minutes) { char b[8]; std::snprintf(b, sizeof(b), "%02d:%02d", minutes / 60 % 24, minutes % 60); return b; }
+std::string hhmm(int minutes) { return fbx::xkit::clockText(minutes, XApplication::hour12()); }   // (12 or 24 hours, as chosen)
+std::string there(int64_t utc, int offset) { return hhmm(static_cast<int>(((utc + offset) / 60 % 1440 + 1440) % 1440)); }
 
 std::string readWhole(int fd, size_t most) {
     std::string out;
@@ -482,7 +484,7 @@ struct Board {
     void redraw() { if (window->isVisible()) show(); }
 
     void show() {
-        time_text->setText(stamp("%H:%M"));
+        time_text->setText(hhmm(minuteNow()));
         date_text->setText(day("%A, %e %B", fbx::xkit::kMonthDay | fbx::xkit::kWeekday));
         add_button->setText(adding ? tr("Done") : ICON_PLUS "  " + tr("Add widgets"));
         add_button->setAccessibilityLabel(tr(adding ? "Done adding widgets" : "Add widgets"));
@@ -654,7 +656,7 @@ struct Board {
             return opens(col);
         }
         case Kind::Clock: {
-            auto here = text(stamp("%H:%M"), small ? 26 : 30, kWhite, 600);
+            auto here = text(hhmm(minuteNow()), small ? 26 : 30, kWhite, 600);
             live.clocks.emplace_back(here, -1);
             col->addChild(here);
             if (cities.empty()) { col->addChild(text(tr(small ? "Add cities in Clock" : "Choose cities in Clock to see them here"), textSize(TextRole::Caption), kDim)); return opens(col); }
@@ -663,7 +665,7 @@ struct Board {
             const int here_offset = static_cast<int>(localNow().tm_gmtoff);
             for (size_t c = 0; c < std::min(most, cities.size()); ++c) {
                 const int off = cities[c].z.offset(now);
-                auto t = text(board::clockAt(now, off, false), textSize(TextRole::Body), kWhite, 600);
+                auto t = text(there(now, off), textSize(TextRole::Body), kWhite, 600);
                 live.clocks.emplace_back(t, static_cast<int>(c));
                 auto line = std::make_shared<FlexRow>(Widgets{text(shorten(cityShown(cities[c].zone), small ? 9 : 18), 12, kDim), grow(), t});
                 if (!small) line->addChild(text("  " + board::dayThere(now, off, here_offset), textSize(TextRole::Caption), kDim));
@@ -801,7 +803,7 @@ struct Board {
                 const std::string coming = n ? fbx::xkit::trf(n == 1 ? "{0} event coming" : "{0} events coming", {std::to_string(n)}) : tr("nothing coming");
                 return fbx::xkit::trf("Calendar, {0}, {1}", {day("%A, %e %B", fbx::xkit::kMonthDay | fbx::xkit::kWeekday), coming});
             }
-            case Kind::Clock: return tr("Clock") + ", " + stamp("%H:%M");
+            case Kind::Clock: return tr("Clock") + ", " + hhmm(minuteNow());
             case Kind::Notes: return fbx::xkit::trf(notes.size() == 1 ? "Notes, {0} note" : "Notes, {0} notes", {std::to_string(notes.size())});
             case Kind::Photos: return photo.path.empty() ? tr("Photos, no pictures") : tr("Photos") + ", " + photo.path.substr(photo.path.rfind('/') + 1);
             case Kind::Music: {
@@ -949,10 +951,10 @@ struct Board {
         const int minute = minuteNow();
         if (minute != shown_minute) {
             shown_minute = minute;
-            time_text->setText(stamp("%H:%M"));
+            time_text->setText(hhmm(minuteNow()));
             const int64_t t = std::time(nullptr);
             for (const auto& [shown, c] : live.clocks)
-                shown->setText(c < 0 ? stamp("%H:%M") : board::clockAt(t, cities[static_cast<size_t>(c)].z.offset(t), false));
+                shown->setText(c < 0 ? hhmm(minuteNow()) : there(t, cities[static_cast<size_t>(c)].z.offset(t)));
             XApplication::requestFrame();
         }
     }

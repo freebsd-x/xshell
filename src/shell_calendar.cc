@@ -4,6 +4,7 @@
 #include "shell_panels.h"
 #include "shell_windows.h"
 #include "xkit/application.h"
+#include "xkit/clock_text.h"
 #include "xkit/translator.h"
 #include "xkit/text_call.h"
 
@@ -129,9 +130,9 @@ struct Month {
         std::ranges::stable_sort(on, {}, [](const personal::Event* e) { return e->all_day ? -1 : e->start; });
         for (size_t i = 0; i < std::min(on.size(), kMost); ++i) {
             const auto& e = *on[i];
-            auto when = text(e.all_day ? tr("All day") : std::format("{:02}:{:02}", e.start / 60, e.start % 60), textSize(TextRole::Body), kWhite);
+            auto when = text(e.all_day ? tr("All day") : fbx::xkit::clockText(e.start, XApplication::hour12()), textSize(TextRole::Body), kWhite);
             when->setColor(ThemeRole::AccentText);
-            when->setFixedSize(54, 20);
+            when->setFixedSize(XApplication::hour12() ? 76 : 54, 20);
             auto what = text(e.title.empty() ? tr("(no name)") : personal::cut(e.title, 38), textSize(TextRole::Body), kWhite);
             what->setFlexGrow(1.0f);
             auto r = std::make_shared<FlexRow>(Widgets{when, what});

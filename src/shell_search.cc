@@ -5,6 +5,7 @@
 #include "shared/personal_data.h"
 #include "shell_sum.h"
 #include "xkit/text_call.h"
+#include "xkit/clock_text.h"
 #include <condition_variable>
 #include <cstring>
 #include <ctime>
@@ -274,7 +275,7 @@ struct Search {
         best(event, 4, days, [&](const auto& d) {
             const personal::Event& e = *d.second;
             const int m = std::max(find::match(want, find::folded(e.title)), find::match(want, find::folded(e.place)) ? 40 : 0);
-            return Hit{m ? m - 5 - (d.first < now ? 10 : 0) : 0, ICON_CALENDAR, cutTo(e.title.empty() ? fbx::xkit::tr("Event") : e.title, 50), dayName(d.first, now) + (e.all_day ? "" : std::format(" {:02}:{:02}", e.start / 60, e.start % 60)),
+            return Hit{m ? m - 5 - (d.first < now ? 10 : 0) : 0, ICON_CALENDAR, cutTo(e.title.empty() ? fbx::xkit::tr("Event") : e.title, 50), dayName(d.first, now) + (e.all_day ? "" : " " + fbx::xkit::clockText(e.start, XApplication::hour12())),
                        [id = e.id, day = d.first] { openIn("com.freebsdx.calendar", "event:" + std::to_string(id) + "@" + personal::dayText(day)); }, {}};
         });
         const char* home = std::getenv("HOME");

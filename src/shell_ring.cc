@@ -2,6 +2,7 @@
 // makes the sound; here it's put off, or ended.
 #include "shell_panels.h"
 #include "xkit/application.h"
+#include "xkit/clock_text.h"
 
 std::function<void()> g_see_ringing;
 
@@ -31,8 +32,8 @@ struct RingWindow {
         char at[16];
         if (timer) std::snprintf(at, sizeof(at), r.first_.length_ >= 3600 ? "%d:%02d:%02d" : "%d:%02d", r.first_.length_ >= 3600 ? r.first_.length_ / 3600 : r.first_.length_ / 60,
                                  r.first_.length_ >= 3600 ? r.first_.length_ / 60 % 60 : r.first_.length_ % 60, r.first_.length_ % 60);
-        else std::snprintf(at, sizeof(at), "%02d:%02d", r.first_.minute_ / 60, r.first_.minute_ % 60);
-        time->setText(at);
+        else at[0] = 0;
+        time->setText(timer ? std::string(at) : fbx::xkit::clockText(r.first_.minute_, XApplication::hour12()));
         std::string label(r.first_.label_, ::strnlen(r.first_.label_, sizeof(r.first_.label_)));
         if (label.size() > 60) {
             size_t n = 57;
