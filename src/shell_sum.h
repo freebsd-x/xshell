@@ -6,6 +6,8 @@
 #include "shell_find.h"
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace sum {
 
@@ -63,6 +65,28 @@ inline std::optional<Result> units(const std::string& typed) {
     return std::nullopt;
 }
 
+// A day or a telephone number: "2026-12-16", "2026/12/16", "16/12/2026", "02-123-4567",
+// "+82-10-1234-5678". (But "10-3-2" is a sum.)
+inline bool dayOrNumber(std::string_view t) {
+    const bool abroad = t.starts_with('+');
+    if (abroad) t.remove_prefix(1);
+    const size_t at = t.find_first_not_of("0123456789");
+    if (at == t.npos || (t[at] != '-' && t[at] != '/')) return false;
+    const char between = t[at];
+    std::vector<std::string_view> parts;
+    for (;;) {
+        const size_t end = t.find(between);
+        parts.push_back(t.substr(0, end));
+        if (parts.back().empty() || parts.back().find_first_not_of("0123456789") != t.npos) return false;
+        if (end == t.npos) break;
+        t.remove_prefix(end + 1);
+    }
+    if (parts.size() < 3) return false;
+    const auto year = [](std::string_view p) { return p.size() == 4 && (p.starts_with("19") || p.starts_with("20")); };
+    if (parts.size() == 3 && parts[1].size() <= 2 && ((year(parts[0]) && parts[2].size() <= 2) || (year(parts[2]) && parts[0].size() <= 2))) return true;
+    return between == '-' && (abroad || parts[0].starts_with('0') || (parts.back().size() == 4 && parts[parts.size() - 2].size() >= 3));
+}
+
 // Nothing for what's no sum, or only a number: "2026", "report-3", "2+".
 inline std::optional<Result> of(const std::string& typed) {
     if (typed.size() > 200) return std::nullopt;
@@ -74,8 +98,7 @@ inline std::optional<Result> of(const std::string& typed) {
         for (const char* s : {"×", "÷", "−", "√", "²", "π"}) sign = sign || t.find(s) != t.npos;
         if (!sign || (!digit && t.find("π") == t.npos)) return std::nullopt;
     }
-    // A day or a telephone number ("2026-12-16", "02-123-4567") isn't one.
-    if (std::count(t.begin(), t.end(), '-') == 2 && t.find_first_not_of("0123456789-") == t.npos) return std::nullopt;
+    if (dayOrNumber(t)) return std::nullopt;
     const auto a = maths::evaluate(t);
     if (!a.error.empty() || a.unfinished) return std::nullopt;
     const std::string v = maths::shown(a.value);
