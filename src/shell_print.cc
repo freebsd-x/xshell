@@ -13,6 +13,7 @@ const Color kText = shellTheme().text, kDim = shellTheme().textSecondary, kBad =
 struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     PrintShow                ask{};
     std::vector<PrinterInfo> printers;
+    std::vector<uint32_t> problems;           // each one's PrinterProblem
     int      picked = -1;             // -1: Save as PDF
     bool     chosen = false;          // by the user: what arrives later doesn't change it
     bool     some_pages = false;
@@ -92,7 +93,9 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
             const auto& p = printers[static_cast<size_t>(i)];
             label = name(p);
             more = std::string(p.description_, ::strnlen(p.description_, sizeof(p.description_)));
-            if (p.state_ == 2) more = fbx::xkit::tr("stopped") + (more.empty() ? "" : " · " + more);
+            const uint32_t problem = static_cast<size_t>(i) < problems.size() ? problems[static_cast<size_t>(i)] : 0;
+            if (problem != 0) more = fbx::xkit::tr(printerProblemWords(problem)) + (more.empty() ? "" : " · " + more);
+            else if (p.state_ == 2) more = fbx::xkit::tr("stopped") + (more.empty() ? "" : " · " + more);
         }
         auto a = std::make_shared<TextWidget>(label, textSize(TextRole::Body));
         a->setColor(kText);
@@ -118,10 +121,17 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
     // What there is to say about printers.
     void state() {
         if (!found) return say("Looking for printers…");
-        if (!running) return say("The print system (CUPS) isn't running, so nothing can be printed on paper.");
         if (printers.empty()) return say("No printer has been set up.");
+        if (!saving() && static_cast<size_t>(picked) < problems.size()) {
+            const uint32_t p = problems[static_cast<size_t>(picked)];
+            if (p == 1) return say("This printer is out of paper. What you print waits until paper is put in.");
+            if (p == 2) return say("Paper is stuck in this printer. What you print waits until it's cleared.");
+            if (p == 3) return say("A cover of this printer is open. What you print waits until it's closed.");
+            if (p == 5) return say("This printer is out of ink or toner. What you print waits until it's replaced.");
+            if (p == 7) return say("This printer needs attention: look at its own screen.");
+        }
         if (!saving() && printers[static_cast<size_t>(picked)].state_ == 2)
-            return say("This printer has stopped. What you print waits in its queue.");
+            return say("This printer isn't answering, or has stopped. What you print waits for it, up to ten minutes.");
         say("");
     }
 
@@ -203,7 +213,7 @@ struct PrintWindow : std::enable_shared_from_this<PrintWindow> {
 
     void got(uint32_t page, const PrinterListPage& p) {
         running = p.running_ != 0;
-        if (p.count_ > 0) printers.push_back(p.printer_);
+        if (p.count_ > 0) { printers.push_back(p.printer_); problems.push_back(p.problem_); }
         if (p.count_ > 0 && page + 1 < p.total_ && page < 63) return look(page + 1);
         found = true;
         const std::string last(ask.printer_, ::strnlen(ask.printer_, sizeof(ask.printer_)));
