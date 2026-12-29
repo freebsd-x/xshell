@@ -149,9 +149,9 @@ void wireColorPicker(const ColorPickerWidgets& cpk, XBusClient& xbus) {
         cp_swatch->setBackgroundColor({r, g, b, 1.0f});
 
         // Hex label
-        uint8_t ri = static_cast<uint8_t>(r * 255.0f);
-        uint8_t gi = static_cast<uint8_t>(g * 255.0f);
-        uint8_t bi = static_cast<uint8_t>(b * 255.0f);
+        uint8_t ri = static_cast<uint8_t>(r * 255.0f + 0.5f);
+        uint8_t gi = static_cast<uint8_t>(g * 255.0f + 0.5f);
+        uint8_t bi = static_cast<uint8_t>(b * 255.0f + 0.5f);
         char hex[8];
         std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", ri, gi, bi);
         cp_hex_lbl->setText(hex);
@@ -179,9 +179,9 @@ void wireColorPicker(const ColorPickerWidgets& cpk, XBusClient& xbus) {
                               &xbus]() {
         float r = 0, g = 0, b = 0;
         hsv_to_rgb(*cp_h, *cp_s, *cp_v, r, g, b);
-        uint8_t ri = static_cast<uint8_t>(r * 255.0f);
-        uint8_t gi = static_cast<uint8_t>(g * 255.0f);
-        uint8_t bi = static_cast<uint8_t>(b * 255.0f);
+        uint8_t ri = static_cast<uint8_t>(r * 255.0f + 0.5f);
+        uint8_t gi = static_cast<uint8_t>(g * 255.0f + 0.5f);
+        uint8_t bi = static_cast<uint8_t>(b * 255.0f + 0.5f);
         char hex[8];
         std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", ri, gi, bi);
 
@@ -211,9 +211,9 @@ void wireColorPicker(const ColorPickerWidgets& cpk, XBusClient& xbus) {
     cp_copy_rgb_btn->onClick([cp_h, cp_s, cp_v, &xbus]() {
         float r = 0, g = 0, b = 0;
         hsv_to_rgb(*cp_h, *cp_s, *cp_v, r, g, b);
-        uint8_t ri = static_cast<uint8_t>(r * 255.0f);
-        uint8_t gi = static_cast<uint8_t>(g * 255.0f);
-        uint8_t bi = static_cast<uint8_t>(b * 255.0f);
+        uint8_t ri = static_cast<uint8_t>(r * 255.0f + 0.5f);
+        uint8_t gi = static_cast<uint8_t>(g * 255.0f + 0.5f);
+        uint8_t bi = static_cast<uint8_t>(b * 255.0f + 0.5f);
         char rgb_buf[32];
         std::snprintf(rgb_buf, sizeof(rgb_buf), "rgb(%d, %d, %d)", ri, gi, bi);
 

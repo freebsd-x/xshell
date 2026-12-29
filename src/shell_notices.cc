@@ -6,6 +6,7 @@
 #include "xshell/shell_sandbox.h"
 #include "xkit/text_call.h"
 #include "xkit/translator.h"
+#include "xkit/local_time.h"
 #include "xkit/text_edit.h"
 #include "xrender/font_manager.h"
 #include <cstring>
@@ -61,10 +62,12 @@ std::string clock(std::time_t t) {
     std::tm then{}, today{};
     ::localtime_r(&t, &then);
     ::localtime_r(&now, &today);
-    char b[32];
     const bool h12 = XApplication::hour12(), now_day = then.tm_year == today.tm_year && then.tm_yday == today.tm_yday;
-    std::strftime(b, sizeof(b), now_day ? (h12 ? "%l:%M %p" : "%H:%M") : h12 ? "%d %b %l:%M %p" : "%d %b %H:%M", &then);
-    return b[0] == ' ' ? b + 1 : b;
+    std::string at = fbx::xkit::localTime(then, now_day ? (h12 ? "%l:%M %p" : "%H:%M") : h12 ? "%e %b, %l:%M %p" : "%e %b, %H:%M",
+                                          fbx::xkit::kClock | (now_day ? 0u : fbx::xkit::kMonthDay), h12);
+    std::string one;                                          // (%l and %e put a blank before one digit)
+    for (const char c : at) if (c != ' ' || (!one.empty() && one.back() != ' ')) one += c;
+    return one;
 }
 
 struct Notices {
