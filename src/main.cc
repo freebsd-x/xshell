@@ -401,7 +401,9 @@ static bool g_shell_again = false;
 // find out (ShellOpcode::Alive) and start another shell.
 std::atomic<bool> g_freeze_for_test{false};
 
-int main() {
+int main(int argc, char** argv) {
+    // The second screen's taskbar, a process of its own (shell_second_bar.cc).
+    if (argc > 1 && std::strcmp(argv[1], "--second-bar") == 0) return runSecondBar();
     // The shell's panels are navy in both modes: its colours, given by role,
     // come from the dark theme even when the user picks Light (the accent follows).
     ThemeManager::getInstance().keepDark();
@@ -1035,6 +1037,7 @@ int main() {
                 break;
             }
         lap("desktop icons");
+        startSecondBar();   // (it ends at once if it's turned off in Settings)
         // A first sign-in: the welcome (#41), until it's been seen ("welcome.done" set;
         // the compositor sets it for anyone who had settings before it).
         if (session_begins) {
@@ -1148,7 +1151,7 @@ int main() {
         ctx.qs_dnd_switch = qs_dnd_switch;
         ctx.notes_overlay = notes_overlay;
         ctx.update_monoaud_ui = update_monoaud_ui;
-        xbus.OnBroadcast([&ctx](const XBusMessage& msg) { dispatchShellBroadcast(ctx, msg); });
+        xbus.OnBroadcast([&ctx](const XBusMessage& msg) { secondBarHeard(msg); dispatchShellBroadcast(ctx, msg); });
 
         // Once a second, on the UI thread: the clock, the status of the network, theme, brightness,
         // sound and Bluetooth, and the notices that come of them. (shell_every_second.cc)

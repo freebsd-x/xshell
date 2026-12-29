@@ -20,6 +20,7 @@ struct Win {
     uint32_t group = 0;              // snapped with others (#38): the taskbar shows them as one
     uint8_t layout = 0, zone = 0;
     uint8_t desk = 0;                // the workspace it's on
+    uint8_t screen = 0;              // the screen it's on, 0 the main one
     bool operator==(const Win&) const = default;
 };
 
@@ -32,7 +33,7 @@ public:
         if (r.list_ != list_ || r.index_ != got_.size()) return std::nullopt;       // (the next list will do)
         const auto text = [](const char* s, size_t most) { return std::string(s, ::strnlen(s, most)); };
         got_.push_back({r.window_, r.surface_id_, r.minimized_ != 0, static_cast<float>(std::max<uint16_t>(1, r.w_)), static_cast<float>(std::max<uint16_t>(1, r.h_)),
-                        text(r.app_, sizeof(r.app_)), text(r.title_, sizeof(r.title_)), r.snap_group_, r.snap_layout_, r.snap_zone_, r.desk_});
+                        text(r.app_, sizeof(r.app_)), text(r.title_, sizeof(r.title_)), r.snap_group_, r.snap_layout_, r.snap_zone_, r.desk_, r.screen_});
         if (got_.size() < r.count_) return std::nullopt;
         return std::move(got_);
     }
@@ -99,6 +100,20 @@ inline std::vector<Win> onDesk(const std::vector<Win>& windows, uint8_t desk) {
     std::vector<Win> out;
     for (const Win& w : windows) if (w.desk == desk) out.push_back(w);
     return out;
+}
+
+// The second screen's taskbar: the windows on that screen, of the workspace in view, in
+// the order they were opened (they don't move about as they're used). `front`: the one in
+// use is among them, at that place.
+struct OnScreen { std::vector<Win> windows; size_t front = SIZE_MAX; };
+inline OnScreen onScreen(const std::vector<Win>& used_last_first, uint8_t screen, uint8_t desk) {
+    OnScreen o;
+    for (const Win& w : used_last_first) if (w.screen == screen && w.desk == desk) o.windows.push_back(w);
+    std::ranges::sort(o.windows, {}, &Win::window);
+    const auto in_use = std::ranges::find_if(used_last_first, [&](const Win& w) { return w.desk == desk; });
+    if (in_use != used_last_first.end() && !in_use->minimized && in_use->screen == screen)
+        for (size_t i = 0; i < o.windows.size(); ++i) if (o.windows[i].window == in_use->window) o.front = i;
+    return o;
 }
 
 // The key at `from` dragged to where the one at `to` is.

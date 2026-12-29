@@ -20,6 +20,7 @@
 #include <unistd.h>
 #ifdef __FreeBSD__
 #include <sys/capsicum.h>
+#include <sys/sysctl.h>
 #endif
 
 extern "C" char** environ;
@@ -31,6 +32,7 @@ namespace {
 //
 // Messages on a SOCK_SEQPACKET pair (one message each):
 //   shell → launcher   "L" exec_path '\0' file_path
+//                      "B": the second screen's taskbar (this program, --second-bar)
 //   launcher → shell   "P<pid>" (started) or "E" (refused or failed)
 //                      "X<pid> <wait status>" (an app it started exited)
 
@@ -59,6 +61,16 @@ void sendText(int fd, const std::string& s) {
     for (const auto& folder : AppDiscoveryService::appsFolders())
         for (const auto& a : AppDiscoveryService::discoverApps(folder))
             if (!a.executable_path.empty()) apps[a.executable_path] = a.identifier;
+    // This program, for the second screen's taskbar (nothing else is started by "B").
+    std::string self;
+#ifdef __FreeBSD__
+    {
+        char path[1024];
+        size_t len = sizeof(path);
+        const int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+        if (::sysctl(mib, 4, path, &len, nullptr, 0) == 0 && len > 1) self.assign(path, ::strnlen(path, len));
+    }
+#endif
 
     std::vector<char> buf(16384);
     for (;;) {
@@ -68,6 +80,7 @@ void sendText(int fd, const std::string& s) {
             const ssize_t n = ::recv(fd, buf.data(), buf.size(), 0);
             if (n <= 0) break;                    // the shell is gone
             std::string exec, file;
+            const bool second_bar = n == 1 && buf[0] == 'B';
             bool ok = buf[0] == 'L';
             if (ok) {
                 const char* m = buf.data() + 1;
@@ -82,16 +95,18 @@ void sendText(int fd, const std::string& s) {
             }
             auto it = ok ? apps.find(exec) : apps.end();
             // A file argument is a path, never another option.
-            ok = it != apps.end() && (file.empty() || file[0] != '-') &&
-                 file.find('\0') == std::string::npos;
+            ok = second_bar ? !self.empty()
+                            : it != apps.end() && (file.empty() || file[0] != '-') &&
+                              file.find('\0') == std::string::npos;
             if (!ok) {
                 sendText(fd, "E");
             } else {
                 std::vector<std::string> extra;
-                if (!it->second.empty()) extra.push_back("XAPP_ID=" + it->second);
+                if (!second_bar && !it->second.empty()) extra.push_back("XAPP_ID=" + it->second);
                 std::vector<std::string> env_strs = childEnv(extra);
-                std::vector<std::string> args{exec};
-                if (!file.empty()) { args.push_back("--open"); args.push_back(file); }
+                std::vector<std::string> args{second_bar ? self : exec};
+                if (second_bar) args.push_back("--second-bar");
+                else if (!file.empty()) { args.push_back("--open"); args.push_back(file); }
                 std::vector<char*> envp, argv;
                 for (auto& e : env_strs) envp.push_back(e.data());
                 envp.push_back(nullptr);
@@ -177,11 +192,17 @@ bool startLauncher() noexcept {
 }
 
 pid_t launch(const std::string& exec_path, const std::string& file_path) noexcept {
-    std::lock_guard<std::mutex> lk(g_launch_mtx);
-    if (g_launcher < 0) return -1;
     std::string req = "L" + exec_path;
     req.push_back('\0');
     req += file_path;
+    return ask(req);
+}
+
+pid_t launchSecondBar() noexcept { return ask("B"); }
+
+pid_t ask(const std::string& req) noexcept {
+    std::lock_guard<std::mutex> lk(g_launch_mtx);
+    if (g_launcher < 0) return -1;
     if (::send(g_launcher, req.data(), req.size(), MSG_EOR) < 0) return -1;
     char m[64];
     for (int waited = 0; waited < 50; ) {                 // 5 s

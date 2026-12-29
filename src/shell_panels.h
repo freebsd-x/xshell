@@ -266,6 +266,11 @@ struct CaptureWidgets {
 CaptureWidgets buildCapture(std::function<const std::vector<fbx::xshell::bar::Win>&()> windows);
 extern std::function<void(uint32_t part, bool video)> g_capture;  // shows the bar (CaptureWhat::Part)
 // `changed`: told the open windows, the one used last first, whenever they change.
+// The second screen's taskbar (shell_second_bar.cc): `xshell --second-bar` runs it; the
+// shell starts it, and again when Settings turns it on.
+int runSecondBar();
+void startSecondBar();
+void secondBarHeard(const XBusMessage& m);
 TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(const std::vector<fbx::xshell::bar::Win>&)> changed);
 // "shell.pinned" (i 0) or "shell.pinned.<i>" changed to `value` (shellSettingChanged).
 extern std::function<void(size_t i, const std::string& value)> g_pins_changed;

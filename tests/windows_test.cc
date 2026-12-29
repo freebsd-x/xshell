@@ -90,3 +90,38 @@ TEST(WindowPictures, KeepTheirShape) {
     EXPECT_FLOAT_EQ(110, p.h);
     EXPECT_FLOAT_EQ(100, pictureOf({1, 1, false, 100, 50, "", ""}, 220, 136).w);   // not larger than it is
 }
+
+TEST(SecondTaskbar, TheWindowsOnItsScreenInTheOrderOpened) {
+    const auto win = [](uint32_t id, uint8_t screen, uint8_t desk = 0, bool minimized = false) {
+        Win w; w.window = w.id = id; w.screen = screen; w.desk = desk; w.minimized = minimized; return w;
+    };
+    // Used last first: 7 (on the monitor) is in use.
+    std::vector<Win> all{win(7, 1), win(3, 0), win(9, 1), win(5, 1, 1), win(2, 1)};
+    OnScreen o = onScreen(all, 1, 0);
+    ASSERT_EQ(3u, o.windows.size()) << "not the laptop's, not another workspace's";
+    EXPECT_EQ(2u, o.windows[0].window);
+    EXPECT_EQ(7u, o.windows[1].window);
+    EXPECT_EQ(9u, o.windows[2].window);
+    EXPECT_EQ(1u, o.front);
+    // The one in use is on the laptop's screen: none here is.
+    o = onScreen({win(3, 0), win(7, 1)}, 1, 0);
+    EXPECT_EQ(SIZE_MAX, o.front);
+    // Minimized: none in use either.
+    o = onScreen({win(7, 1, 0, true), win(3, 1)}, 1, 0);
+    EXPECT_EQ(SIZE_MAX, o.front);
+    EXPECT_EQ(2u, o.windows.size());
+    // Another workspace in view: its windows.
+    o = onScreen(all, 1, 1);
+    ASSERT_EQ(1u, o.windows.size());
+    EXPECT_EQ(5u, o.windows[0].window);
+    EXPECT_EQ(0u, o.front) << "the first of that workspace's is the one in use";
+}
+
+TEST(SecondTaskbar, EachRowSaysItsScreen) {
+    Rows rows;
+    auto r = rowOf(0, 1, 4, 5);
+    r.screen_ = 1;
+    const auto got = rows.take(r);
+    ASSERT_TRUE(got);
+    EXPECT_EQ(1u, (*got)[0].screen);
+}
