@@ -63,8 +63,8 @@ TEST(ShellSandbox, LauncherStartsOnlyInstalledApps) {
     // Its exit comes back from the launcher, with its status.
     int status = -1;
     for (int i = 0; i < 100 && status < 0; ++i) {
-        for (auto [p, st] : sb::exited())
-            if (p == pid) status = st;
+        for (const auto& e : sb::exited())
+            if (e.pid == pid) { status = e.status; EXPECT_FALSE(e.no_memory); }
         if (status < 0) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     ASSERT_GE(status, 0) << "no exit reported";
@@ -77,6 +77,23 @@ TEST(ShellSandbox, LauncherStartsOnlyInstalledApps) {
     EXPECT_EQ(sb::launch("/bin/sh", ""), -1);
     EXPECT_EQ(sb::launch("./apps/Echo.xapp/bin/../bin/echoapp", ""), -1);
     EXPECT_EQ(sb::launch(app, "-rf"), -1);
+}
+
+// Told apart from a crash by the kernel's own words.
+TEST(ShellSandbox, EndedForWantOfMemory) {
+    const std::string said =
+        "<3>swap_pager: out of swap space\n"
+        "<3>pid 10073 (terminal), jid 0, uid 1001, was killed: failed to reclaim memory\n"
+        "<3>pid 511 (files), jid 0, uid 1001, was killed: exceeded maximum CPU limit\n"
+        "<6>pid 612 (notes), jid 0, uid 1001: exited on signal 11 (core dumped)\n"
+        "<3>pid 700 (maps), jid 0, uid 1001, was killed: a thread waited too long to allocate a page";
+    EXPECT_TRUE(sb::endedForMemory(said, 10073));
+    EXPECT_TRUE(sb::endedForMemory(said, 700));      // (the last line, without its end)
+    EXPECT_FALSE(sb::endedForMemory(said, 511));
+    EXPECT_FALSE(sb::endedForMemory(said, 612));
+    EXPECT_FALSE(sb::endedForMemory(said, 73));      // (not the end of another's number)
+    EXPECT_FALSE(sb::endedForMemory(said, 1007));    // (nor its beginning)
+    EXPECT_FALSE(sb::endedForMemory("", 10073));
 }
 
 // One process, one set of folders: openFolders() is called once, here.

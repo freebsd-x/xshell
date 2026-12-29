@@ -11,6 +11,7 @@
 #include "xshell/shell_sandbox.h"
 #include "shared/icons.h"
 #include <atomic>
+#include <csignal>
 #include <chrono>
 #include <cstring>
 #include <ctime>
@@ -144,18 +145,24 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
         }
 
         // Programs that ended, and how.
-        std::vector<std::string> crashed;
+        std::vector<std::string> crashed, no_memory;
         {
             std::lock_guard<std::mutex> lk(g_child_pids_mtx);
             // Apps exit as children of the launcher, which reports them; login items
             // (started before the sandbox) are our own.
-            std::vector<std::pair<pid_t, int>> gone = fbx::xshell::sandbox::exited();
+            std::vector<fbx::xshell::sandbox::Exit> gone = fbx::xshell::sandbox::exited();
             int how = 0;
-            for (pid_t p; (p = waitpid(-1, &how, WNOHANG)) > 0;) gone.emplace_back(p, how);
-            for (const auto& [pid, status] : gone) {
+            for (pid_t p; (p = waitpid(-1, &how, WNOHANG)) > 0;) gone.push_back({p, how, false});
+            for (const auto& [pid, status, for_memory] : gone) {
                 const auto it = g_child_pids.find(pid);
                 if (it == g_child_pids.end()) continue;
-                if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+                if (WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL) {
+                    // Something ended it (Task Manager, a tab that was closed, the system when
+                    // memory runs out): it didn't crash.
+                    if (for_memory) no_memory.push_back(it->second);
+                    fbx::event::warn(std::format("App was ended{}: {} (pid {})", for_memory ? ", as memory had run out" : "",
+                                                 it->second, pid));
+                } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
                     crashed.push_back(it->second);
                     fbx::event::warn(std::format("App ended badly: {} (pid {}, {})", it->second, pid,
                                                  WIFSIGNALED(status) ? std::string(strsignal(WTERMSIG(status)))
@@ -165,6 +172,8 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
             }
         }
         for (const auto& name : crashed) postNotice(tr("System"), trf("App crashed: {0}", {name}), tr("The application exited unexpectedly."));
+        for (const auto& name : no_memory)
+            postNotice(tr("System"), trf("{0} was closed", {name}), tr("The computer ran out of memory. Closing apps you don't need leaves more for the others."));
 
         // (Some minutes after signing in, with the network up; and every hour, for the day to pass.)
         static const uint32_t first_look = std::getenv("FBX_LOOK_AFTER") ? static_cast<uint32_t>(std::atoi(std::getenv("FBX_LOOK_AFTER"))) : 180;

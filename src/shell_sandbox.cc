@@ -4,6 +4,8 @@
 #include "xshell/app_discovery.h"
 
 #include <cerrno>
+#include <csignal>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
@@ -34,19 +36,35 @@ namespace {
 //   shell → launcher   "L" exec_path '\0' file_path
 //                      "B": the second screen's taskbar (this program, --second-bar)
 //   launcher → shell   "P<pid>" (started) or "E" (refused or failed)
-//                      "X<pid> <wait status>" (an app it started exited)
+//                      "X<pid> <wait status> <0|1>" (an app it started exited;
+//                      1: the system ended it, as memory had run out)
 
 int g_launcher = -1;                              // the shell's end
 std::mutex g_launch_mtx;
-std::vector<std::pair<pid_t, int>> g_exits;       // read while waiting for a "P"
+std::vector<Exit> g_exits;       // read while waiting for a "P"
 
-bool parseExit(const char* m, size_t n, std::pair<pid_t, int>& out) {
+bool parseExit(const char* m, size_t n, Exit& out) {
     if (n < 2 || m[0] != 'X') return false;
     std::string s(m + 1, n - 1);
     long pid = 0, st = 0;
-    if (std::sscanf(s.c_str(), "%ld %ld", &pid, &st) != 2) return false;
-    out = {static_cast<pid_t>(pid), static_cast<int>(st)};
+    int no_memory = 0;
+    if (std::sscanf(s.c_str(), "%ld %ld %d", &pid, &st, &no_memory) != 3) return false;
+    out = {static_cast<pid_t>(pid), static_cast<int>(st), no_memory != 0};
     return true;
+}
+
+// The kernel's messages; "" where they can't be read. (Not from inside the sandbox.)
+std::string kernelMessages() {
+    std::string out;
+#ifdef __FreeBSD__
+    size_t n = 0;
+    if (::sysctlbyname("kern.msgbuf", nullptr, &n, nullptr, 0) != 0) return out;
+    out.resize(n + 4096);                         // (more may be written meanwhile)
+    n = out.size();
+    if (::sysctlbyname("kern.msgbuf", out.data(), &n, nullptr, 0) != 0) n = 0;
+    out.resize(n);
+#endif
+    return out;
 }
 
 void sendText(int fd, const std::string& s) {
@@ -125,8 +143,10 @@ void sendText(int fd, const std::string& s) {
         }
         int st = 0;
         pid_t done;
-        while ((done = ::waitpid(-1, &st, WNOHANG)) > 0)
-            sendText(fd, "X" + std::to_string(done) + " " + std::to_string(st));
+        while ((done = ::waitpid(-1, &st, WNOHANG)) > 0) {
+            const bool no_memory = WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL && endedForMemory(kernelMessages(), done);
+            sendText(fd, "X" + std::to_string(done) + " " + std::to_string(st) + (no_memory ? " 1" : " 0"));
+        }
     }
     ::_exit(0);
 }
@@ -173,6 +193,21 @@ void limit(int fd, cap_rights_t* rights) {
 
 }  // namespace
 
+bool endedForMemory(std::string_view messages, pid_t pid) noexcept {
+    // "pid 10073 (terminal), jid 0, uid 1001, was killed: failed to reclaim memory"
+    char start[32];
+    const int n = std::snprintf(start, sizeof(start), "pid %ld (", static_cast<long>(pid));
+    const std::string_view who(start, static_cast<size_t>(n));
+    for (size_t at = 0; (at = messages.find(who, at)) != std::string_view::npos; at += who.size()) {
+        const std::string_view line = messages.substr(at, messages.find('\n', at) - at);
+        const size_t why = line.find(" was killed: ");
+        if (why == std::string_view::npos) continue;
+        for (const std::string_view reason : {"reclaim memory", "swap space", "allocate a page"})
+            if (line.find(reason, why) != std::string_view::npos) return true;
+    }
+    return false;
+}
+
 bool startLauncher() noexcept {
     int sv[2];
     if (::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) return false;
@@ -210,7 +245,7 @@ pid_t ask(const std::string& req) noexcept {
         if (::poll(&p, 1, 100) <= 0) { ++waited; continue; }
         const ssize_t n = ::recv(g_launcher, m, sizeof(m) - 1, 0);
         if (n <= 0) return -1;
-        std::pair<pid_t, int> ex;
+        Exit ex;
         if (parseExit(m, static_cast<size_t>(n), ex)) { g_exits.push_back(ex); continue; }
         if (m[0] == 'P') { m[n] = '\0'; return static_cast<pid_t>(std::atol(m + 1)); }
         return -1;
@@ -218,15 +253,15 @@ pid_t ask(const std::string& req) noexcept {
     return -1;
 }
 
-std::vector<std::pair<pid_t, int>> exited() noexcept {
+std::vector<Exit> exited() noexcept {
     std::lock_guard<std::mutex> lk(g_launch_mtx);
-    std::vector<std::pair<pid_t, int>> out;
+    std::vector<Exit> out;
     out.swap(g_exits);
     if (g_launcher < 0) return out;
     char m[64];
     ssize_t n;
     while ((n = ::recv(g_launcher, m, sizeof(m), MSG_DONTWAIT)) > 0) {
-        std::pair<pid_t, int> ex;
+        Exit ex;
         if (parseExit(m, static_cast<size_t>(n), ex)) out.push_back(ex);
     }
     return out;

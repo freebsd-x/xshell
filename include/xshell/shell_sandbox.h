@@ -38,9 +38,16 @@ pid_t launchSecondBar() noexcept;
 // (What both send: the request, then its "P<pid>" waited for.)
 pid_t ask(const std::string& request) noexcept;
 
-// Apps the launcher started that have exited since the last call: {pid,
-// wait status}. Never blocks.
-std::vector<std::pair<pid_t, int>> exited() noexcept;
+// Apps the launcher started that have exited since the last call. Never blocks.
+struct Exit {
+    pid_t pid = 0;
+    int status = 0;            // (its wait status)
+    bool no_memory = false;    // the system ended it, as memory had run out
+};
+std::vector<Exit> exited() noexcept;
+
+// Whether the kernel's messages say that it ended process `pid` for want of memory.
+bool endedForMemory(std::string_view messages, pid_t pid) noexcept;
 
 // Open the state folder (moving ~/.freebsdx-<name> files into it, once) and
 // the read-only root. Call before the sandbox starts (the shell's on_init).
