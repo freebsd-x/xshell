@@ -185,6 +185,11 @@ FileChooserWidgets buildFileChooser() {
                 if (path.empty()) return;
             }
             if (!g_shell_xbus) return;
+            // Cut short, it would be another file's.
+            if (path.size() >= std::min(sizeof(FileChooserResponse::path_), sizeof(WallpaperWorkspaceRequest::path_))) {
+                fc_sel_w->setText(fbx::xkit::tr(*fc_save_mode ? "The name is too long with its folders. Choose a shorter one." : "The name is too long with its folders."));
+                return;
+            }
 
             // Wallpaper-picker mode: set per-workspace wallpaper directly
             if (*fc_wp_ws_idx >= 0) {
