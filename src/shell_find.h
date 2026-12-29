@@ -27,6 +27,7 @@ public:
     void read(const std::string& root, int deepest, size_t most) {
         root_ = root;
         names_.clear();
+        low_.clear();
         all_.clear();
         std::vector<fbx::xshell::sandbox::Entry> in;
         // (kTop: the root itself; then, one after the other, each folder found.)
@@ -39,11 +40,13 @@ public:
                 // Not what's hidden, and not through links (they may go round).
                 if (e.name.empty() || e.name[0] == '.' || e.name.size() > 255 || (e.is_link && e.is_dir) || all_.size() >= most) continue;
                 const uint8_t depth = dir == kTop ? 1 : static_cast<uint8_t>(all_[dir].depth + 1);
-                all_.push_back({dir, static_cast<uint32_t>(names_.size()), static_cast<uint8_t>(e.name.size()), depth, e.is_dir});
+                const std::string low = folded(e.name);        // (never longer than the name)
+                all_.push_back({dir, static_cast<uint32_t>(names_.size()), static_cast<uint32_t>(low_.size()),
+                                static_cast<uint8_t>(e.name.size()), static_cast<uint8_t>(low.size()), depth, e.is_dir});
                 names_ += e.name;
+                low_ += low;
             }
         }
-        low_ = folded(names_);
     }
     [[nodiscard]] size_t size() const noexcept { return all_.size(); }
 
@@ -53,7 +56,7 @@ public:
         const std::string want = folded(typed);
         for (uint32_t i = 0; i < all_.size(); ++i) {
             const E& e = all_[i];
-            const int m = match(want, std::string_view(low_).substr(e.at, e.size));
+            const int m = match(want, std::string_view(low_).substr(e.low_at, e.low_size));
             // Nearer is likelier; a folder a little less so than a file.
             if (m) hits.push_back({m * 4 - std::min<int>(e.depth, 12) * 3 - e.folder, i});
         }
@@ -67,7 +70,7 @@ public:
 
 private:
     static constexpr uint32_t kTop = 0xFFFFFFFFu;
-    struct E { uint32_t dir, at; uint8_t size, depth; bool folder; };
+    struct E { uint32_t dir, at, low_at; uint8_t size, low_size, depth; bool folder; };
 
     [[nodiscard]] std::string pathOf(uint32_t i) const {
         std::vector<uint32_t> up;

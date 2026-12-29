@@ -19,6 +19,9 @@ TEST(Find, BestFirst) {
     EXPECT_EQ(m("2025 report", "report-2025.pdf"), 40);
     EXPECT_EQ(m("2025 rapport", "report-2025.pdf"), 0);
     EXPECT_EQ(m("휴가", "가족 휴가.txt"), 75);
+    EXPECT_EQ(m("휴가", "가족 \u1112\u1172\u1100\u1161.txt"), 75);              // (as a Mac writes it)
+    EXPECT_EQ(m("\u1112\u1161\u11AB", "한"), 100);
+    EXPECT_EQ(find::folded("A\u1112\u1161\u11AB\u1100\u1173\u11AF ㅎㅏ \u1100 é"), "a한글 ㅎㅏ \u1100 é");
     EXPECT_EQ(m(" ", "x"), 0);
     EXPECT_EQ(m("", ""), 0);
 }
@@ -58,6 +61,7 @@ TEST(Find, FilesOfTheWholeHome) {
     put("Documents/Report.txt");
     put(".hidden/report.txt");
     put("보고서.txt");
+    put("\u1106\u1162\u11A8/\u1109\u1161\u110C\u1175\u11AB B.txt");              // "맥/사진 B.txt", from a Mac
     fs::create_directory_symlink(home, home / "round");
 
     find::FileIndex files;
@@ -67,6 +71,9 @@ TEST(Find, FilesOfTheWholeHome) {
     EXPECT_EQ(r[0].path, (home / "Documents/Report.txt").string());
     EXPECT_EQ(r[1].path, (home / "a/b/c/d/e/f/g/deep report.txt").string());
     EXPECT_EQ(files.find("보고", 10).size(), 1u);
+    r = files.find("사진 b", 10);
+    ASSERT_EQ(r.size(), 1u);
+    EXPECT_EQ(r[0].path, (home / "\u1106\u1162\u11A8/\u1109\u1161\u110C\u1175\u11AB B.txt").string());   // (its own name, to open it by)
     r = files.find("documents", 10);
     ASSERT_EQ(r.size(), 1u);
     EXPECT_TRUE(r[0].folder);
