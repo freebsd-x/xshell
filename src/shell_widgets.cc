@@ -321,8 +321,9 @@ struct Board {
     void heardWeather(const XBusMessage& m) {
         WeatherCondition c{};
         std::memcpy(&c, m.payload_, sizeof(c));
-        if (c.condition_[0] == '\0' && c.city_[0] == '\0') return;    // (not fetched yet)
-        weather = c;
+        if (c.condition_[0] != '\0' || c.city_[0] != '\0') weather = c;
+        else if (weather) weather.reset();                           // (another place, not heard of yet)
+        else return;                                                 // (not fetched yet)
         showButton();
         redraw();
     }
