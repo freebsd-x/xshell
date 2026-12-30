@@ -834,7 +834,9 @@ struct Board {
         const auto it = exec.find(id);
         if (it == exec.end()) { XApplication::announce(tr("That app isn't installed")); return; }
         window->setVisibility(false);
-        launchApp(it->second, file);
+        // (The one that's running shows it; a file is another window's.)
+        if (file.starts_with('/')) launchApp(it->second, file);
+        else openIn(id, file);
     }
     void open(size_t i) {
         if (i >= items.size()) return;
