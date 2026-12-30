@@ -3,7 +3,7 @@
 // of main.cc as it was.)
 #include "shell_panels.h"
 #include "shared/icons.h"
-#include <cctype>
+#include <utility>
 
 namespace {
 
@@ -49,31 +49,34 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
     auto rebuild_vkb = std::make_shared<std::function<void()>>();
     *rebuild_vkb = [vkb_rows_col, vkb_send, rebuild_vkb, &vkb_anchor, &vkb_panel]() mutable {
         vkb_rows_col->clearChildren();
-        bool upper = vkb_shift || vkb_caps;
         auto sp = [](int w=4){ return std::make_shared<Spacer>(w,1); };
+        // A key: what's on it and what it types, by Shift or !@#, and a letter by Caps Lock too
+        // (which leaves the rest alone, as on any keyboard). Shift holds for one key.
+        struct Key { const char* lo; const char* hi; uint32_t kc; };
+        const auto key = [&](std::vector<std::shared_ptr<Widget>>& row, const Key& k, int wide) {
+            const bool letter = k.lo[0] >= 'a' && k.lo[0] <= 'z', shifted = letter ? vkb_shift != vkb_caps : vkb_shift || vkb_sym;
+            auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
+                std::make_shared<TextWidget>(shifted ? k.hi : k.lo, textSize(TextRole::Subtitle))
+            });
+            card->setBackgroundColor(ThemeRole::SurfaceRaised);
+            card->setMainAxisAlignment(MainAxisAlignment::Center);
+            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
+            card->setFixedSize(wide, 50);
+            row.push_back(std::make_shared<ButtonWidget>(card, [vkb_send, rebuild_vkb, kc = k.kc, shifted]() {
+                vkb_send(kc, shifted ? MOD_SHIFT : 0u);
+                if (std::exchange(vkb_shift, false)) (*rebuild_vkb)();
+            }));
+            row.push_back(sp());
+        };
 
         // ── Row 1: numbers + Backspace ───────────────────────────────────────
-        struct NK { const char* lo; const char* hi; uint32_t kc; };
-        static const NK num_keys[] = {
+        static const Key num_keys[] = {
             {"`","~",K_GRAVE},{"1","!",K_1},{"2","@",K_2},{"3","#",K_3},{"4","$",K_4},
             {"5","%",K_5},{"6","^",K_6},{"7","&",K_7},{"8","*",K_8},{"9","(",K_9},
             {"0",")",K_0},{"-","_",K_MINUS},{"=","+",K_EQUAL}
         };
         std::vector<std::shared_ptr<Widget>> row1;
-        for (const auto& k : num_keys) {
-            std::string lbl = (vkb_sym || upper) ? k.hi : k.lo;
-            uint32_t mods = (lbl == std::string(k.lo)) ? 0u : MOD_SHIFT;
-            auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-                std::make_shared<TextWidget>(lbl, textSize(TextRole::Subtitle))
-            });
-            card->setBackgroundColor(ThemeRole::SurfaceRaised);
-            card->setMainAxisAlignment(MainAxisAlignment::Center);
-            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
-            card->setFixedSize(68, 50);
-            row1.push_back(std::make_shared<ButtonWidget>(card,
-                [vkb_send, kc=k.kc, mods](){ vkb_send(kc, mods); }));
-            row1.push_back(sp());
-        }
+        for (const Key& k : num_keys) key(row1, k, 68);
         // Backspace
         auto bs_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>(ICON_BACKSPACE, textSize(TextRole::Subtitle))  // ⌫
@@ -88,37 +91,20 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         vkb_rows_col->addChild(std::make_shared<Spacer>(1, 4));
 
         // ── Row 2: QWERTY row ────────────────────────────────────────────────
-        static const std::pair<const char*, uint32_t> qrow[] = {
-            {"q",K_Q},{"w",K_W},{"e",K_E},{"r",K_R},{"t",K_T},
-            {"y",K_Y},{"u",K_U},{"i",K_I},{"o",K_O},{"p",K_P},
-            {"[",K_LBRACK},{"]",K_RBRACK},{"\\",K_BACKSLASH}
+        static const Key qrow[] = {
+            {"q","Q",K_Q},{"w","W",K_W},{"e","E",K_E},{"r","R",K_R},{"t","T",K_T},
+            {"y","Y",K_Y},{"u","U",K_U},{"i","I",K_I},{"o","O",K_O},{"p","P",K_P},
+            {"[","{",K_LBRACK},{"]","}",K_RBRACK},{"\\","|",K_BACKSLASH}
         };
         std::vector<std::shared_ptr<Widget>> row2;
-        for (const auto& [ch, kc] : qrow) {
-            std::string lbl;
-            uint32_t mods2 = 0u;
-            if (ch[0] >= 'a' && ch[0] <= 'z') {
-                lbl = upper ? std::string(1, static_cast<char>(std::toupper(ch[0]))) : ch;
-                mods2 = upper ? MOD_SHIFT : 0u;
-            } else { lbl = ch; }
-            auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-                std::make_shared<TextWidget>(lbl, textSize(TextRole::Subtitle))
-            });
-            card->setBackgroundColor(ThemeRole::SurfaceRaised);
-            card->setMainAxisAlignment(MainAxisAlignment::Center);
-            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
-            card->setFixedSize(70, 50);
-            row2.push_back(std::make_shared<ButtonWidget>(card,
-                [vkb_send, kc=kc, mods2](){ vkb_send(kc, mods2); }));
-            row2.push_back(sp());
-        }
+        for (const Key& k : qrow) key(row2, k, 70);
         vkb_rows_col->addChild(std::make_shared<FlexRow>(row2));
         vkb_rows_col->addChild(std::make_shared<Spacer>(1, 4));
 
         // ── Row 3: ASDF + Caps Lock + Enter ──────────────────────────────────
-        static const std::pair<const char*, uint32_t> arow[] = {
-            {"a",K_A},{"s",K_S},{"d",K_D},{"f",K_F},{"g",K_G},
-            {"h",K_H},{"j",K_J},{"k",K_K},{"l",K_L},{";",K_SEMI},{"'",K_APOS}
+        static const Key arow[] = {
+            {"a","A",K_A},{"s","S",K_S},{"d","D",K_D},{"f","F",K_F},{"g","G",K_G},
+            {"h","H",K_H},{"j","J",K_J},{"k","K",K_K},{"l","L",K_L},{";",":",K_SEMI},{"'","\"",K_APOS}
         };
         std::vector<std::shared_ptr<Widget>> row3;
         // Caps Lock
@@ -137,24 +123,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
             if (rebuild_ref && *rebuild_ref) (*rebuild_ref)();
         }));
         row3.push_back(sp());
-        for (const auto& [ch, kc] : arow) {
-            std::string lbl;
-            uint32_t mods2 = 0u;
-            if (ch[0] >= 'a' && ch[0] <= 'z') {
-                lbl = upper ? std::string(1, static_cast<char>(std::toupper(ch[0]))) : ch;
-                mods2 = upper ? MOD_SHIFT : 0u;
-            } else { lbl = ch; }
-            auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-                std::make_shared<TextWidget>(lbl, textSize(TextRole::Subtitle))
-            });
-            card->setBackgroundColor(ThemeRole::SurfaceRaised);
-            card->setMainAxisAlignment(MainAxisAlignment::Center);
-            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
-            card->setFixedSize(70, 50);
-            row3.push_back(std::make_shared<ButtonWidget>(card,
-                [vkb_send, kc=kc, mods2](){ vkb_send(kc, mods2); }));
-            row3.push_back(sp());
-        }
+        for (const Key& k : arow) key(row3, k, 70);
         // Enter
         auto enter_card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
             std::make_shared<TextWidget>(ICON_ENTER, textSize(TextRole::Subtitle))  // ↵
@@ -169,9 +138,9 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
         vkb_rows_col->addChild(std::make_shared<Spacer>(1, 4));
 
         // ── Row 4: ZXCV + Shift ──────────────────────────────────────────────
-        static const std::pair<const char*, uint32_t> zrow[] = {
-            {"z",K_Z},{"x",K_X},{"c",K_C},{"v",K_V},{"b",K_B},
-            {"n",K_N},{"m",K_M},{",",K_COMMA},{".",K_DOT},{"/",K_SLASH}
+        static const Key zrow[] = {
+            {"z","Z",K_Z},{"x","X",K_X},{"c","C",K_C},{"v","V",K_V},{"b","B",K_B},
+            {"n","N",K_N},{"m","M",K_M},{",","<",K_COMMA},{".",">",K_DOT},{"/","?",K_SLASH}
         };
         std::vector<std::shared_ptr<Widget>> row4;
         // Left Shift
@@ -189,24 +158,7 @@ void buildVirtualKeyboard(std::shared_ptr<FlexColumn>& vkb_anchor, std::shared_p
             if (rebuild_ref && *rebuild_ref) (*rebuild_ref)();
         }));
         row4.push_back(sp());
-        for (const auto& [ch, kc] : zrow) {
-            std::string lbl;
-            uint32_t mods2 = 0u;
-            if (ch[0] >= 'a' && ch[0] <= 'z') {
-                lbl = upper ? std::string(1, static_cast<char>(std::toupper(ch[0]))) : ch;
-                mods2 = upper ? MOD_SHIFT : 0u;
-            } else { lbl = ch; }
-            auto card = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{
-                std::make_shared<TextWidget>(lbl, textSize(TextRole::Subtitle))
-            });
-            card->setBackgroundColor(ThemeRole::SurfaceRaised);
-            card->setMainAxisAlignment(MainAxisAlignment::Center);
-            card->setCrossAxisAlignment(CrossAxisAlignment::Center);
-            card->setFixedSize(70, 50);
-            row4.push_back(std::make_shared<ButtonWidget>(card,
-                [vkb_send, kc=kc, mods2](){ vkb_send(kc, mods2); }));
-            row4.push_back(sp());
-        }
+        for (const Key& k : zrow) key(row4, k, 70);
         vkb_rows_col->addChild(std::make_shared<FlexRow>(row4));
         vkb_rows_col->addChild(std::make_shared<Spacer>(1, 4));
 

@@ -274,7 +274,7 @@ struct Quick {
         }
         XApplication::requestFrame();
     }
-    bool playing() const { return parts.media_title && !parts.media_title->text().empty() && parts.media_title->text() != "Nothing playing"; }
+    bool playing() const { return parts.media_title && !parts.media_title->text().empty() && parts.media_title->text() != tr("Nothing playing"); }
 
     // Before each frame: the switches follow the desktop, the tiles follow the switches.
     bool was_playing = false;
