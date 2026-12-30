@@ -468,8 +468,15 @@ struct Board {
             heardWeather(m);
             if (window->isVisible()) { days.clear(); askDay(0); }   // (the days came with it)
         } else if (from("com.freebsdx.MediaPlayer") && m.opcode_ == static_cast<uint32_t>(MediaPlayerOpcode::StateChanged)) {
-            std::memcpy(&music, m.payload_, sizeof(music));
-            redraw();
+            // (A player says where it is each second. The cards aren't made anew for that: a
+            // click just then, or what Tab was on, would be lost.)
+            MediaPlayerState now{};
+            std::memcpy(&now, m.payload_, sizeof(now));
+            const bool same = field(now.title_, sizeof(now.title_)) == field(music.title_, sizeof(music.title_)) &&
+                              field(now.artist_, sizeof(now.artist_)) == field(music.artist_, sizeof(music.artist_)) &&
+                              (now.is_playing_ != 0) == (music.is_playing_ != 0);
+            music = now;
+            if (!same) redraw();
         } else if (from("com.freebsdx.Notes") && m.opcode_ == static_cast<uint32_t>(NotesOpcode::NoteChanged)) {
             if (window->isVisible()) askNotes(); else notes_known = false;
         } else if (from("com.freebsdx.Calendar") && m.opcode_ == static_cast<uint32_t>(CalendarOpcode::Changed)) {
