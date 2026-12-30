@@ -18,6 +18,8 @@
 #include <mutex>
 #include <poll.h>
 #include <sstream>
+#include <sys/param.h>
+#include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -346,7 +348,7 @@ void openFolders() noexcept {
     cap_rights_init(&state_rights, CAP_LOOKUP, CAP_READ, CAP_WRITE, CAP_CREATE, CAP_FSTAT,
                     CAP_FSTATAT, CAP_FTRUNCATE, CAP_SEEK, CAP_FCNTL, CAP_FSYNC,
                     CAP_RENAMEAT_SOURCE, CAP_RENAMEAT_TARGET, CAP_UNLINKAT);
-    cap_rights_init(&root_rights, CAP_LOOKUP, CAP_READ, CAP_FSTAT, CAP_FSTATAT, CAP_SEEK, CAP_FCNTL);
+    cap_rights_init(&root_rights, CAP_LOOKUP, CAP_READ, CAP_FSTAT, CAP_FSTATAT, CAP_FSTATFS, CAP_SEEK, CAP_FCNTL);
     cap_rights_init(&launcher_rights, CAP_READ, CAP_WRITE, CAP_RECV, CAP_SEND, CAP_EVENT, CAP_FCNTL);
     limit(g_state, &state_rights);
     limit(g_root, &root_rights);
@@ -419,6 +421,20 @@ bool exists(const std::string& path) noexcept {
 int openFile(const std::string& path) noexcept {
     auto [base, rel] = at(path);
     return ::openat(base, rel.c_str(), O_RDONLY | O_CLOEXEC);
+}
+
+Room roomAt(const std::string& path) noexcept {
+    Room r;
+    const int fd = openFile(path);
+    struct statfs st{};
+    if (fd >= 0 && ::fstatfs(fd, &st) == 0 && st.f_blocks > 0) {
+        const uint64_t used = st.f_blocks - std::min<uint64_t>(st.f_blocks, st.f_bfree);
+        const uint64_t all = used + static_cast<uint64_t>(std::max<int64_t>(0, st.f_bavail));
+        r.mounted = st.f_mntonname;
+        if (all) r.used = static_cast<int>(static_cast<double>(used) * 100.0 / static_cast<double>(all) + 0.5);
+    }
+    if (fd >= 0) ::close(fd);
+    return r;
 }
 
 bool isDir(const std::string& path) noexcept {

@@ -44,6 +44,7 @@ void noticeHere(const std::string&, const std::string&, const std::string&) {}
 void postNotice(const std::string&, const std::string&, const std::string&, const std::string&, const std::string&) {}
 void openPath(const std::string&) {}
 int fbx::xshell::sandbox::openFile(const std::string&) noexcept { return -1; }
+fbx::xshell::sandbox::Room fbx::xshell::sandbox::roomAt(const std::string&) noexcept { return {}; }
 bool fbx::xshell::sandbox::list(const std::string&, std::vector<fbx::xshell::sandbox::Entry>&) noexcept { return false; }
 bool fbx::xshell::sandbox::exists(const std::string&) noexcept { return false; }
 void noticeAsks(const std::string&, const std::string&, const std::string&, std::vector<std::pair<std::string, std::function<void()>>>) {}

@@ -61,6 +61,28 @@ void onBatteryReading(const PowerState& s) {
                   : "Plug in soon."));
 }
 
+// Told once that there's little room on a disk, and again if that's so after there was more.
+static void diskIs(const std::string& name, int used) {
+    if (used < 85) g_warned_disks.erase(name);
+    else if (used >= 90 && g_warned_disks.insert(name).second) postNotice(tr("Storage"), trf("Little room left on {0}", {name}), trf("{0}% of it is used.", {std::to_string(used)}));
+}
+// The ZFS pools, one after the other; with none, the disk the home folder is on.
+static void lookAtDisks(XBusClient& xbus, uint32_t page) {
+    xbus.Call("com.freebsdx.Disk", static_cast<uint32_t>(DiskOpcode::ListZpools), {reinterpret_cast<const uint8_t*>(&page), sizeof(page)}, [&xbus, page](const XBusMessage& r) {
+        ZpoolListPage pg{};
+        std::memcpy(&pg, r.payload_, sizeof(pg));
+        if (!pg.count_) {
+            const char* home = std::getenv("HOME");
+            if (page == 0)
+                if (const auto room = fbx::xshell::sandbox::roomAt(home && *home ? home : "/"); room.used >= 0) diskIs(room.mounted, room.used);
+            return;
+        }
+        if (const uint64_t total = pg.pool_.used_bytes_ + pg.pool_.free_bytes_)
+            diskIs(std::string(pg.pool_.name_, ::strnlen(pg.pool_.name_, sizeof(pg.pool_.name_))), static_cast<int>(pg.pool_.used_bytes_ / (total / 100 + 1)));
+        if (pg.has_more_ && page < 31) lookAtDisks(xbus, page + 1);
+    });
+}
+
 void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
     auto clock_w = w.clock_w; auto net_btn = w.net_btn; auto qp_conn_w = w.qp_conn_w; auto qp_ip_w = w.qp_ip_w;
     auto qp_signal_w = w.qp_signal_w; auto qp_disc_btn = w.qp_disc_btn; auto qs_wifi_switch = w.qs_wifi_switch;
@@ -168,17 +190,9 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
         static const uint32_t first_look = std::getenv("FBX_LOOK_AFTER") ? static_cast<uint32_t>(std::atoi(std::getenv("FBX_LOOK_AFTER"))) : 180;
         if (tick == first_look || tick % 3600 == 0) lookForUpdates();
 
+        // (Then too: a computer that's on for less than an hour at a time was never told.)
+        if (tick == first_look || tick % 3600 == 0) lookAtDisks(xbus, 0);
         if (tick % 3600 == 0) {
-            ask("com.freebsdx.Disk", DiskOpcode::ListZpools, [](const XBusMessage& r) {
-                ZpoolListPage pg{};
-                std::memcpy(&pg, r.payload_, sizeof(pg));
-                const uint64_t total = pg.pool_.used_bytes_ + pg.pool_.free_bytes_;
-                if (!pg.count_ || !total) return;
-                const int used = static_cast<int>(pg.pool_.used_bytes_ / (total / 100 + 1));
-                const std::string name(pg.pool_.name_, ::strnlen(pg.pool_.name_, sizeof(pg.pool_.name_)));
-                if (used < 85) g_warned_disks.erase(name);
-                else if (used >= 90 && g_warned_disks.insert(name).second) postNotice(tr("Storage"), trf("Little room left on {0}", {name}), trf("{0}% of it is used.", {std::to_string(used)}));
-            });
             ask("com.freebsdx.Update", UpdateOpcode::CheckForUpdates, [update_upd_btn](const XBusMessage& r) {
                 UpdateAvailableState s{};
                 std::memcpy(&s, r.payload_, sizeof(s));

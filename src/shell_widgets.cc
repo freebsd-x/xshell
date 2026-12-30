@@ -24,8 +24,6 @@
 #include <ctime>
 #include <map>
 #include <optional>
-#include <sys/mount.h>
-#include <sys/param.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -390,13 +388,7 @@ struct Board {
         });
         // The disk the home folder is on: how full.
         const char* home = std::getenv("HOME");
-        const int fd = fbx::xshell::sandbox::openFile(home && *home ? home : "/");
-        struct statfs st{};
-        if (fd >= 0 && ::fstatfs(fd, &st) == 0 && st.f_blocks > 0) {
-            const uint64_t used = st.f_blocks - std::min<uint64_t>(st.f_blocks, st.f_bfree);
-            disk = board::share(used, used + static_cast<uint64_t>(std::max<int64_t>(0, st.f_bavail)));
-        }
-        if (fd >= 0) ::close(fd);
+        disk = fbx::xshell::sandbox::roomAt(home && *home ? home : "/").used;
     }
 
     // A picture from ~/Pictures: the next one each time, made as small as the card.

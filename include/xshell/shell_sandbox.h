@@ -80,6 +80,9 @@ bool exists(const std::string& path) noexcept;
 bool isDir(const std::string& path) noexcept;
 // The file, for reading, or -1: the caller closes it.
 [[nodiscard]] int openFile(const std::string& path) noexcept;
+// The disk `path` is on: where it's mounted and how full it is, in percent; -1 if that can't be told.
+struct Room { std::string mounted; int used = -1; };
+[[nodiscard]] Room roomAt(const std::string& path) noexcept;
 
 // The environment an app is started with: ours, the user's overrides
 // (Settings → Environment), the session's two variables and `extra`
