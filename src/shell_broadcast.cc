@@ -29,7 +29,7 @@
 static void noticeUpdates(const UpdateAvailableState& st) {
     const std::string names(st.names_, ::strnlen(st.names_, sizeof(st.names_)));
     if (st.count_ == 0) {
-        clearNoticesOf("App Manager");                 // (whoever updated had them in the list for good)
+        clearNoticesOf("Updates");                     // (whoever updated had them in the list for good)
         if (!fbx::xshell::sandbox::readState("updates-told").empty())
             (void)fbx::xshell::sandbox::writeState("updates-told", "");
         return;
@@ -81,9 +81,9 @@ static void noticeUpdates(const UpdateAvailableState& st) {
         if (st.count_ > shown) message += fbx::xkit::trf(", and {0} more", {std::to_string(st.count_ - shown)});
         message += ". " + how;
     }
-    clearNoticesOf("App Manager");                     // (this one says what there is now)
-    if (opens_path.empty()) postNotice("App Manager", title, message);
-    else postNotice("App Manager", title, message, "com.freebsdx.terminal", opens_path);
+    clearNoticesOf("Updates");                         // (this one says what there is now)
+    if (opens_path.empty()) postNotice("Updates", title, message);
+    else postNotice("Updates", title, message, "com.freebsdx.terminal", opens_path);
 }
 
 // ── The input method's choices (Hanja) ────────────────────────────────────────

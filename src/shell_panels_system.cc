@@ -4,6 +4,7 @@
 // files split by area from the former shell_panels.cc so they compile in
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
+#include "xshell/shell_sandbox.h"
 #include "xkit/application.h"
 #include <format>
 #include <cerrno>
@@ -34,11 +35,9 @@ static void addLines(FlexColumn& to, const std::string& text, float size, Color 
     flush();
 }
 
-// Taskbar "Updates" button. Takes `apps` by reference (program-lifetime) to
-// resolve the AppManager executable for the click handler.
-void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& apps) {
+// Taskbar "Updates" button.
+void buildUpdatesButtonPanel(ShellContext& ctx) {
     // Shows "⬆N" badge when N pkg updates are available; hidden when up-to-date.
-    // Clicking launches AppManager so the user can review/apply updates.
     auto upd_count = std::make_shared<uint32_t>(0);
     auto upd_badge_lbl = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
     upd_badge_lbl->setColor(ThemeRole::OnAccent);
@@ -66,14 +65,13 @@ void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& 
         }
     };
 
-    // Wire click: launch AppManager so the user can review pending updates
+    // Pressed, it does what the notice does: a Terminal on the update (shell_broadcast.cc writes
+    // what it runs, each time there are any).
     {
-        std::string mgr_exec;
-        for (const auto& a : apps)
-            if (a.identifier == "com.freebsdx.AppManager") { mgr_exec = a.executable_path; break; }
-        // (No AppManager found: the button does nothing rather than start
-        // whatever ./out/appmanager is.)
-        *ctx.updates_btn = ButtonWidget(ctx.updates_btn->child(), [mgr_exec]() { if (!mgr_exec.empty()) launchApp(mgr_exec); });
+        *ctx.updates_btn = ButtonWidget(ctx.updates_btn->child(), [] {
+            if (!fbx::xshell::sandbox::readState("pkg-upgrade.sh").empty())
+                launchApp("com.freebsdx.terminal", fbx::xshell::sandbox::statePath("pkg-upgrade.sh"));
+        });
         ctx.updates_btn->setPadding(6);
         ctx.updates_btn->setBackgroundColor(kTransparent); // reassignment reset styling
     }

@@ -739,7 +739,7 @@ int main(int argc, char** argv) {
 
     // ── Updates button ── (carved into buildUpdatesButtonPanel; aliases keep
     // the card/broadcast/timer references unchanged. Takes `apps` by reference.)
-    buildUpdatesButtonPanel(ctx, apps);
+    buildUpdatesButtonPanel(ctx);
     auto& updates_btn    = ctx.updates_btn;
     auto& update_upd_btn = ctx.update_upd_btn;
 

@@ -103,8 +103,7 @@ TEST(PanelsSmokeTest, BatterySaverPanel) {
 
 TEST(PanelsSmokeTest, UpdatesButtonPanel) {
     SmokeEnv e;
-    std::vector<AppMetadata> apps;
-    buildUpdatesButtonPanel(e.ctx, apps);
+    buildUpdatesButtonPanel(e.ctx);
     SUCCEED();
 }
 

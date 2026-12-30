@@ -644,6 +644,6 @@ void loadNotesMini(const std::shared_ptr<std::function<void(const std::vector<No
 void buildNightLightPanel(ShellContext& ctx);
 void buildMicMutePanel(ShellContext& ctx);
 void buildBatterySaverPanel(ShellContext& ctx);
-void buildUpdatesButtonPanel(ShellContext& ctx, const std::vector<AppMetadata>& apps);
+void buildUpdatesButtonPanel(ShellContext& ctx);
 void buildNetworkWifiPanel(ShellContext& ctx);
 void buildAirplaneModePanel(ShellContext& ctx, const std::shared_ptr<SwitchWidget>& qs_wifi_switch, const std::shared_ptr<SwitchWidget>& qs_bt_switch);
