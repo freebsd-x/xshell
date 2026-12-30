@@ -479,8 +479,6 @@ void buildMicMutePanel(ShellContext& ctx) {
     };
 }
 
-namespace { uint32_t g_bat_saver_prev_bright = 0; }   // (the UI thread's; 0: not dimmed)
-
 std::function<void(bool)> g_set_bat_saver;
 
 void buildBatterySaverPanel(ShellContext& ctx) {
@@ -493,17 +491,12 @@ void buildBatterySaverPanel(ShellContext& ctx) {
                                    : ThemeRole::Text);
         if (!g_shell_xbus) return;
         if (on) {
-            // Dimmer: 30%, if it's brighter (what it was is put back after).
-            g_shell_xbus->Call("com.freebsdx.Backlight", static_cast<uint32_t>(BacklightOpcode::GetBrightness), {}, [](const XBusMessage& r) {
-                BacklightState now{};
-                std::memcpy(&now, r.payload_, sizeof(now));
-                g_bat_saver_prev_bright = now.level_;
-                if (now.level_ <= 30u || !g_shell_xbus) return;
-                BacklightState br{};
-                br.level_ = 30u;
-                g_shell_xbus->Call("com.freebsdx.Backlight", static_cast<uint32_t>(BacklightOpcode::SetBrightness),
-                                   {reinterpret_cast<const uint8_t*>(&br), sizeof(br)}, nullptr);
-            });
+            // Dimmer: 30%, if it's brighter
+            BacklightState br{};
+            br.level_ = 30u;
+            br.how_long_ = static_cast<uint32_t>(HowLong::ForNow);
+            g_shell_xbus->Call("com.freebsdx.Backlight", static_cast<uint32_t>(BacklightOpcode::SetBrightness),
+                               {reinterpret_cast<const uint8_t*>(&br), sizeof(br)}, nullptr);
             // Set lock timeout to 60s
             // (only for now, as the profile below: not the user's own settings, which come
             // back when it's off, or the next time the desktop starts)
@@ -531,10 +524,9 @@ void buildBatterySaverPanel(ShellContext& ctx) {
             g_shell_xbus->Call("com.freebsdx.PowerProfile",
                 static_cast<uint32_t>(PowerProfileOpcode::SetProfile),
                 {reinterpret_cast<const uint8_t*>(&pr), sizeof(pr)}, nullptr);
-            // The brightness it had, if it was dimmed
-            if (g_bat_saver_prev_bright <= 30u) return;
+            // And the brightness
             BacklightState br{};
-            br.level_ = g_bat_saver_prev_bright;
+            br.how_long_ = static_cast<uint32_t>(HowLong::Back);
             g_shell_xbus->Call("com.freebsdx.Backlight",
                 static_cast<uint32_t>(BacklightOpcode::SetBrightness),
                 {reinterpret_cast<const uint8_t*>(&br), sizeof(br)}, nullptr);
