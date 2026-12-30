@@ -999,10 +999,15 @@ struct Board {
 
 BoardWidgets buildBoard(std::vector<SearchApp> apps) {
     auto b = std::make_shared<Board>();
-    for (auto& a : apps) {
-        b->exec[a.id] = a.exec;
-        b->names[a.id] = a.name;
-    }
+    const auto have = [b](const std::vector<SearchApp>& now) {
+        b->exec.clear();
+        b->names.clear();
+        for (const auto& a : now) {
+            b->exec[a.id] = a.exec;
+            b->names[a.id] = a.name;
+        }
+    };
+    have(apps);
     b->build();
     BoardWidgets out;
     out.window = b->window;
@@ -1014,6 +1019,7 @@ BoardWidgets buildBoard(std::vector<SearchApp> apps) {
         b->frame();
     };
     out.heard = [b](const XBusMessage& m) { b->heard(m); };
+    out.apps = have;
     out.move = [b](int dx, int dy) { return b->window->isVisible() && b->move(dx, dy); };
     out.enter = [b] {
         if (!b->window->isVisible() || b->adding || b->current >= b->items.size()) return false;

@@ -16,6 +16,9 @@
 // Without the sandbox (FBX_NO_SANDBOX=1, or before it starts) the same calls
 // work the same way.
 
+#include "xshell/app_discovery.h"
+
+#include <optional>
 #include <string>
 #include <string_view>
 #include <sys/types.h>
@@ -37,6 +40,9 @@ pid_t launch(const std::string& exec_path, const std::string& file_path) noexcep
 pid_t launchSecondBar() noexcept;
 // (What both send: the request, then its "P<pid>" waited for.)
 pid_t ask(const std::string& request) noexcept;
+// The apps there are now, looked for again by the launcher, which starts these from now on
+// (one was installed or removed). Without their file types. Nothing: it didn't answer.
+std::optional<std::vector<AppMetadata>> appsNow() noexcept;
 
 // Apps the launcher started that have exited since the last call. Never blocks.
 struct Exit {

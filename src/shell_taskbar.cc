@@ -784,5 +784,10 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
             [b](const WindowRow& r) { b->sees(r); }, [b](uint32_t id) { b->showSwitcher(id); }, [b] { b->endSwitcher(); },
             [b](bool open) { if (open) b->showView(); else b->endView(); },
             [b](const std::string& id) { return b->isPinned(id); }, [b](const std::string& id) { b->pin(id); },
-            [b]() -> const std::vector<bar::Win>& { return b->windows; }, b->numbers, [b](uint8_t now) { b->deskIs(now); }};
+            [b]() -> const std::vector<bar::Win>& { return b->windows; }, b->numbers, [b](uint8_t now) { b->deskIs(now); },
+            [b](std::vector<SearchApp> now) {
+                b->apps = std::move(now);
+                if (b->loaded) std::erase_if(b->pinned, [b](const std::string& k) { return !b->appOf(k); });
+                b->build();
+            }};
 }

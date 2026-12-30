@@ -77,6 +77,26 @@ TEST(ShellSandbox, LauncherStartsOnlyInstalledApps) {
     EXPECT_EQ(sb::launch("/bin/sh", ""), -1);
     EXPECT_EQ(sb::launch("./apps/Echo.xapp/bin/../bin/echoapp", ""), -1);
     EXPECT_EQ(sb::launch(app, "-rf"), -1);
+
+    // One installed now: refused until they're looked for again; then it's listed, and starts.
+    // (The launcher's own folder is still the scratch one.)
+    fs::copy(s.dir / "apps/Echo.xapp", s.dir / "apps/Later.xapp", fs::copy_options::recursive);
+    std::ofstream(s.dir / "apps/Later.xapp/manifest.json")
+        << R"({"name": "Later", "identifier": "com.test.later", "executable": "bin/echoapp"})";
+    const std::string later = "./apps/Later.xapp/bin/echoapp";
+    EXPECT_EQ(sb::launch(later, ""), -1);
+    const auto now = sb::appsNow();
+    ASSERT_TRUE(now);
+    ASSERT_EQ(now->size(), 2u);
+    const auto& found = (*now)[(*now)[0].name == "Later" ? 0 : 1];
+    EXPECT_EQ(found.identifier, "com.test.later");
+    EXPECT_EQ(found.executable_path, later);
+    EXPECT_EQ(found.bundle_path, "./apps/Later.xapp");
+    EXPECT_GT(sb::launch(later, ""), 0);
+    // Removed: not started any more.
+    fs::remove_all(s.dir / "apps/Echo.xapp");
+    ASSERT_TRUE(sb::appsNow());
+    EXPECT_EQ(sb::launch(app, ""), -1);
 }
 
 // Told apart from a crash by the kernel's own words.

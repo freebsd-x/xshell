@@ -3,6 +3,7 @@
 #include "shared/user_env.h"
 #include "xshell/app_discovery.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -12,6 +13,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <poll.h>
@@ -34,11 +36,15 @@ namespace {
 //
 // Messages on a SOCK_SEQPACKET pair (one message each):
 //   shell → launcher   "L" exec_path '\0' file_path
+//                      "A": look for the apps again
 //                      "B": the second screen's taskbar (this program, --second-bar)
 //   launcher → shell   "P<pid>" (started) or "E" (refused or failed)
+//                      "D" identifier, name, executable, bundle, icon, each with a
+//                      '\0' (an app there is), and "Z" after the last
 //                      "X<pid> <wait status> <0|1>" (an app it started exited;
 //                      1: the system ended it, as memory had run out)
 
+constexpr size_t kMostApp = 8192;                  // (a "D" message)
 int g_launcher = -1;                              // the shell's end
 std::mutex g_launch_mtx;
 std::vector<Exit> g_exits;       // read while waiting for a "P"
@@ -76,9 +82,16 @@ void sendText(int fd, const std::string& s) {
 // anything else.
 [[noreturn]] void launcherMain(int fd) {
     std::map<std::string, std::string> apps;      // executable → identifier
-    for (const auto& folder : AppDiscoveryService::appsFolders())
-        for (const auto& a : AppDiscoveryService::discoverApps(folder))
-            if (!a.executable_path.empty()) apps[a.executable_path] = a.identifier;
+    const auto look = [&apps](const std::function<void(const AppMetadata&)>& each) {
+        apps.clear();
+        for (const auto& folder : AppDiscoveryService::appsFolders())
+            for (const auto& a : AppDiscoveryService::discoverApps(folder)) {
+                if (a.executable_path.empty()) continue;
+                apps[a.executable_path] = a.identifier;
+                if (each) each(a);
+            }
+    };
+    look({});
     // This program, for the second screen's taskbar (nothing else is started by "B").
     std::string self;
 #ifdef __FreeBSD__
@@ -97,6 +110,15 @@ void sendText(int fd, const std::string& s) {
         if (r > 0 && (p.revents & (POLLIN | POLLHUP | POLLERR))) {
             const ssize_t n = ::recv(fd, buf.data(), buf.size(), 0);
             if (n <= 0) break;                    // the shell is gone
+            if (n == 1 && buf[0] == 'A') {
+                look([fd](const AppMetadata& a) {
+                    std::string m = "D";
+                    for (const auto* s : {&a.identifier, &a.name, &a.executable_path, &a.bundle_path, &a.icon_path}) (m += *s).push_back('\0');
+                    if (m.size() <= kMostApp) sendText(fd, m);
+                });
+                sendText(fd, "Z");
+                continue;
+            }
             std::string exec, file;
             const bool second_bar = n == 1 && buf[0] == 'B';
             bool ok = buf[0] == 'L';
@@ -251,6 +273,34 @@ pid_t ask(const std::string& req) noexcept {
         return -1;
     }
     return -1;
+}
+
+std::optional<std::vector<AppMetadata>> appsNow() noexcept {
+    std::lock_guard<std::mutex> lk(g_launch_mtx);
+    if (g_launcher < 0 || ::send(g_launcher, "A", 1, MSG_EOR) < 0) return std::nullopt;
+    std::vector<AppMetadata> out;
+    std::vector<char> m(kMostApp);
+    for (int waited = 0; waited < 50; ) {                 // 5 s
+        pollfd p{g_launcher, POLLIN, 0};
+        if (::poll(&p, 1, 100) <= 0) { ++waited; continue; }
+        const ssize_t n = ::recv(g_launcher, m.data(), m.size(), 0);
+        if (n <= 0) return std::nullopt;
+        Exit ex;
+        if (parseExit(m.data(), static_cast<size_t>(n), ex)) { g_exits.push_back(ex); continue; }
+        if (m[0] == 'Z') return out;
+        if (m[0] != 'D') continue;
+        AppMetadata a;
+        const char* at = m.data() + 1;
+        const char* const end = m.data() + n;
+        for (auto* s : {&a.identifier, &a.name, &a.executable_path, &a.bundle_path, &a.icon_path}) {
+            const char* nul = std::find(at, end, '\0');
+            if (nul == end) break;
+            s->assign(at, nul);
+            at = nul + 1;
+        }
+        out.push_back(std::move(a));
+    }
+    return std::nullopt;
 }
 
 std::vector<Exit> exited() noexcept {

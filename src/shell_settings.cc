@@ -145,10 +145,14 @@ Kept& kept() { static Kept k; return k; }
 
 }  // namespace
 
+namespace { const auto g_all = std::make_shared<std::vector<SearchApp>>(); }
+void shellSettingsApps(std::vector<SearchApp> apps) { *g_all = std::move(apps); }
+
 void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<void(const std::string& exec)> open) {
     if (!g_shell_xbus) return;
     Kept& k = kept();
-    const auto all = std::make_shared<std::vector<SearchApp>>(std::move(apps));
+    const auto all = g_all;
+    *all = std::move(apps);
     k.first = first;
     k.open = [all, open = std::move(open)](const std::string& id) {
         const auto it = std::ranges::find(*all, id, &SearchApp::id);

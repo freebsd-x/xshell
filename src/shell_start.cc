@@ -127,6 +127,12 @@ struct Start {
     float  held_x = 0, held_y = 0;
     bool   dragging = false;
 
+    void have(std::vector<SearchApp> now) {
+        apps = std::move(now);
+        std::erase_if(apps, [](const SearchApp& a) { return a.id.empty(); });
+        std::ranges::sort(apps, [](const SearchApp& a, const SearchApp& b) { return ::strcasecmp(a.name.c_str(), b.name.c_str()) < 0; });
+        if (loaded) std::erase_if(pinned, [this](const std::string& k) { return !appOf(k); });
+    }
     const SearchApp* appOf(const std::string& id) const {
         const auto it = std::ranges::find(apps, id, &SearchApp::id);
         return it == apps.end() ? nullptr : &*it;
@@ -549,9 +555,7 @@ struct Start {
 
 StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::function<void(const std::string&)> search) {
     auto* s = new Start;                             // (as long as the desktop runs)
-    s->apps = std::move(apps);
-    std::erase_if(s->apps, [](const SearchApp& a) { return a.id.empty(); });
-    std::ranges::sort(s->apps, [](const SearchApp& a, const SearchApp& b) { return ::strcasecmp(a.name.c_str(), b.name.c_str()) < 0; });
+    s->have(std::move(apps));
     s->bar = std::move(bar);
     s->search = std::move(search);
     if (const passwd* pw = ::getpwuid(::geteuid())) {
@@ -583,5 +587,6 @@ StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::fu
     s->window->setStackAnchor(StackAnchor::BottomLeft);
     s->window->setMargin(0, 0, 76, 14);              // over the taskbar
     s->window->setVisibility(false);
-    return {s->window, s->input, [s] { s->opened(); }, [s](int dx, int dy) { s->move(dx, dy); }, [s] { s->tabbed(); }};
+    return {s->window, s->input, [s] { s->opened(); }, [s](int dx, int dy) { s->move(dx, dy); }, [s] { s->tabbed(); },
+            [s](std::vector<SearchApp> now) { s->have(std::move(now)); s->held = kNo; s->show(); }};
 }

@@ -409,5 +409,5 @@ SearchWidgets buildSearch(std::vector<SearchApp> apps, std::function<bool(const 
     s->window->setPadding(20);
     s->window->setFixedSize(660, 560);
     s->window->setVisibility(false);
-    return {s->window, s->input, [s] { s->opened(); }, [s] { s->close(); }, [s](bool down) { s->move(down); }};
+    return {s->window, s->input, [s] { s->opened(); }, [s] { s->close(); }, [s](bool down) { s->move(down); }, [s](std::vector<SearchApp> now) { s->apps = std::move(now); }};
 }

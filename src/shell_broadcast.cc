@@ -139,6 +139,12 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
     if (ctx.quick.heard) ctx.quick.heard(msg);
     if (ctx.widgets.heard) ctx.widgets.heard(msg);
     if (std::strcmp(msg.service_name_, "com.freebsdx.Configuration") == 0) { shellSettingChanged(msg); return; }
+    if (std::strcmp(msg.service_name_, "com.freebsdx.AppManager") == 0 && msg.opcode_ == static_cast<uint32_t>(AppManagerOpcode::InstallProgress)) {
+        AppInstallProgress p{};
+        std::memcpy(&p, msg.payload_, sizeof(p));
+        if (p.status_ == 1 && ctx.apps_changed) ctx.apps_changed();   // (done: installed or removed)
+        return;
+    }
     auto& ch_overlay = ctx.ch_overlay;
     auto& ch_entries = ctx.ch_entries;
     auto& ch_list_col_ptr = ctx.ch_list_col_ptr;

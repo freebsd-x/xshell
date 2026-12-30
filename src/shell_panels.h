@@ -148,11 +148,13 @@ void openIn(const std::string& app, const std::string& what);
 void openPath(const std::string& path);
 
 // The search window (shell_search.cc).
+struct SearchApp { std::string name, exec, id, icon, english; bool mine = false; };   // (english: its name before tr, found by it too; mine: the person installed it)
 struct SearchWidgets {
     std::shared_ptr<FlexColumn> window;
     std::shared_ptr<TextInputWidget> input;
     std::function<void()> opened, closed;         // it has just been shown, or hidden
     std::function<void(bool down)> move;          // the other results, with the arrow keys
+    std::function<void(std::vector<SearchApp>)> apps;   // those there are now
 };
 // Super+.: emoji and symbols (shell_emoji.cc).
 struct EmojiWidgets {
@@ -163,7 +165,6 @@ struct EmojiWidgets {
     std::function<void()> tabbed;                 // Tab went on in it: the arrows' mark goes
 };
 EmojiWidgets buildEmoji();
-struct SearchApp { std::string name, exec, id, icon, english; bool mine = false; };   // (english: its name before tr, found by it too; mine: the person installed it)
 // The taskbar's icons, with the windows of each, and Alt+Tab (shell_taskbar.cc).
 struct TaskbarWidgets {
     std::shared_ptr<Widget> icons, popup, switcher;
@@ -178,6 +179,7 @@ struct TaskbarWidgets {
     std::function<const std::vector<fbx::xshell::bar::Win>&()> windows;   // the one used last first
     std::shared_ptr<Widget> workspaces;                        // their numbers, once there are several
     std::function<void(uint8_t)> workspaceIs;                  // the one in view
+    std::function<void(std::vector<SearchApp>)> apps;          // those there are now
 };
 // A live picture of a window, where this widget is.
 std::shared_ptr<Widget> windowPicture(uint32_t surface_id, float w, float h);
@@ -189,11 +191,13 @@ struct StartWidgets {
     std::function<void()> opened;                                 // when it's been shown
     std::function<void(int dx, int dy)> move;                     // an arrow key
     std::function<void()> tabbed;                                 // Tab went on in it: the arrows' mark goes
+    std::function<void(std::vector<SearchApp>)> apps;             // those there are now
 };
 StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::function<void(const std::string&)> search);
 
 // What's set in Settings and done by the shell (shell_settings.cc). `first`: the session has
 // only begun, and what was open is opened again.
+void shellSettingsApps(std::vector<SearchApp> apps);              // those there are now
 void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<void(const std::string& exec)> open);
 void lookForUpdates();                                               // asks for the daily look (every hour)
 void updateState(const XBusMessage& m);                              // com.freebsdx.PkgUpdates told
@@ -234,6 +238,7 @@ struct BoardWidgets {
     std::function<void(const XBusMessage&)> heard;
     std::function<bool(int dx, int dy)> move;                     // the arrow keys, while it's open
     std::function<bool()> enter, menu;                            // Enter; the Menu key or Shift+F10
+    std::function<void(const std::vector<SearchApp>&)> apps;      // those there are now
     std::function<void()> tabbed;                                 // Tab went on in it: the arrows' mark goes
 };
 BoardWidgets buildBoard(std::vector<SearchApp> apps);
@@ -588,6 +593,7 @@ struct ShellContext {
     TaskbarWidgets bar;
     SnapWidgets snap;
     std::vector<fbx::xshell::AppMetadata> apps;
+    std::function<void()> apps_changed;            // one was installed or removed
     std::shared_ptr<ButtonWidget> net_btn;
     std::function<void (const ReduceMotionState &)> update_reduce_motion_ui;
     std::shared_ptr<SwitchWidget> qs_wifi_switch;

@@ -256,6 +256,29 @@ std::string signalBars(int32_t dbm) noexcept {
 // permissions are keyed by it).
 static std::map<std::string, std::string> g_app_ids;
 
+// As they're shown and started from here on; `apps`' names are put in the desktop's language.
+static std::vector<SearchApp> listApps(std::vector<AppMetadata>& apps) {
+    const std::string mine = fbx::shared::appdata::dataRoot() + "/apps/";   // (the person's own: they may uninstall it)
+    std::vector<SearchApp> out;
+    g_app_ids.clear();
+    for (auto& a : apps) {
+        const std::string english = std::exchange(a.name, tr(a.name));
+        out.push_back({a.name, a.executable_path, a.identifier, a.icon_path, english, a.bundle_path.starts_with(mine)});
+        if (!a.identifier.empty()) g_app_ids[a.executable_path] = a.identifier;
+    }
+    return out;
+}
+// Its icon's file, read for drawing it later.
+static void keepIcon(const std::string& path) {
+    const int fd = fbx::xshell::sandbox::openFile(path);
+    if (fd < 0) return;
+    std::string all;
+    char b[16384];
+    for (ssize_t n; all.size() <= 1u << 20 && (n = ::read(fd, b, sizeof(b))) > 0;) all.append(b, static_cast<size_t>(n));
+    ::close(fd);
+    fbx::xrender::ImageDecoder::keep(path, std::move(all));
+}
+
 using fbx::xshell::sandbox::childEnv;   // (shell_sandbox.cc)
 
 // fork + execve `args` with childEnv(). argv/envp are built before fork: the
@@ -422,10 +445,7 @@ int main(int argc, char** argv) {
     }
     // Shown in the desktop's language ("Settings" → "설정"), as the catalog has it.
     // (Search finds each by its English name too: "terminal" finds 터미널.)
-    std::map<std::string, std::string> english_name;
-    for (auto& a : apps) { english_name[a.identifier] = a.name; a.name = tr(a.name); }
-    for (const auto& a : apps)
-        if (!a.identifier.empty()) g_app_ids[a.executable_path] = a.identifier;
+    std::vector<SearchApp> listed = listApps(apps);
 
     // Made below, once there is all it needs.
     std::shared_ptr<Widget> start_menu;
@@ -673,9 +693,7 @@ int main(int argc, char** argv) {
     vol_btn->setBackgroundColor(kTransparent);
 
     // The open windows and the pinned apps (shell_taskbar.cc).
-    std::vector<SearchApp> bar_apps;
-    for (const auto& app : apps) bar_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
-    const TaskbarWidgets bar = buildTaskbar(std::move(bar_apps), shellSettingsWindows);
+    const TaskbarWidgets bar = buildTaskbar(listed, shellSettingsWindows);
     const SnapWidgets snap = buildSnap(bar.windows);
     ctx.capture = buildCapture(bar.windows);
     const CaptureWidgets& capture = ctx.capture;
@@ -757,11 +775,7 @@ int main(int argc, char** argv) {
     vkb_btn->setBackgroundColor(kTransparent);
 
     // ── The widgets board (#40): its button, the weather now, at the left end ── (shell_widgets.cc)
-    {
-        std::vector<SearchApp> board_apps;
-        for (const auto& app : apps) board_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
-        ctx.widgets = buildBoard(std::move(board_apps));
-    }
+    ctx.widgets = buildBoard(listed);
     // Each button's name on hovering it; the network, battery and clock say more.
     using taskbar_theme::tip;
     const auto after_sign = [](const std::string& s) {   // ("● Home Wi-Fi": the name)
@@ -800,10 +814,8 @@ int main(int argc, char** argv) {
     taskbar->setCrossAxisAlignment(CrossAxisAlignment::Center);
 
     // ── The search window ── (shell_search.cc)
-    std::vector<SearchApp> search_apps;
-    for (const auto& app : apps) search_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path, english_name[app.identifier]});
     const SearchWidgets search = buildSearch(
-        std::move(search_apps),
+        listed,
         bar.pinned, [pin = bar.pin](const SearchApp& a) { pin(a.id); });
     auto search_portal = search.window;
     auto search_input = search.input;
@@ -941,14 +953,25 @@ int main(int argc, char** argv) {
     ctx.secure = secure.show;
     const auto leaving = buildLeaving();
     auto search_for = std::make_shared<std::string>();       // typed in the Start menu
-    std::vector<SearchApp> start_apps;
-    const std::string mine = fbx::shared::appdata::dataRoot() + "/apps/";   // (the person's own: they may uninstall it)
-    for (const auto& app : apps) start_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path, {}, app.bundle_path.starts_with(mine)});
-    const StartWidgets start = buildStart(std::move(start_apps), bar, [search_for, search_portal](const std::string& typed) {
+    const StartWidgets start = buildStart(listed, bar, [search_for, search_portal](const std::string& typed) {
         *search_for = typed;
         search_portal->setVisibility(true);
     });
     start_menu = start.window;
+    // An app was installed or removed: found again, and shown wherever they are.
+    ctx.apps_changed = [&ctx, bar, search, start] {
+        auto now = fbx::xshell::sandbox::appsNow();
+        if (!now) { LOG_WARN("The apps couldn't be looked for again"); return; }
+        ctx.apps = std::move(*now);
+        const std::vector<SearchApp> all = listApps(ctx.apps);
+        for (const auto& a : all) if (a.mine) keepIcon(a.icon);
+        bar.apps(all);
+        ctx.widgets.apps(all);
+        search.apps(all);
+        start.apps(all);
+        shellSettingsApps(all);
+        XApplication::requestFrame();
+    };
     ctx.start_menu = start_menu;
     // Under the taskbar and the popups: a click next to them puts them away.
     const std::vector<std::shared_ptr<Widget>> panels{start_menu, action_center, qs_panel, ctx.widgets.window};
@@ -979,7 +1002,7 @@ int main(int argc, char** argv) {
     return XApplication::Run(root_overlay, "/tmp/freebsdx.sock", false, true,
         [&ctx, clock_w, net_btn, search_portal, action_center, qs_wifi_switch, qs_bt_switch, qs_dnd_switch, qs_dark_switch, qs_bright_slider, qs_bright_val,
          qs_vol_slider, qs_vol_val, bt_btn, vol_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, rebuild_bt_devices, update_bt_ui, bar, snap,
-         apps, load_tray, fc_overlay, fc_request_id, fc_current_path, fc_filter_mime, fc_save_mode, fc_title_w, fc_ok_btn, fc_save_field, fc_sel_w,
+         apps, listed, load_tray, fc_overlay, fc_request_id, fc_current_path, fc_filter_mime, fc_save_mode, fc_title_w, fc_ok_btn, fc_save_field, fc_sel_w,
          fc_selected, ch_overlay, ch_entries, ch_list_col_ptr, ch_clear_btn, cp_overlay, cp_h, cp_s, cp_v, cp_recent, cp_swatch, cp_hex_lbl,
          cp_rgb_lbl, cp_h_lbl, cp_s_lbl, cp_v_lbl, update_cp, cp_copy_hex_btn, cp_copy_rgb_btn, cp_recent_row, rebuild_fc, update_battery,
          shortcuts_overlay, update_upd_btn, notes_overlay, update_cf_ui, update_kb_bl_ui, update_ap_ui, rebuild_aout, update_mic_mute_ui,
@@ -1001,16 +1024,13 @@ int main(int argc, char** argv) {
         // Every app's icon read now: in the sandbox no path opens, and an icon first drawn
         // later (a pin read from the settings, an app started) was blank. (The drawing is
         // kept by its path; drawn at any size from it.)
-        for (const auto& app : apps)
-            if (app.icon_path.ends_with(".svg")) (void)fbx::xrender::ImageDecoder::decode(app.icon_path, 32, 32);
+        for (const auto& app : apps) keepIcon(app.icon_path);
         lap("icons");
         fbx::xkit::signin::keepFaces();   // (Start's account picture: read in the folder after the sandbox)
         if (const char* no = std::getenv("FBX_NO_SANDBOX"); !(no && std::strcmp(no, "1") == 0))
             XApplication::sandboxShell();
         lap("sandbox");
-        std::vector<SearchApp> all_apps;
-        for (const auto& app : apps) all_apps.push_back({app.name, app.executable_path, app.identifier, app.icon_path});
-        startShellSettings(session_begins, std::move(all_apps), [](const std::string& exec) {
+        startShellSettings(session_begins, listed, [](const std::string& exec) {
             const auto id = g_app_ids.find(exec);
             if (id == g_app_ids.end() || !g_autostarted.contains(id->second)) launchApp(exec);
         });
