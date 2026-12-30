@@ -86,6 +86,18 @@ std::string stamp(const char* format) {
     return s;
 }
 int today() { const std::tm t = localNow(); return personal::dayOf(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday); }
+// A forecast's day, "2026-12-31", as it's called today. (One heard yesterday begins with yesterday.)
+std::string forecastDay(const std::string& date) {
+    const int on = personal::dayFrom(date);
+    if (on == personal::kNoDay) return shorten(date, 10);
+    if (on == today()) return tr("Today");
+    if (on == today() + 1) return tr("Tomorrow");
+    std::tm t = localNow();
+    t.tm_mday += on - today();
+    t.tm_hour = 12, t.tm_min = t.tm_sec = 0, t.tm_isdst = -1;
+    (void)std::mktime(&t);
+    return fbx::xkit::localTime(t, "%A", fbx::xkit::kWeekday, false);
+}
 int minuteNow() { const std::tm t = localNow(); return t.tm_hour * 60 + t.tm_min; }
 std::string hhmm(int minutes) { return fbx::xkit::clockText(minutes, XApplication::hour12()); }   // (12 or 24 hours, as chosen)
 std::string there(int64_t utc, int offset) { return hhmm(static_cast<int>(((utc + offset) / 60 % 1440 + 1440) % 1440)); }
@@ -628,7 +640,7 @@ struct Board {
                 row->setGap(8);
                 for (size_t d = 0; d < show_days; ++d) {
                     const WeatherForecastDay& day = days[d];
-                    const std::string label = d == 0 ? tr("Today") : d == 1 ? tr("Tomorrow") : shorten(field(day.date_, sizeof(day.date_)), 10);
+                    const std::string label = forecastDay(field(day.date_, sizeof(day.date_)));
                     auto one = std::make_shared<FlexColumn>(Widgets{text(label, textSize(TextRole::Caption), kDim), text(field(day.icon_, sizeof(day.icon_)), 18, kWhite),
                         text(board::degrees(day.max_c_, day.max_f_, fahrenheit) + " " + board::degrees(day.min_c_, day.min_f_, fahrenheit), textSize(TextRole::Caption), kWhite)});
                     one->setGap(2);
