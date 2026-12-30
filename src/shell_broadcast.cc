@@ -210,17 +210,19 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
             // Bluetooth state changes — update qs_bt_switch, bt_btn, and device list
             if (std::strcmp(msg.service_name_, "com.freebsdx.Bluetooth") == 0 &&
                 (msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::DeviceChanged) ||
+                 msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::StateChanged) ||
                  msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::DeviceFound))) {
                 if (g_shell_xbus) {
                     g_shell_xbus->Call("com.freebsdx.Bluetooth",
                         static_cast<uint32_t>(BluetoothOpcode::GetState), {},
-                        [qs_bt_switch, bt_btn](const XBusMessage& r) {
+                        [qs_bt_switch, bt_btn, update_bt_ui, rebuild_bt_devices](const XBusMessage& r) {
                             BluetoothState st{};
                             std::memcpy(&st, r.payload_, sizeof(st));
+                            update_bt_ui(st);            // (On or Off, under it; and the list, if it's on)
+                            if (!st.enabled_ && rebuild_bt_devices && *rebuild_bt_devices) (*rebuild_bt_devices)();
                             if (!btJustTapped()) qs_bt_switch->setValue(st.enabled_ != 0);
                             bt_btn->setVisibility(st.enabled_ != 0);
                         });
-                    if (rebuild_bt_devices && *rebuild_bt_devices) (*rebuild_bt_devices)();
                 }
                 return;
             }
@@ -527,22 +529,6 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 NightLightState st{};
                 std::memcpy(&st, msg.payload_, sizeof(st));
                 update_nl_ui(st);
-                return;
-            }
-
-            // Bluetooth adapter toggled or device connection changed — refresh toggle + list
-            if (std::strcmp(msg.service_name_, "com.freebsdx.Bluetooth") == 0 &&
-                (msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::DeviceChanged) ||
-                 msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::DeviceFound))) {
-                if (g_shell_xbus) {
-                    g_shell_xbus->Call("com.freebsdx.Bluetooth",
-                        static_cast<uint32_t>(BluetoothOpcode::GetState), {},
-                        [update_bt_ui](const XBusMessage& r) {
-                            BluetoothState st{};
-                            std::memcpy(&st, r.payload_, sizeof(st));
-                            update_bt_ui(st);
-                        });
-                }
                 return;
             }
 
