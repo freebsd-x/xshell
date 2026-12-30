@@ -3,6 +3,7 @@
 #include "shell_panels.h"
 #include "xshell/shell_sandbox.h"
 #include "shared/icons.h"
+#include "xkit/natural_order.h"
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -36,7 +37,7 @@ FileChooserWidgets buildFileChooser() {
     auto rebuild_fc = std::make_shared<std::function<void(const std::string&)>>();
     auto fc_confirm = std::make_shared<std::function<void()>>();   // what the Open/Save button does
     *rebuild_fc = [fc_list_col, fc_current_path, fc_path_w, fc_filter_mime,
-                   fc_selected, fc_sel_w, fc_confirm,
+                   fc_selected, fc_sel_w, fc_confirm, fc_save_mode, fc_save_field,
                    rebuild_fc_weak = std::weak_ptr<std::function<void(const std::string&)>>(rebuild_fc)](
                        const std::string& path) {
         namespace fs = std::filesystem;
@@ -45,7 +46,7 @@ FileChooserWidgets buildFileChooser() {
         // Shorten $HOME prefix for display
         std::string display = path;
         const char* home = std::getenv("HOME");
-        if (home && display.starts_with(home))
+        if (home && *home && (display == home || display.starts_with(std::string(home) + "/")))
             display = "~" + display.substr(std::strlen(home));
         fc_path_w->setText(display);
 
@@ -65,7 +66,7 @@ FileChooserWidgets buildFileChooser() {
         }
         std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
             if (a.second != b.second) return a.second > b.second; // dirs first
-            return a.first < b.first;
+            return fbx::xkit::nameBefore(a.first, b.first);   // as Files has them
         });
 
         const std::string& filter = *fc_filter_mime;
@@ -73,8 +74,11 @@ FileChooserWidgets buildFileChooser() {
         static const std::pair<const char*, const char*> kExtMime[] = {
             {"jpg","image/"},{"jpeg","image/"},{"png","image/"},{"gif","image/"},
             {"webp","image/"},{"bmp","image/"},{"svg","image/"},{"ico","image/"},
+            {"jpe","image/"},{"tif","image/"},{"tiff","image/"},{"avif","image/"},
             {"mp4","video/"},{"mkv","video/"},{"avi","video/"},{"mov","video/"},{"webm","video/"},
+            {"m4v","video/"},{"mpg","video/"},{"mpeg","video/"},{"ts","video/"},{"wmv","video/"},{"ogv","video/"},{"3gp","video/"},
             {"mp3","audio/"},{"flac","audio/"},{"ogg","audio/"},{"wav","audio/"},{"aac","audio/"},
+            {"m4a","audio/"},{"opus","audio/"},{"oga","audio/"},{"wma","audio/"},{"aif","audio/"},{"aiff","audio/"},
             {"txt","text/"},{"md","text/"},{"html","text/"},{"css","text/"},{"js","text/"},
             {"json","text/"},{"xml","text/"},{"csv","text/"},{"sh","text/"},
             {"pdf","application/"},{"zip","application/"},{"tar","application/"},
@@ -107,7 +111,7 @@ FileChooserWidgets buildFileChooser() {
 
             std::string icon = is_dir ? ICON_FOLDER : ICON_FILE;
             std::string label = is_dir ? (name + "/") : name;
-            std::string full_path = path + "/" + name;
+            std::string full_path = (path == "/" ? "" : path) + "/" + name;
 
             std::shared_ptr<Widget> entry_row;
             if (is_dir) {
@@ -135,7 +139,15 @@ FileChooserWidgets buildFileChooser() {
                 auto sel = fc_selected;
                 auto sel_w = fc_sel_w;
                 // Activating the selected file again opens it (double-click, Enter Enter).
-                entry_row = std::make_shared<ButtonWidget>(row, [fp, sel, sel_w, fc_confirm]() {
+                entry_row = std::make_shared<ButtonWidget>(row, [fp, sel, sel_w, fc_confirm, fc_save_mode, fc_save_field]() {
+                    // Saving: its name is the one to save by, and whether to replace it is still
+                    // asked. (Chosen here, it was replaced at once.)
+                    if (*fc_save_mode) {
+                        fc_save_field->setText(std::filesystem::path(fp).filename().string());
+                        *sel = "";
+                        sel_w->setText("");
+                        return;
+                    }
                     if (*sel == fp) { if (*fc_confirm) (*fc_confirm)(); return; }
                     *sel = fp;
                     auto f = std::filesystem::path(fp).filename().string();
@@ -171,7 +183,7 @@ FileChooserWidgets buildFileChooser() {
                 // A name, not a way somewhere else.
                 if (fname.empty() || fname == "." || fname == ".." ||
                     fname.find('/') != std::string::npos) return;
-                path = *fc_current_path + "/" + fname;
+                path = (*fc_current_path == "/" ? "" : *fc_current_path) + "/" + fname;
                 // Saving over a file needs a second press: it would be replaced.
                 if (fbx::xshell::sandbox::exists(path) && *fc_selected != path) {
                     *fc_selected = path;
