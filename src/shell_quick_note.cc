@@ -7,6 +7,8 @@
 #include "shared/icons.h"
 #include <array>
 #include <cstring>
+#include <functional>
+#include <utility>
 
 QuickNoteWidgets buildQuickNote() {
     // ── Quick Note Scratchpad overlay (Super+N) ───────────────────────────────
@@ -24,6 +26,10 @@ QuickNoteWidgets buildQuickNote() {
 
     auto qn_color_idx = std::make_shared<int>(0); // active color index
     auto qn_note_id   = std::make_shared<uint32_t>(0); // 0 = new note
+    // Which card this is: "New" makes it another, that an answer about the one before isn't for
+    // (its note would be written over). One save at a time; asked for meanwhile, it's done after.
+    struct Saving { uint32_t card = 0; bool now = false, again = false; };
+    auto qn_saving = std::make_shared<Saving>();
 
     auto qn_title_field = std::make_shared<TextInputWidget>();
     qn_title_field->setPlaceholder(fbx::xkit::tr("Title"));
@@ -116,7 +122,8 @@ QuickNoteWidgets buildQuickNote() {
 
     // Wire clear/new button
     *qn_clear_btn = ButtonWidget(qn_clear_btn->child(),
-        [qn_title_field, qn_body_field, qn_note_id, qn_color_idx, qn_pills]() {
+        [qn_title_field, qn_body_field, qn_note_id, qn_color_idx, qn_pills, qn_saving]() {
+            ++qn_saving->card;
             qn_title_field->setText("");
             qn_body_field->setText("");
             *qn_note_id   = 0;
@@ -125,9 +132,10 @@ QuickNoteWidgets buildQuickNote() {
         });
 
     // Wire save button (creates new or updates existing note)
-    *qn_save_btn = ButtonWidget(qn_save_btn->child(),
-        [qn_title_field, qn_body_field, qn_note_id, qn_color_idx]() {
+    auto save_card = std::make_shared<std::function<void()>>();
+    *save_card = [qn_title_field, qn_body_field, qn_note_id, qn_color_idx, qn_saving, me = std::weak_ptr(save_card)]() {
             if (!g_shell_xbus) return;
+            if (qn_saving->now) { qn_saving->again = true; return; }
             personal::Note n;
             n.id = *qn_note_id;
             n.color = static_cast<uint8_t>(*qn_color_idx);
@@ -135,12 +143,18 @@ QuickNoteWidgets buildQuickNote() {
             n.body = qn_body_field->text();
             if (n.title.empty() && n.body.empty()) return;
             static personal::Note last;                 // as the card saved it
-            const auto save = [qn_note_id](const personal::Note& note) {
+            qn_saving->now = true;
+            const auto save = [qn_note_id, qn_saving, me, card = qn_saving->card](const personal::Note& note) {
                 callWithText<NotesStatusResponse>("com.freebsdx.Notes", note.id ? NotesOpcode::Update : NotesOpcode::Add, 0u, personal::writeAll<personal::Note>({note}),
-                    [qn_note_id, note](const NotesStatusResponse& r, const std::string&) {
-                        *qn_note_id = r.id_;            // the next save updates it (or, deleted meanwhile, makes a new one)
-                        last = note;
+                    [qn_note_id, qn_saving, me, card, note](const NotesStatusResponse& r, const std::string&) {
+                        if (card == qn_saving->card) {
+                            *qn_note_id = r.id_;        // the next save updates it (or, deleted meanwhile, makes a new one)
+                            last = note;
+                        }
                         Toast::show(fbx::xkit::tr(r.success_ ? "Note saved" : "The note couldn't be saved"));
+                        qn_saving->now = false;
+                        if (std::exchange(qn_saving->again, false))
+                            if (const auto f = me.lock()) (*f)();
                     });
             };
             if (!n.id) return save(n);
@@ -154,7 +168,8 @@ QuickNoteWidgets buildQuickNote() {
                     now.pinned = now.id && there.pinned;
                     save(now);
                 });
-        });
+        };
+    *qn_save_btn = ButtonWidget(qn_save_btn->child(), [save_card] { (*save_card)(); });
 
     return {notes_overlay};
 }
