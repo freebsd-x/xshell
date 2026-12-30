@@ -479,7 +479,7 @@ void buildMicMutePanel(ShellContext& ctx) {
     };
 }
 
-namespace { uint32_t g_bat_saver_prev_bright = 100; }   // (the UI thread's)
+namespace { uint32_t g_bat_saver_prev_bright = 0; }   // (the UI thread's; 0: not dimmed)
 
 std::function<void(bool)> g_set_bat_saver;
 
@@ -493,8 +493,6 @@ void buildBatterySaverPanel(ShellContext& ctx) {
                                    : ThemeRole::Text);
         if (!g_shell_xbus) return;
         if (on) {
-            // Engage: record current state, apply saver settings
-            g_bat_saver_prev_lock = g_idle_lock_secs.load();
             // Dimmer: 30%, if it's brighter (what it was is put back after).
             g_shell_xbus->Call("com.freebsdx.Backlight", static_cast<uint32_t>(BacklightOpcode::GetBrightness), {}, [](const XBusMessage& r) {
                 BacklightState now{};
@@ -507,27 +505,29 @@ void buildBatterySaverPanel(ShellContext& ctx) {
                                    {reinterpret_cast<const uint8_t*>(&br), sizeof(br)}, nullptr);
             });
             // Set lock timeout to 60s
-            g_idle_lock_secs.store(60);
+            // (only for now, as the profile below: not the user's own settings, which come
+            // back when it's off, or the next time the desktop starts)
             LockTimeoutRequest lr{}; lr.seconds_ = 60u;
+            lr.how_long_ = static_cast<uint32_t>(HowLong::ForNow);
             g_shell_xbus->Call("com.freebsdx.Lock",
                 static_cast<uint32_t>(LockOpcode::SetTimeout),
                 {reinterpret_cast<const uint8_t*>(&lr), sizeof(lr)}, nullptr);
             // Switch to PowerSaver profile
             PowerProfileRequest pr{};
             pr.profile_ = static_cast<uint32_t>(PowerProfileLevel::PowerSaver);
+            pr.how_long_ = static_cast<uint32_t>(HowLong::ForNow);
             g_shell_xbus->Call("com.freebsdx.PowerProfile",
                 static_cast<uint32_t>(PowerProfileOpcode::SetProfile),
                 {reinterpret_cast<const uint8_t*>(&pr), sizeof(pr)}, nullptr);
         } else {
-            // Disengage: restore previous lock timeout
-            g_idle_lock_secs.store(g_bat_saver_prev_lock);
-            LockTimeoutRequest lr{}; lr.seconds_ = g_bat_saver_prev_lock;
+            // The user's own lock time and profile again
+            LockTimeoutRequest lr{};
+            lr.how_long_ = static_cast<uint32_t>(HowLong::Back);
             g_shell_xbus->Call("com.freebsdx.Lock",
                 static_cast<uint32_t>(LockOpcode::SetTimeout),
                 {reinterpret_cast<const uint8_t*>(&lr), sizeof(lr)}, nullptr);
-            // Restore Balanced profile
             PowerProfileRequest pr{};
-            pr.profile_ = static_cast<uint32_t>(PowerProfileLevel::Balanced);
+            pr.how_long_ = static_cast<uint32_t>(HowLong::Back);
             g_shell_xbus->Call("com.freebsdx.PowerProfile",
                 static_cast<uint32_t>(PowerProfileOpcode::SetProfile),
                 {reinterpret_cast<const uint8_t*>(&pr), sizeof(pr)}, nullptr);

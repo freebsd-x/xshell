@@ -136,9 +136,8 @@ void pushRecentQuery(const std::string& q) noexcept {
 
 // Last warned battery percentage — avoids repeat notifications at same threshold
 
-// Idle auto-lock — seconds since last user input; lock when >= g_idle_lock_secs
+// Seconds since last user input
 std::atomic<uint32_t> g_idle_ticks{0};
-std::atomic<uint32_t> g_idle_lock_secs{300}; // 0 = never; default 5 min
 
 
 // Current connected Wi-Fi SSID — updated on NetworkChanged / GetStatus; used to
@@ -189,7 +188,6 @@ void saveVolPreset() noexcept {
 
 // ── Battery saver mode ───────────────────────────────────────────────────────
 bool     g_bat_saver           = false;
-uint32_t g_bat_saver_prev_lock = 300;  // lock timeout before saver engaged
 
 // ── Keyboard layout switcher ──────────────────────────────────────────────────
 
@@ -1091,13 +1089,16 @@ int main(int argc, char** argv) {
                 update_upd_btn(st.count_);
             });
 
-        // ── Lock: fetch initial timeout to sync auto-lock toggle ──────────────
-        xbus.Call("com.freebsdx.Lock",
-            static_cast<uint32_t>(LockOpcode::GetTimeout), {},
-            [](const XBusMessage& r) {
-                LockTimeoutRequest rep{};
-                std::memcpy(&rep, r.payload_, sizeof(rep));
-                g_idle_lock_secs.store(rep.seconds_);        // (what Battery Saver puts back)
+        // ── Battery Saver: on still, if only the shell was started again ──────
+        xbus.Call("com.freebsdx.PowerProfile",
+            static_cast<uint32_t>(PowerProfileOpcode::GetProfile), {},
+            [sw = std::weak_ptr<SwitchWidget>(ctx.bat_saver_switch)](const XBusMessage& r) {
+                PowerProfileState st{};
+                std::memcpy(&st, r.payload_, sizeof(st));
+                const auto s = sw.lock();
+                if (!st.for_now_ || g_bat_saver || !s) return;
+                g_bat_saver = true;
+                s->setValue(true);
             });
 
         // ── Battery: fetch initial state ─────────────────────────────────────

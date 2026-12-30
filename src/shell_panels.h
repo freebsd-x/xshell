@@ -90,14 +90,12 @@ extern uint32_t g_accent_idx;
 extern std::vector<std::pair<std::string,std::string>> g_recent_files;
 extern std::array<std::string, kNumClipSlots> g_clip_slots;
 extern std::atomic<uint32_t> g_idle_ticks;
-extern std::atomic<uint32_t> g_idle_lock_secs;
 extern std::string g_wifi_ssid;
 extern bool g_ns_sched_on;
 extern int  g_ns_sched_start;
 extern int  g_ns_sched_end;
 extern int g_theme_preset;
 extern bool g_bat_saver;
-extern uint32_t g_bat_saver_prev_lock;
 // Battery Saver on or off as if its switch were pressed (the battery at 10%, or
 // plugged in again after that); set by buildBatterySaverPanel.
 extern std::function<void(bool)> g_set_bat_saver;
