@@ -1,6 +1,7 @@
 // The clipboard history (Super+V): past copies, and a toolbar that changes the one tapped.
 // Its list and Clear are wired in the XBus handler. (Moved out of main.cc as it was.)
 #include "shell_panels.h"
+#include "shared/letter_case.h"
 #include "shared/icons.h"
 #include "shared/personal_data.h"
 #include <algorithm>
@@ -87,18 +88,12 @@ ClipboardWidgets buildClipboardHistory() {
         return btn;
     };
 
-    auto ch_upper_btn = make_xform_btn("UPPER", [](std::string s) {
-        std::transform(s.begin(), s.end(), s.begin(), ::toupper); return s; });
-    auto ch_lower_btn = make_xform_btn("lower", [](std::string s) {
-        std::transform(s.begin(), s.end(), s.begin(), ::tolower); return s; });
-    auto ch_title_btn = make_xform_btn(fbx::xkit::tr("Title Case"), [](std::string s) {
-        bool cap = true;
-        for (char& c : s) {
-            if (std::isspace(static_cast<unsigned char>(c))) { cap = true; }
-            else { c = cap ? static_cast<char>(::toupper(c))
-                           : static_cast<char>(::tolower(c)); cap = false; }
-        }
-        return s;
+    auto ch_upper_btn = make_xform_btn("UPPER", [](const std::string& s) {
+        return fbx::shared::upperCase(s); });
+    auto ch_lower_btn = make_xform_btn("lower", [](const std::string& s) {
+        return fbx::shared::lowerCase(s); });
+    auto ch_title_btn = make_xform_btn(fbx::xkit::tr("Title Case"), [](const std::string& s) {
+        return fbx::shared::titleCase(s);
     });
     auto ch_trim_btn = make_xform_btn(fbx::xkit::tr("Trim"), [](std::string s) {
         auto l = s.find_first_not_of(" \t\n\r");

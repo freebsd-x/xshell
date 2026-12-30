@@ -27,7 +27,10 @@ TEST(Find, BestFirst) {
         const char32_t l = fbx::shared::lowerCase(c);
         ASSERT_EQ(l < 0x800, c < 0x800) << std::hex << static_cast<uint32_t>(c);
         ASSERT_EQ(fbx::shared::lowerCase(l), l) << std::hex << static_cast<uint32_t>(c);
+        ASSERT_EQ(fbx::shared::lowerCase(fbx::shared::upperCase(l)), l) << std::hex << static_cast<uint32_t>(c);
     }
+    EXPECT_EQ(fbx::shared::upperCase("éàþ×ÿ łódź ς αάώ ёж ưế ａ 가 ß"), "ÉÀÞ×Ÿ ŁÓDŹ ς ΑΆΏ ЁЖ ƯẾ Ａ 가 ß");
+    EXPECT_EQ(fbx::shared::titleCase("élodie ÉCOLE\nжук a"), "Élodie École\nЖук A");
     EXPECT_EQ(find::folded("\xC3"), "\xC3");
     EXPECT_EQ(find::folded("\xE1\xBA"), "\xE1\xBA");
     EXPECT_EQ(m(" ", "x"), 0);
