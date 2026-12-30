@@ -116,6 +116,8 @@ struct Start {
 
     std::vector<std::string> pinned;
     bool loaded = false, all = false;
+    std::vector<std::string> coming;                 // what's pinned, while it's being read
+    unsigned reading = 0;                            // (a later reading drops an earlier one)
 
     // What the arrow keys go over, a row at a time.
     struct Cell { std::shared_ptr<ButtonWidget> shown; std::string says; std::function<void()> open; };
@@ -142,13 +144,16 @@ struct Start {
     static std::string setting(size_t i) { return i ? "shell.start." + std::to_string(i) : "shell.start"; }
     void load(size_t i = 0) {
         if (!g_shell_xbus) return;
+        if (i == 0) { ++reading; coming.clear(); }
         char key[32]{};
         std::strncpy(key, setting(i).c_str(), sizeof(key) - 1);
-        g_shell_xbus->Call("com.freebsdx.Configuration", 0x01, {reinterpret_cast<const uint8_t*>(key), sizeof(key)}, [this, i](const XBusMessage& r) {
+        g_shell_xbus->Call("com.freebsdx.Configuration", 0x01, {reinterpret_cast<const uint8_t*>(key), sizeof(key)}, [this, i, now = reading](const XBusMessage& r) {
+            if (now != reading) return;
             const char* v = reinterpret_cast<const char*>(r.payload_);
             const std::string piece(v, ::strnlen(v, sizeof(ConfigValue{}.value_) - 1));
-            bar::addPiece(pinned, piece);
+            bar::addPiece(coming, piece);
             if (!piece.empty() && i < 19) { load(i + 1); return; }
+            pinned = std::move(coming);
             if (pinned.empty()) for (const char* f : kFirst) pinned.push_back(std::string("com.freebsdx.") + f);
             std::erase_if(pinned, [this](const std::string& k) { return !appOf(k); });   // ("-": none, as was wanted)
             loaded = true;
@@ -518,18 +523,20 @@ struct Start {
                 });
             way(ICON_PERSON, fbx::xkit::tr("Sign Out"), [this] {
                 yes_ = fbx::xkit::tr("Sign Out");
-                leaving("Save your work first. Sign out?", [] { leaveDesktop("Sign Out Anyway", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); }); });
+                leaving((fbx::xkit::tr("Sign out?") + " " + fbx::xkit::tr("Save your work first: apps that are open close.")).c_str(), [] { leaveDesktop("Sign Out Anyway", [] { tell("com.freebsdx.Session", static_cast<uint32_t>(DesktopSessionOpcode::SignOut)); }); });
             });
             way(ICON_MOON, fbx::xkit::tr("Sleep"), [this] { close(); tell("com.freebsdx.Power", static_cast<uint32_t>(PowerOpcode::Suspend)); });
             way(ICON_RESET, fbx::xkit::tr("Restart"), [this] {
                 yes_ = fbx::xkit::tr("Restart");
                 ask_ = othersSay("Restart");
-                leaving(ask_.empty() ? "Save your work first. Restart the computer?" : ask_.c_str(), [] { restartOrShutDown(false); });
+                if (ask_.empty()) ask_ = fbx::xkit::tr("Restart the computer? Save your work first.");
+                leaving(ask_.c_str(), [] { restartOrShutDown(false); });
             });
             way(ICON_POWER, fbx::xkit::tr("Shut Down"), [this] {
                 yes_ = fbx::xkit::tr("Shut Down");
                 ask_ = othersSay("Shut down");
-                leaving(ask_.empty() ? "Save your work first. Shut the computer down?" : ask_.c_str(), [] { restartOrShutDown(true); });
+                if (ask_.empty()) ask_ = fbx::xkit::tr("Shut the computer down? Save your work first.");
+                leaving(ask_.c_str(), [] { restartOrShutDown(true); });
             });
         }
         foot->addChild(line);
