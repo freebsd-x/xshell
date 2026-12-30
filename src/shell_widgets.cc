@@ -483,8 +483,7 @@ struct Board {
         if (weather) {
             button_icon->setText(field(weather->icon_, sizeof(weather->icon_)));
             button_temp->setText(board::degrees(weather->temp_c_, weather->temp_f_, fahrenheit));
-            button->setAccessibilityLabel(tr("Widgets") + ". " + board::weatherSays(weather->temp_c_, weather->temp_f_, fahrenheit,
-                                                                          field(weather->condition_, sizeof(weather->condition_))));
+            button->setAccessibilityLabel(tr("Widgets") + ". " + weatherSays());
         } else {
             button_icon->setText(ICON_APPS);
             button_temp->setText("");
@@ -797,7 +796,7 @@ struct Board {
         set(live.disk, live.disk_bar, disk);
         set(live.bat, live.bat_bar, battery);
         for (const auto& c : cards)
-            if (c.kind == Kind::System) c.box->setAccessibilityLabel(board::systemSays(std::max(cpu, 0), std::max(mem, 0), std::max(disk, 0), battery));
+            if (c.kind == Kind::System) c.box->setAccessibilityLabel(systemSays());
         if (frame) XApplication::requestFrame();
     }
 
@@ -805,11 +804,24 @@ struct Board {
         if (g_shell_xbus) g_shell_xbus->Call("com.freebsdx.MediaPlayer", static_cast<uint32_t>(op), {}, nullptr);
     }
 
+    // (What's on the screen is in the desktop's language; so is what is read out.)
+    std::string weatherSays() const {
+        const std::string degrees = std::to_string(fahrenheit ? weather->temp_f_ : weather->temp_c_), cond = field(weather->condition_, sizeof(weather->condition_));
+        if (!fbx::xkit::korean()) return board::weatherSays(weather->temp_c_, weather->temp_f_, fahrenheit, cond);
+        return cond.empty() ? fbx::xkit::trf("Weather, {0} degrees", {degrees})
+                            : fbx::xkit::trf("Weather, {0} degrees, {1}", {degrees, sky(cond, field(weather->icon_, sizeof(weather->icon_)))});
+    }
+    std::string systemSays() const {
+        const int c = std::max(cpu, 0), m = std::max(mem, 0), d = std::max(disk, 0);
+        if (!fbx::xkit::korean()) return board::systemSays(c, m, d, battery);
+        const std::string s = fbx::xkit::trf("System, processor {0} percent, memory {1} percent, disk {2} percent", {std::to_string(c), std::to_string(m), std::to_string(d)});
+        return battery < 0 ? s : s + ", " + fbx::xkit::trf("battery {0} percent", {std::to_string(battery)});
+    }
     std::string says(size_t i) const {
         if (i >= items.size()) return "";
         switch (items[i].kind) {
             case Kind::Weather:
-                return weather ? board::weatherSays(weather->temp_c_, weather->temp_f_, fahrenheit, field(weather->condition_, sizeof(weather->condition_)))
+                return weather ? weatherSays()
                                : tr("Weather, not known yet");
             case Kind::Calendar: {
                 const size_t n = board::upcoming(events, today(), minuteNow(), 99).size();
@@ -823,7 +835,7 @@ struct Board {
                 const std::string t = field(music.title_, sizeof(music.title_)), a = field(music.artist_, sizeof(music.artist_));
                 return t.empty() ? tr("Now playing, nothing") : a.empty() ? fbx::xkit::trf("Now playing, {0}", {t}) : fbx::xkit::trf("Now playing, {0} by {1}", {t, a});
             }
-            case Kind::System: return board::systemSays(std::max(cpu, 0), std::max(mem, 0), std::max(disk, 0), battery);
+            case Kind::System: return systemSays();
         }
         return "";
     }

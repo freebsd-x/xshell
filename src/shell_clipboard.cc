@@ -12,16 +12,16 @@
 namespace {
 uint32_t chosen_id = 0;                 // the entry tapped last: here there's only its beginning
 
-// The entry's whole text onto the clipboard, from where it's kept; then `then`, if it's there still.
-void copyEntry(uint32_t id, std::function<void()> then = {}) {
+// The entry's whole text onto the clipboard, from where it's kept; then `then` if it's there still, else `gone`.
+void copyEntry(uint32_t id, std::function<void()> then = {}, std::function<void()> gone = {}) {
     if (!g_shell_xbus) return;
     ClipHistoryIdRequest req{};
     req.id_ = id;
     g_shell_xbus->Call("com.freebsdx.ClipboardHistory", static_cast<uint32_t>(ClipboardHistoryOpcode::Copy), {reinterpret_cast<const uint8_t*>(&req), sizeof(req)},
-                       [then = std::move(then)](const XBusMessage& m) {
+                       [then = std::move(then), gone = std::move(gone)](const XBusMessage& m) {
         ClipHistoryStatusResponse done{};
         std::memcpy(&done, m.payload_, sizeof(done));
-        if (done.success_ && then) then();
+        if (const auto& next = done.success_ ? then : gone) next();
     });
 }
 }  // namespace
@@ -79,6 +79,9 @@ ClipboardWidgets buildClipboardHistory() {
                         Clipboard::setString(*g_shell_xbus, fn(whole));
                         ch_xform_status->setText(ICON_CHECK " " + fbx::xkit::tr("Copied"));
                     });
+                }, [ch_selected_text, ch_xform_status] {          // (cleared, or thirty copied since)
+                    ch_selected_text->clear();
+                    ch_xform_status->setText(fbx::xkit::tr("Tap an entry first"));
                 });
             });
         btn->setFixedSize(0, 26);   // (as wide as its words: Korean ones are longer)
