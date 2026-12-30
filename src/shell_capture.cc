@@ -256,7 +256,7 @@ struct Capture {
         bar->setMargin(0, 0, 84, std::max(8.0f, (static_cast<float>(sw) - wide) / 2));
         ready();
     }
-    void noteBusy() { noticeHere(fbx::xkit::tr("Recording"), fbx::xkit::tr("A recording is being made"), fbx::xkit::tr("Stop it from the taskbar before starting another.")); }
+    void noteBusy() { noticeHere("Recording", fbx::xkit::tr("A recording is being made"), fbx::xkit::tr("Stop it from the taskbar before starting another.")); }
 
     void addWindows(float sw, const std::function<void(const std::shared_ptr<Widget>&, float)>& add) {
         const auto& all = windows();
@@ -355,7 +355,7 @@ struct Capture {
 
     // ── Once it's taken ──
     void taken(const ScreenshotResponse& r) {
-        if (!r.success_) return noticeHere(fbx::xkit::tr("Screenshot"), fbx::xkit::tr("The picture couldn't be taken"), fbx::xkit::tr("It couldn't be saved, or the window has closed."));
+        if (!r.success_) return noticeHere("Screenshot", fbx::xkit::tr("The picture couldn't be taken"), fbx::xkit::tr("It couldn't be saved, or the window has closed."));
         path.assign(r.path_, ::strnlen(r.path_, sizeof(r.path_)));
         const int fd = fbx::xshell::sandbox::openFile(path);
         const uint32_t mine = ++asked;
@@ -437,8 +437,8 @@ struct Capture {
         XApplication::requestFrame();
         if (state != ScreenshotRecordingState::None) return;
         const std::string why(s.why_, ::strnlen(s.why_, sizeof(s.why_))), file(s.path_, ::strnlen(s.path_, sizeof(s.path_)));
-        if (!file.empty()) postNotice(fbx::xkit::tr("Recording"), fbx::xkit::tr(why.empty() ? "The video is saved" : "The recording has stopped"), (why.empty() ? "" : fbx::xkit::tr(why) + ". ") + fbx::xkit::trf("It's in Videos › Captures: {0}", {file.substr(file.rfind('/') + 1)}), "file", file);
-        else if (!why.empty() || was != ScreenshotRecordingState::None) postNotice(fbx::xkit::tr("Recording"), fbx::xkit::tr("No video was made"), fbx::xkit::tr(why.empty() ? "It was stopped before there was any." : why));
+        if (!file.empty()) postNotice("Recording", fbx::xkit::tr(why.empty() ? "The video is saved" : "The recording has stopped"), (why.empty() ? "" : fbx::xkit::tr(why) + ". ") + fbx::xkit::trf("It's in Videos › Captures: {0}", {file.substr(file.rfind('/') + 1)}), "file", file);
+        else if (!why.empty() || was != ScreenshotRecordingState::None) postNotice("Recording", fbx::xkit::tr("No video was made"), fbx::xkit::tr(why.empty() ? "It was stopped before there was any." : why));
     }
     void clock(Clock::time_point now) {
         if (!stop_button) return;

@@ -233,6 +233,6 @@ void updateState(const XBusMessage& m) {
     kept().looking = false;
     if (s.state_ != DesktopUpdate::Available) return;
     const std::string version(s.available_, ::strnlen(s.available_, sizeof(s.available_)));
-    postNotice(fbx::xkit::tr("Updates"), version.empty() ? fbx::xkit::tr("Security updates for FreeBSD") : fbx::xkit::tr("A new version of FreeBSD-X"),
+    postNotice("Updates", version.empty() ? fbx::xkit::tr("Security updates for FreeBSD") : fbx::xkit::tr("A new version of FreeBSD-X"),
                fbx::xkit::tr("Click to install it in Settings."), "com.freebsdx.settings", "updates");
 }

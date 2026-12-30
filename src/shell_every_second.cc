@@ -55,7 +55,7 @@ void onBatteryReading(const PowerState& s) {
     const bool critical = s.critical_ != 0 || left <= 5;
     if (!((critical && warned > 5) || (left <= 10 && warned > 10) || (left <= 20 && warned > 20))) return;
     g_last_batt_warned.store(critical ? std::min(left, 5) : left);
-        postNotice(tr("Battery"), trf("Battery low: {0}%", {std::to_string(left)}),
+        postNotice("Battery", trf("Battery low: {0}%", {std::to_string(left)}),
                tr(critical ? "Plug in now: the computer goes to sleep in a minute, keeping what's open."
                   : left <= 10 ? (g_bat_saver ? "Battery Saver is on. Plug in soon." : "Plug in soon.")
                   : "Plug in soon."));
@@ -64,7 +64,7 @@ void onBatteryReading(const PowerState& s) {
 // Told once that there's little room on a disk, and again if that's so after there was more.
 static void diskIs(const std::string& name, int used) {
     if (used < 85) g_warned_disks.erase(name);
-    else if (used >= 90 && g_warned_disks.insert(name).second) postNotice(tr("Storage"), trf("Little room left on {0}", {name}), trf("{0}% of it is used.", {std::to_string(used)}));
+    else if (used >= 90 && g_warned_disks.insert(name).second) postNotice("Storage", trf("Little room left on {0}", {name}), trf("{0}% of it is used.", {std::to_string(used)}));
 }
 // The ZFS pools, one after the other; with none, the disk the home folder is on.
 static void lookAtDisks(XBusClient& xbus, uint32_t page) {
@@ -182,9 +182,9 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
                 g_child_pids.erase(it);
             }
         }
-        for (const auto& name : crashed) postNotice(tr("System"), trf("App crashed: {0}", {name}), tr("The application exited unexpectedly."));
+        for (const auto& name : crashed) postNotice("System", trf("App crashed: {0}", {name}), tr("The application exited unexpectedly."));
         for (const auto& name : no_memory)
-            postNotice(tr("System"), trf("{0} was closed", {name}), tr("The computer ran out of memory. Closing apps you don't need leaves more for the others."));
+            postNotice("System", trf("{0} was closed", {name}), tr("The computer ran out of memory. Closing apps you don't need leaves more for the others."));
 
         // (Some minutes after signing in, with the network up; and every hour, for the day to pass.)
         static const uint32_t first_look = std::getenv("FBX_LOOK_AFTER") ? static_cast<uint32_t>(std::atoi(std::getenv("FBX_LOOK_AFTER"))) : 180;

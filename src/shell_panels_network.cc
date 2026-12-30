@@ -22,7 +22,7 @@ static void sayWifiProblem(const XBusMessage& r) {
     res.message_[sizeof(res.message_) - 1] = '\0';
     NotificationPayload note{};
     note.timeout_ms_ = 6000;
-    std::strncpy(note.app_name_, tr("Wi-Fi").c_str(), sizeof(note.app_name_) - 1);
+    std::strncpy(note.app_name_, "Wi-Fi", sizeof(note.app_name_) - 1);
     std::strncpy(note.title_, tr("Saved network not changed").c_str(), sizeof(note.title_) - 1);
     std::strncpy(note.message_, res.message_, sizeof(note.message_) - 1);
     g_shell_xbus->Call("com.freebsdx.Notification", static_cast<uint32_t>(NotificationOpcode::Post),
