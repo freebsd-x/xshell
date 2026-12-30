@@ -8,6 +8,7 @@
 #include <array>
 #include <cstring>
 #include <functional>
+#include <optional>
 #include <utility>
 
 QuickNoteWidgets buildQuickNote() {
@@ -25,11 +26,11 @@ QuickNoteWidgets buildQuickNote() {
     static const Color kNotePillRing[] = {kTransparent, withAlpha(shellTheme().text, 0.85f)};   // around the chosen one
 
     auto qn_color_idx = std::make_shared<int>(0); // active color index
-    auto qn_note_id   = std::make_shared<uint32_t>(0); // 0 = new note
-    // Which card this is: "New" makes it another, that an answer about the one before isn't for
-    // (its note would be written over). One save at a time; asked for meanwhile, it's done after.
-    struct Saving { uint32_t card = 0; bool now = false, again = false; };
-    auto qn_saving = std::make_shared<Saving>();
+    // The card: "New" makes it another, that an answer about the one before isn't for (its note would
+    // be written over). One save of it at a time; asked for meanwhile, it's done after, with what was
+    // written then: by the time it's its turn, there may be a new card with other words, or none.
+    struct Card { uint32_t id = 0; personal::Note last; bool now = false; std::optional<personal::Note> again; };   // id 0: a new note
+    auto qn_card = std::make_shared<std::shared_ptr<Card>>(std::make_shared<Card>());
 
     auto qn_title_field = std::make_shared<TextInputWidget>();
     qn_title_field->setPlaceholder(fbx::xkit::tr("Title"));
@@ -122,54 +123,50 @@ QuickNoteWidgets buildQuickNote() {
 
     // Wire clear/new button
     *qn_clear_btn = ButtonWidget(qn_clear_btn->child(),
-        [qn_title_field, qn_body_field, qn_note_id, qn_color_idx, qn_pills, qn_saving]() {
-            ++qn_saving->card;
+        [qn_title_field, qn_body_field, qn_color_idx, qn_pills, qn_card]() {
+            *qn_card = std::make_shared<Card>();
             qn_title_field->setText("");
             qn_body_field->setText("");
-            *qn_note_id   = 0;
             *qn_color_idx = 0;
             for (int j = 0; j < 5; ++j) (*qn_pills)[j]->setBackgroundColor(kNotePillRing[j == 0]);
         });
 
     // Wire save button (creates new or updates existing note)
-    auto save_card = std::make_shared<std::function<void()>>();
-    *save_card = [qn_title_field, qn_body_field, qn_note_id, qn_color_idx, qn_saving, me = std::weak_ptr(save_card)]() {
-            if (!g_shell_xbus) return;
-            if (qn_saving->now) { qn_saving->again = true; return; }
-            personal::Note n;
-            n.id = *qn_note_id;
-            n.color = static_cast<uint8_t>(*qn_color_idx);
-            n.title = qn_title_field->text();
-            n.body = qn_body_field->text();
-            if (n.title.empty() && n.body.empty()) return;
-            static personal::Note last;                 // as the card saved it
-            qn_saving->now = true;
-            const auto save = [qn_note_id, qn_saving, me, card = qn_saving->card](const personal::Note& note) {
+    auto save_card = std::make_shared<std::function<void(std::shared_ptr<Card>, personal::Note)>>();
+    *save_card = [me = std::weak_ptr(save_card)](std::shared_ptr<Card> card, personal::Note n) {
+            if (card->now) { card->again = std::move(n); return; }
+            card->now = true;
+            n.id = card->id;
+            const auto save = [card, me](const personal::Note& note) {
                 callWithText<NotesStatusResponse>("com.freebsdx.Notes", note.id ? NotesOpcode::Update : NotesOpcode::Add, 0u, personal::writeAll<personal::Note>({note}),
-                    [qn_note_id, qn_saving, me, card, note](const NotesStatusResponse& r, const std::string&) {
-                        if (card == qn_saving->card) {
-                            *qn_note_id = r.id_;        // the next save updates it (or, deleted meanwhile, makes a new one)
-                            last = note;
-                        }
+                    [card, me, note](const NotesStatusResponse& r, const std::string&) {
+                        card->id = r.id_;               // the next save updates it (or, deleted meanwhile, makes a new one)
+                        card->last = note;
                         Toast::show(fbx::xkit::tr(r.success_ ? "Note saved" : "The note couldn't be saved"));
-                        qn_saving->now = false;
-                        if (std::exchange(qn_saving->again, false))
-                            if (const auto f = me.lock()) (*f)();
+                        card->now = false;
+                        if (auto next = std::exchange(card->again, std::nullopt))
+                            if (const auto f = me.lock()) (*f)(card, std::move(*next));
                     });
             };
             if (!n.id) return save(n);
             // Written on in Notes since? Then that stays, and this is another note.
             callWithText<NotesStatusResponse>("com.freebsdx.Notes", NotesOpcode::Get, NotesIdRequest{n.id, {}}, "",
-                [save, n](const NotesStatusResponse&, const std::string& text) {
+                [save, card, n](const NotesStatusResponse&, const std::string& text) {
                     personal::Note now = n;
                     const auto records = personal::readRecords(text);
                     const personal::Note there = records.empty() ? personal::Note{} : personal::noteFrom(records[0]);
-                    if (there.title != last.title || there.body != last.body) now.id = 0;
+                    if (there.title != card->last.title || there.body != card->last.body) now.id = 0;
                     now.pinned = now.id && there.pinned;
                     save(now);
                 });
         };
-    *qn_save_btn = ButtonWidget(qn_save_btn->child(), [save_card] { (*save_card)(); });
+    *qn_save_btn = ButtonWidget(qn_save_btn->child(), [save_card, qn_title_field, qn_body_field, qn_color_idx, qn_card] {
+        personal::Note n;
+        n.color = static_cast<uint8_t>(*qn_color_idx);
+        n.title = qn_title_field->text();
+        n.body = qn_body_field->text();
+        if (g_shell_xbus && !(n.title.empty() && n.body.empty())) (*save_card)(*qn_card, std::move(n));
+    });
 
     return {notes_overlay};
 }
