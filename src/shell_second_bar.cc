@@ -104,7 +104,7 @@ struct SecondBar {
         const std::time_t now = std::time(nullptr);
         std::tm at{};
         ::localtime_r(&now, &at);
-        const std::string t = localTime(at, XApplication::hour12() ? "%I:%M %p" : "%H:%M", kClock, XApplication::hour12());
+        const std::string t = localTime(at, XApplication::hour12() ? "%-I:%M %p" : "%H:%M", kClock, XApplication::hour12());
         if (t != clock->getText()) { clock->setText(t); XApplication::requestFrame(); }
     }
     void heard(const XBusMessage& m) {

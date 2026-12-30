@@ -96,7 +96,7 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
         const std::time_t now = std::time(nullptr);
         std::tm at{};
         ::localtime_r(&now, &at);
-                clock_w->setText(localTime(at, XApplication::hour12() ? "%I:%M %p" : "%H:%M", kClock, XApplication::hour12()));
+        clock_w->setText(localTime(at, XApplication::hour12() ? "%-I:%M %p" : "%H:%M", kClock, XApplication::hour12()));
         shellSettingsSecond();
 
         ask("com.freebsdx.Network", NetworkOpcode::GetStatus, [net_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, qs_wifi_switch](const XBusMessage& r) {
