@@ -236,7 +236,7 @@ struct Board {
     } live;
 
     Clock::time_point next_weather{}, next_system{}, next_photo{};
-    int shown_minute = -1;
+    int shown_minute = -1, shown_day = 0;
 
     // ── Asking ──────────────────────────────────────────────────────────────
 
@@ -484,6 +484,7 @@ struct Board {
     void redraw() { if (window->isVisible()) show(); }
 
     void show() {
+        shown_day = today();
         time_text->setText(hhmm(minuteNow()));
         date_text->setText(day("%A, %e %B", fbx::xkit::kMonthDay | fbx::xkit::kWeekday));
         add_button->setText(adding ? tr("Done") : ICON_PLUS "  " + tr("Add widgets"));
@@ -952,6 +953,10 @@ struct Board {
         if (minute != shown_minute) {
             shown_minute = minute;
             time_text->setText(hhmm(minuteNow()));
+            if (shown_day != today()) {                 // (left open past midnight: another day's date, and what's on then)
+                show();
+                askEvents();
+            }
             const int64_t t = std::time(nullptr);
             for (const auto& [shown, c] : live.clocks)
                 shown->setText(c < 0 ? hhmm(minuteNow()) : there(t, cities[static_cast<size_t>(c)].z.offset(t)));
