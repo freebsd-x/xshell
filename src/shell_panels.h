@@ -135,6 +135,8 @@ void noticeAsks(const std::string& app, const std::string& title, const std::str
 void loadNotices();
 void stickEvent(const fbx::shared::StickEvent& e);                        // a USB stick or a card (shell_sticks.cc)
 // One that stays in the list. `opens`, `what`: as openIn, for when it's clicked.
+// Those of `app` still in the list are out of date: they go. (Not one put off: that was asked for.)
+void clearNoticesOf(const std::string& app);
 void postNotice(const std::string& app, const std::string& title, const std::string& message, const std::string& opens = {}, const std::string& what = {});
 void noticesLookedAt(bool open);                                          // the list is on the screen, or not any more
 void onNotices(std::function<void(uint32_t unseen, const std::vector<std::string>& apps, const std::set<std::string>& muted)> told);

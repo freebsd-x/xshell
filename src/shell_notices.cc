@@ -330,6 +330,13 @@ void postNotice(const std::string& app, const std::string& title, const std::str
     });
 }
 
+void clearNoticesOf(const std::string& app) {
+    if (!g_shell_xbus) return;
+    NotificationClear c{};
+    personal::put(c.app_, app);
+    call(NotificationOpcode::Clear, c);
+}
+
 void noticeGone(uint32_t id) { notices().drop(id); }
 void loadNotices() { notices().load(); }
 
