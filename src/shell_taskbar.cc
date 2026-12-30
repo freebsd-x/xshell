@@ -787,6 +787,7 @@ TaskbarWidgets buildTaskbar(std::vector<SearchApp> apps, std::function<void(cons
             [b]() -> const std::vector<bar::Win>& { return b->windows; }, b->numbers, [b](uint8_t now) { b->deskIs(now); },
             [b](std::vector<SearchApp> now) {
                 b->apps = std::move(now);
+                b->icons.clear();                        // (one may have its picture now, or another)
                 if (b->loaded) std::erase_if(b->pinned, [b](const std::string& k) { return !b->appOf(k); });
                 b->build();
             }};
