@@ -197,6 +197,7 @@ StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::fu
 
 // What's set in Settings and done by the shell (shell_settings.cc). `first`: the session has
 // only begun, and what was open is opened again.
+void keepIcon(const std::string& path);                          // an icon's file, read for drawing it in the sandbox
 void shellSettingsApps(std::vector<SearchApp> apps);              // those there are now
 void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<void(const std::string& exec)> open);
 void lookForUpdates();                                               // asks for the daily look (every hour)

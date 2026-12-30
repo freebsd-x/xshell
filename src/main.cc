@@ -269,7 +269,7 @@ static std::vector<SearchApp> listApps(std::vector<AppMetadata>& apps) {
     return out;
 }
 // Its icon's file, read for drawing it later.
-static void keepIcon(const std::string& path) {
+void keepIcon(const std::string& path) {
     const int fd = fbx::xshell::sandbox::openFile(path);
     if (fd < 0) return;
     std::string all;
@@ -970,6 +970,7 @@ int main(int argc, char** argv) {
         search.apps(all);
         start.apps(all);
         shellSettingsApps(all);
+        startSecondBar();                            // (the one there is ends, having heard it too)
         XApplication::requestFrame();
     };
     ctx.start_menu = start_menu;

@@ -12,7 +12,6 @@
 #include "xkit/translator.h"
 #include "xkit/local_time.h"
 #include "xrender/font_manager.h"
-#include "xrender/image_decoder.h"
 #include "xshell/app_discovery.h"
 #include "xshell/shell_sandbox.h"
 #include "shared/logger.h"
@@ -119,6 +118,11 @@ struct SecondBar {
             std::memcpy(&p, m.payload_, sizeof(p));
             desk = static_cast<uint8_t>(p.index_);
             build();
+        } else if (from("com.freebsdx.AppManager") && m.opcode_ == static_cast<uint32_t>(AppManagerOpcode::InstallProgress)) {
+            // An app was installed or removed: the shell starts this again, which finds them.
+            AppInstallProgress p{};
+            std::memcpy(&p, m.payload_, sizeof(p));
+            if (p.status_ == 1) std::exit(0);
         } else if (from("com.freebsdx.Configuration") && m.opcode_ == 0x03) {
             ConfigValue kv{};
             std::memcpy(&kv, m.payload_, sizeof(kv));
@@ -162,7 +166,7 @@ int runSecondBar() {
             if (a.identifier.empty()) continue;
             b.apps[a.identifier] = {tr(a.name), a.icon_path};
             // Read now: the files can't be opened once it's sandboxed (as the shell does).
-            if (a.icon_path.ends_with(".svg")) (void)fbx::xrender::ImageDecoder::decode(a.icon_path, 32, 32);
+            keepIcon(a.icon_path);
         }
 
     auto start_btn = std::make_shared<ButtonWidget>(taskbar_theme::logo(255), [] {
