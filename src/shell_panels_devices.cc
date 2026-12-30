@@ -42,9 +42,9 @@ static void ejectUsbDrive(uint32_t addr, const std::string& name, std::function<
                 std::strncpy(note.title_, tr("You can pull the drive out").c_str(), sizeof(note.title_) - 1);
                 fbx::shared::personal::put(note.message_, name);
             } else {
-                g_eject_notes[addr] = res.message_;
+                g_eject_notes[addr] = tr(res.message_);
                 std::strncpy(note.title_, tr("The drive wasn't ejected").c_str(), sizeof(note.title_) - 1);
-                std::strncpy(note.message_, res.message_, sizeof(note.message_) - 1);
+                fbx::shared::personal::put(note.message_, g_eject_notes[addr]);
             }
             if (g_shell_xbus)
                 g_shell_xbus->Call("com.freebsdx.Notification", static_cast<uint32_t>(NotificationOpcode::Post),

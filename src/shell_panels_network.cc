@@ -5,6 +5,7 @@
 // parallel and each compiler process stays small.
 #include "shell_panels.h"
 #include "xkit/application.h"
+#include "shared/personal_data.h"
 #include <format>
 #include <cerrno>
 #include <cstring>
@@ -24,7 +25,7 @@ static void sayWifiProblem(const XBusMessage& r) {
     note.timeout_ms_ = 6000;
     std::strncpy(note.app_name_, "Wi-Fi", sizeof(note.app_name_) - 1);
     std::strncpy(note.title_, tr("Saved network not changed").c_str(), sizeof(note.title_) - 1);
-    std::strncpy(note.message_, res.message_, sizeof(note.message_) - 1);
+    fbx::shared::personal::put(note.message_, tr(res.message_));
     g_shell_xbus->Call("com.freebsdx.Notification", static_cast<uint32_t>(NotificationOpcode::Post),
                        {reinterpret_cast<const uint8_t*>(&note), sizeof(note)}, nullptr);
 }

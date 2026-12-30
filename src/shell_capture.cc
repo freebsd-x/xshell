@@ -437,7 +437,7 @@ struct Capture {
         XApplication::requestFrame();
         if (state != ScreenshotRecordingState::None) return;
         const std::string why(s.why_, ::strnlen(s.why_, sizeof(s.why_))), file(s.path_, ::strnlen(s.path_, sizeof(s.path_)));
-        if (!file.empty()) postNotice("Recording", fbx::xkit::tr(why.empty() ? "The video is saved" : "The recording has stopped"), (why.empty() ? "" : fbx::xkit::tr(why) + ". ") + fbx::xkit::trf("It's in Videos › Captures: {0}", {file.substr(file.rfind('/') + 1)}), "file", file);
+        if (!file.empty()) postNotice("Recording", fbx::xkit::tr(why.empty() ? "The video is saved" : "The recording has stopped"), (why.empty() ? "" : fbx::xkit::tr(why) + " ") + fbx::xkit::trf("It's in Videos › Captures: {0}", {file.substr(file.rfind('/') + 1)}), "file", file);
         else if (!why.empty() || was != ScreenshotRecordingState::None) postNotice("Recording", fbx::xkit::tr("No video was made"), fbx::xkit::tr(why.empty() ? "It was stopped before there was any." : why));
     }
     void clock(Clock::time_point now) {

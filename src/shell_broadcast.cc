@@ -409,7 +409,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 // ("Save <name>" from the desktop itself, for a download.)
                 const std::string_view title(req.title_);
                 fc_title_w->setText(*fc_save_mode && title.starts_with("Save ") ? fbx::xkit::trf("Save {0}", {title.substr(5)})
-                                    : !title.empty()                             ? std::string(title)
+                                    : !title.empty()                             ? fbx::xkit::tr(title)
                                                    : fbx::xkit::tr(*fc_save_mode ? "Save File" : "Open File"));
                 const bool folder = *fc_filter_mime == kPickFolder || *fc_filter_mime == kPickAny;
                 fc_ok_btn->setText(fbx::xkit::tr(*fc_save_mode ? "Save" : folder ? "Choose" : "Open"));
