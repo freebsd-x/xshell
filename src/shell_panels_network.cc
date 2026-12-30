@@ -193,7 +193,7 @@ void buildNetworkWifiPanel(ShellContext& ctx) {
                     conn_btn->setAccessibilityLabel(is_active ? ssid + ", " + tr("Connected") : trf("Connect to: {0}", {ssid}));
                     qp_net_list->addChild(conn_btn);
                 }
-                if (pg.has_more_ && page < 15) {
+                if (pg.has_more_ && page < 63) {
                     if (auto fn = do_scan_weak.lock()) (*fn)(page + 1, true);
                 }
             });
