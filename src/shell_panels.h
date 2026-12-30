@@ -298,6 +298,7 @@ struct FileChooserWidgets {
     std::shared_ptr<TextWidget>      sel_w;
     std::shared_ptr<std::string>     selected;
     std::shared_ptr<std::function<void(const std::string&)>> rebuild;
+    std::function<void(bool several)> begin;   // asked anew: nothing marked, and whether any number may be
 };
 FileChooserWidgets buildFileChooser();
 // Quick Note Scratchpad overlay (Super+N) (shell_quick_note.cc): what main() and the XBus handler use of it.
@@ -610,6 +611,7 @@ struct ShellContext {
     std::shared_ptr<TextInputWidget> fc_save_field;
     std::shared_ptr<TextWidget> fc_sel_w;
     std::shared_ptr<std::string> fc_selected;
+    std::function<void(bool several)> fc_begin;
     std::shared_ptr<std::function<void (const std::string &)>> rebuild_fc;
     std::shared_ptr<ContainerWidget> shortcuts_overlay;
     std::shared_ptr<SwitchWidget> qs_dnd_switch;

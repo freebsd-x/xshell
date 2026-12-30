@@ -450,6 +450,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 *fc_current_path = start;
                 *fc_selected = "";
                 fc_sel_w->setText("");
+                if (ctx.fc_begin) ctx.fc_begin(req.multi_select_ != 0 && !*fc_save_mode);
 
                 if (rebuild_fc && *rebuild_fc) (*rebuild_fc)(start);
                 fc_overlay->setVisibility(true);

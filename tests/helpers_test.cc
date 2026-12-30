@@ -1,6 +1,7 @@
 // Unit tests for xshell pure helper functions (shell_helpers.h).
 // No globals, no I/O, no XBus — runs anywhere gtest is available.
 
+#include "xshell/file_filter.h"
 #include "shell_helpers.h"
 #include <gtest/gtest.h>
 
@@ -210,4 +211,19 @@ TEST(PageRange, Parses) {
     for (const char* s : {"", " ", "0", "0-3", "-3", "5-2", "a", "2-b", "1,3", "2-3-4", "99999999999"})
         EXPECT_FALSE(parsePageRange(s, 0, f, t)) << s;
     EXPECT_FALSE(parsePageRange("10", 9, f, t));
+}
+
+TEST(FileFilter, ListsTheKindsAskedFor) {
+    using fbx::xshell::fileWanted;
+    for (const char* all : {"", " ", "*/*", "*/*,inode/directory"}) EXPECT_TRUE(fileWanted("a.bin", all)) << all;
+    EXPECT_TRUE(fileWanted("Photo.JPG", "image/*"));
+    EXPECT_FALSE(fileWanted("notes.txt", "image/*"));
+    EXPECT_FALSE(fileWanted("png", "image/*"));
+    EXPECT_TRUE(fileWanted("report.hwp", ".pdf, .HWP"));
+    EXPECT_FALSE(fileWanted("report.doc", ".pdf,.hwp"));
+    EXPECT_FALSE(fileWanted(".pdf", ".pdf"));
+    EXPECT_TRUE(fileWanted("a.jpeg", "image/png,image/jpeg"));
+    EXPECT_FALSE(fileWanted("a.gif", "image/png,image/jpeg"));
+    EXPECT_TRUE(fileWanted("a.gif", "application/x-never-heard-of"));   // (rather all than none)
+    EXPECT_FALSE(fileWanted("a.txt", "inode/directory"));
 }

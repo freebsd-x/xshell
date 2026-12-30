@@ -998,6 +998,7 @@ int main(int argc, char** argv) {
                            logo_on_dark, logo_on_light, bar, capture, snap, kb_popups, esc_order,
                            {ring_overlay, pc_overlay, tu_overlay, print_overlay}});
 
+    ctx.fc_begin = fc.begin;
     return XApplication::Run(root_overlay, "/tmp/freebsdx.sock", false, true,
         [&ctx, clock_w, net_btn, search_portal, action_center, qs_wifi_switch, qs_bt_switch, qs_dnd_switch, qs_dark_switch, qs_bright_slider, qs_bright_val,
          qs_vol_slider, qs_vol_val, bt_btn, vol_btn, qp_conn_w, qp_ip_w, qp_signal_w, qp_disc_btn, rebuild_bt_devices, update_bt_ui, bar, snap,
