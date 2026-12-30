@@ -207,6 +207,29 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
+            // Pairing: the code to type on a keyboard; and how it went.
+            if (std::strcmp(msg.service_name_, "com.freebsdx.Bluetooth") == 0 &&
+                (msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::PairingCode) ||
+                 msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::PairingDone))) {
+                std::string says;
+                if (msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::PairingCode)) {
+                    BluetoothPairingCode code{};
+                    std::memcpy(&code, msg.payload_, sizeof(code));
+                    code.code_[sizeof(code.code_) - 1] = '\0';
+                    says = trf("Type {0} on the keyboard, then press Enter.", {code.code_});
+                } else {
+                    BluetoothPairingDone done{};
+                    std::memcpy(&done, msg.payload_, sizeof(done));
+                    if (done.result_ != 0)
+                        says = tr(done.result_ == -EHOSTDOWN ? "It didn't answer. Is it on, near, and ready to pair?"
+                                                            : "It wouldn't pair. Put it in pairing mode and try again.");
+                }
+                *ctx.bt_note = says;
+                ctx.bt_status_lbl->setText(says);
+                XApplication::requestFrame();
+                return;
+            }
+
             // Bluetooth state changes — update qs_bt_switch, bt_btn, and device list
             if (std::strcmp(msg.service_name_, "com.freebsdx.Bluetooth") == 0 &&
                 (msg.opcode_ == static_cast<uint32_t>(BluetoothOpcode::DeviceChanged) ||

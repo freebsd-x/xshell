@@ -533,6 +533,7 @@ struct ShellContext {
     // Bluetooth device panel (device list + scan + adapter on/off).
     std::shared_ptr<FlexColumn>       bt_devices_col;
     std::shared_ptr<TextWidget>       bt_status_lbl;
+    std::shared_ptr<std::string>      bt_note;       // of a pairing: the code to type, or why not (stays when the list changes)
     std::shared_ptr<std::function<void()>> rebuild_bt_devices;
     std::shared_ptr<ButtonWidget>     bt_scan_btn;
     std::shared_ptr<TextWidget>       bt_state_lbl;
