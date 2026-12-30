@@ -22,6 +22,14 @@ TEST(Find, BestFirst) {
     EXPECT_EQ(m("휴가", "가족 \u1112\u1172\u1100\u1161.txt"), 75);              // (as a Mac writes it)
     EXPECT_EQ(m("\u1112\u1161\u11AB", "한"), 100);
     EXPECT_EQ(find::folded("A\u1112\u1161\u11AB\u1100\u1173\u11AF ㅎㅏ \u1100 é"), "a한글 ㅎㅏ \u1100 é");
+    EXPECT_EQ(find::folded("ÉÀÞ×Ÿ ŁÓDŹ ΑΆΏ ЁЖ Ҋ ƯẾ Ａ İı"), "éàþ×ÿ łódź αάώ ёж ҋ ưế ａ İı");
+    for (char32_t c = 0x80; c < 0x10000; ++c) {      // as long as it was, and small only once
+        const char32_t l = fbx::shared::lowerCase(c);
+        ASSERT_EQ(l < 0x800, c < 0x800) << std::hex << static_cast<uint32_t>(c);
+        ASSERT_EQ(fbx::shared::lowerCase(l), l) << std::hex << static_cast<uint32_t>(c);
+    }
+    EXPECT_EQ(find::folded("\xC3"), "\xC3");
+    EXPECT_EQ(find::folded("\xE1\xBA"), "\xE1\xBA");
     EXPECT_EQ(m(" ", "x"), 0);
     EXPECT_EQ(m("", ""), 0);
 }
