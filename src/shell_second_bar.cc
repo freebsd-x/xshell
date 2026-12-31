@@ -86,7 +86,9 @@ struct SecondBar {
             auto mark = std::make_shared<ContainerWidget>(front ? 18.0f : 6.0f, 3.0f);
             mark->setBorderRadius(radius::pill(3.0f));
             mark->setBackgroundColor(front ? Color(ThemeManager::getInstance().theme(true).accent) : shellTheme().textSecondary);
-            auto inside = std::make_shared<FlexColumn>(Widgets{picture(w), std::make_shared<Spacer>(1, 4), mark});
+            const auto with = taskbar_theme::badged(picture(w), 26.0f);
+            with.say(bar::badgeText(w.badge));
+            auto inside = std::make_shared<FlexColumn>(Widgets{with.shown, std::make_shared<Spacer>(1, 4), mark});
             inside->setCrossAxisAlignment(CrossAxisAlignment::Center);
             auto b = std::make_shared<ButtonWidget>(inside, [this, id = w.id, front] {
                 tell(front ? WindowOpcode::Minimize : WindowOpcode::Raise, id);
@@ -95,7 +97,7 @@ struct SecondBar {
             b->setPadding(3);
             b->setBorderRadius(radius::control);
             b->setBackgroundColor(front ? ThemeManager::getInstance().theme(true).hover : kTransparent);
-            b->setAccessibilityLabel(w.title.empty() ? nameOf(w) : w.title);
+            b->setAccessibilityLabel((w.title.empty() ? nameOf(w) : w.title) + (w.badge ? trf(", {0} waiting", {std::to_string(w.badge)}) : ""));
             row->addChild(b);
         }
         XApplication::requestFrame();

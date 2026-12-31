@@ -52,6 +52,25 @@ TEST(WindowGroups, OneIconForEachAppInTheUsersOrder) {
 }
 
 // The numbers on the taskbar: the workspaces in use, once there's more than the first.
+TEST(WindowGroups, AnIconSaysHowManyWaitInItsWindowsTogether) {
+    Rows rows;
+    fbx::shared::WindowRow r = rowOf(0, 1, 9, 4);
+    r.badge_ = 7;
+    EXPECT_EQ(7u, (*rows.take(r))[0].badge);
+    Keys order;
+    std::vector<Win> open{{7, 7, false, 1, 1, "chat", "b"}, {3, 3, false, 1, 1, "files", "home"}, {2, 2, false, 1, 1, "chat", "a"}};
+    open[0].badge = 3;
+    open[2].badge = 98;
+    const auto g = groups(order, {}, open);
+    ASSERT_EQ(2u, g.size());
+    EXPECT_EQ(101u, g[0].key == "chat" ? g[0].badge : g[1].badge);
+    EXPECT_EQ(0u, g[0].key == "files" ? g[0].badge : g[1].badge);
+    EXPECT_EQ("", badgeText(0));
+    EXPECT_EQ("3", badgeText(3));
+    EXPECT_EQ("99", badgeText(99));
+    EXPECT_EQ("99+", badgeText(101));
+}
+
 TEST(Workspaces, HaveNumbersOnceThereAreSeveral) {
     using D = std::vector<uint8_t>;
     Win a{1, 1, false, 1, 1, "files", "home"}, b{2, 2, true, 1, 1, "notes", "b"};

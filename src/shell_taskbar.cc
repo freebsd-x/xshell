@@ -147,7 +147,7 @@ struct Bar {
     bool loaded = false;
     std::function<void(const std::vector<bar::Win>&)> changed;
 
-    struct Icon { std::shared_ptr<ButtonWidget> shown; std::shared_ptr<ContainerWidget> mark; };
+    struct Icon { std::shared_ptr<ButtonWidget> shown; std::shared_ptr<ContainerWidget> mark; taskbar_theme::Badged badge; };
     std::map<std::string, Icon> icons;
     std::shared_ptr<FlexRow> row = std::make_shared<FlexRow>();
     std::shared_ptr<IconRowWidget> around;
@@ -200,7 +200,8 @@ struct Bar {
         if (i.shown) return i;
         i.mark = std::make_shared<ContainerWidget>(6.0f, 3.0f);
         i.mark->setBorderRadius(radius::pill(3.0f));
-        auto inside = std::make_shared<FlexColumn>(Widgets{picture(key, 26.0f), std::make_shared<Spacer>(1, 4), i.mark});
+        i.badge = taskbar_theme::badged(picture(key, 26.0f), 26.0f);
+        auto inside = std::make_shared<FlexColumn>(Widgets{i.badge.shown, std::make_shared<Spacer>(1, 4), i.mark});
         inside->setCrossAxisAlignment(CrossAxisAlignment::Center);
         // (Pressed with the keyboard, it's clicked in its middle: the row sees that.)
         i.shown = std::make_shared<ButtonWidget>(inside, nullptr);
@@ -229,7 +230,9 @@ struct Bar {
             if (g.windows.empty()) c.mark->setBackgroundColor(kNone);
             else if (g.front)      c.mark->setBackgroundColor(ThemeRole::Accent);
             else                   c.mark->setBackgroundColor(kOpen);
-            c.shown->setAccessibilityLabel(nameOf(g.key) + (g.windows.empty() ? "" : g.windows.size() == 1 ? tr(", open") : trf(", {0} windows", {std::to_string(g.windows.size())})));
+            c.badge.say(bar::badgeText(g.badge));
+            c.shown->setAccessibilityLabel(nameOf(g.key) + (g.windows.empty() ? "" : g.windows.size() == 1 ? tr(", open") : trf(", {0} windows", {std::to_string(g.windows.size())}))
+                                           + (g.badge ? trf(", {0} waiting", {std::to_string(g.badge)}) : ""));
             // Its name on hovering it; an open one shows its windows' pictures instead.
             if (g.windows.empty()) row->addChild(taskbar_theme::tip(c.shown, nameOf(g.key)));
             else row->addChild(c.shown);

@@ -21,6 +21,7 @@ struct Win {
     uint8_t layout = 0, zone = 0;
     uint8_t desk = 0;                // the workspace it's on
     uint8_t screen = 0;              // the screen it's on, 0 the main one
+    uint16_t badge = 0;              // how many things wait in it, as its app said
     bool operator==(const Win&) const = default;
 };
 
@@ -33,7 +34,7 @@ public:
         if (r.list_ != list_ || r.index_ != got_.size()) return std::nullopt;       // (the next list will do)
         const auto text = [](const char* s, size_t most) { return std::string(s, ::strnlen(s, most)); };
         got_.push_back({r.window_, r.surface_id_, r.minimized_ != 0, static_cast<float>(std::max<uint16_t>(1, r.w_)), static_cast<float>(std::max<uint16_t>(1, r.h_)),
-                        text(r.app_, sizeof(r.app_)), text(r.title_, sizeof(r.title_)), r.snap_group_, r.snap_layout_, r.snap_zone_, r.desk_, r.screen_});
+                        text(r.app_, sizeof(r.app_)), text(r.title_, sizeof(r.title_)), r.snap_group_, r.snap_layout_, r.snap_zone_, r.desk_, r.screen_, r.badge_});
         if (got_.size() < r.count_) return std::nullopt;
         return std::move(got_);
     }
@@ -57,7 +58,11 @@ struct Group {
     bool pinned = false;
     std::vector<Win> windows;        // the one opened first, first
     bool front = false;              // one of them is the one in use
+    unsigned badge = 0;              // how many things wait in them, together
 };
+
+// As the icon says it: nothing for none, "99+" beyond that.
+inline std::string badgeText(unsigned n) { return n == 0 ? "" : n > 99 ? "99+" : std::to_string(n); }
 
 // `order`: every icon there is, as the user has them; those that came are put at its end,
 // those neither open nor pinned go. `windows`: the one used last first.
@@ -71,7 +76,7 @@ inline std::vector<Group> groups(std::vector<std::string>& order, const std::vec
     std::vector<Group> out;
     for (const auto& k : order) {
         Group g{k, has(pinned, k), {}, false};
-        for (const Win& w : opened) if (keyOf(w) == k) g.windows.push_back(w);
+        for (const Win& w : opened) if (keyOf(w) == k) { g.windows.push_back(w); g.badge += w.badge; }
         g.front = !windows.empty() && !windows.front().minimized && keyOf(windows.front()) == k;
         out.push_back(std::move(g));
     }

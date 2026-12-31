@@ -165,6 +165,38 @@ inline std::shared_ptr<Element> PlaceWidget::createElement() noexcept {
     return std::make_shared<PlaceElement>(std::static_pointer_cast<PlaceWidget>(shared_from_this()));
 }
 
+// An icon with, over its top right corner, how many things wait in its app (as its windows
+// said: unread messages, say). Nothing there for none.
+struct Badged {
+    std::shared_ptr<Widget> shown;
+    std::shared_ptr<ContainerWidget> box;
+    std::shared_ptr<TextWidget> text;
+    void say(const std::string& count) const {
+        if (count == text->getText() && box->isVisible() == !count.empty()) return;
+        text->setText(count);
+        box->setVisibility(!count.empty());
+    }
+};
+inline Badged badged(std::shared_ptr<Widget> picture, float size) {
+    Badged b;
+    b.text = std::make_shared<TextWidget>("", textSize(TextRole::Caption));
+    b.text->setColor(ThemeRole::OnDanger);
+    b.text->setFontWeight(700);
+    auto row = std::make_shared<FlexRow>(std::vector<std::shared_ptr<Widget>>{std::make_shared<Spacer>(3, 1), b.text, std::make_shared<Spacer>(3, 1)});
+    row->setCrossAxisAlignment(CrossAxisAlignment::Center);
+    b.box = std::make_shared<ContainerWidget>(row);
+    b.box->setBackgroundColor(ThemeRole::DangerFill);
+    b.box->setPadding(1);
+    b.box->setBorderRadius(radius::pill(14.0f));
+    b.box->setStackAnchor(StackAnchor::TopRight);
+    b.box->setVisibility(false);
+    picture->setStackAnchor(StackAnchor::Center);
+    auto both = std::make_shared<StackWidget>(std::vector<std::shared_ptr<Widget>>{std::move(picture), b.box});
+    both->setFixedSize(size + 12.0f, size);
+    b.shown = both;
+    return b;
+}
+
 }  // namespace taskbar_theme
 
 // Opening, a panel comes up a little from below into its place (not with Reduce Motion).
