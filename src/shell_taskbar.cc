@@ -377,10 +377,12 @@ struct Bar {
     // A pinned setting changed (by the Welcome, #41): read them again, unless it's what's
     // here already (as after this shell's own save).
     unsigned reading = 0;                             // (a later reading drops an earlier one)
+    // One that changes while they're being read starts that over: what was read of it already
+    // is the old list, and stayed so until the desktop was restarted.
     void pinsChanged(size_t i, const std::string& value) {
-        if (!loaded) return;
+        if (!asked) return;                           // (not read at all yet)
         const auto pieces = bar::inPieces(pinned, sizeof(ConfigValue{}.value_) - 1);
-        if (value == (i < pieces.size() ? pieces[i] : std::string())) return;
+        if (loaded && value == (i < pieces.size() ? pieces[i] : std::string())) return;
         ++reading;
         pinned.clear();
         loaded = false;
