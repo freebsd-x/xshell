@@ -446,6 +446,7 @@ void buildBatteryIndicatorPanel(ShellContext& ctx) {
         bat_btn->setText(std::format("{}{:d}%", icon, ps.battery_life_));
         const std::string when = batteryTime(ps);
         g_battery_says = trf("Battery {0}%", {std::to_string(ps.battery_life_)}) + (when.empty() ? "" : ", " + when);
+        bat_btn->setAccessibilityLabel(g_battery_says);
         // Tint red below 20 %
         if (ps.battery_state_ == 0 && ps.battery_life_ <= 20)
             bat_btn->setColor(ThemeRole::Danger);

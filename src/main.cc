@@ -690,6 +690,7 @@ int main(int argc, char** argv) {
     auto bt_btn = std::make_shared<ButtonWidget>(ICON_BLUETOOTH, [qs_panel]() {
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
+    bt_btn->setAccessibilityLabel(tr("Bluetooth"));   // (its icon is no word: a screen reader read "blue circle")
     bt_btn->setPadding(6);
     bt_btn->setBackgroundColor(kTransparent);
 
@@ -698,6 +699,7 @@ int main(int argc, char** argv) {
         if (!qs_panel->isVisible() && qs_next) qs_next(3);
         qs_panel->setVisibility(!qs_panel->isVisible());
     });
+    vol_btn->setAccessibilityLabel(tr("Sound"));
     vol_btn->setPadding(6);
     vol_btn->setBackgroundColor(kTransparent);
 
@@ -780,6 +782,7 @@ int main(int argc, char** argv) {
         vkb_anchor->setVisibility(show);
         if (vkb_panel) vkb_panel->setVisibility(show);
     });
+    vkb_btn->setAccessibilityLabel(tr("On-screen keyboard"));
     vkb_btn->setPadding(6);
     vkb_btn->setBackgroundColor(kTransparent);
 
@@ -855,9 +858,11 @@ int main(int argc, char** argv) {
     *notif_tbar_btn = ButtonWidget(notif_tbar_btn->child(),
         [action_center]() { action_center->setVisibility(!action_center->isVisible()); });
     g_close_notices = [action_center] { action_center->setVisibility(false); };
-    onNotices([notif_badge_lbl, notif_badge_box](uint32_t unseen, const std::vector<std::string>&, const std::set<std::string>&) {
+    notif_tbar_btn->setAccessibilityLabel(tr("Notifications"));
+    onNotices([notif_badge_lbl, notif_badge_box, notif_tbar_btn](uint32_t unseen, const std::vector<std::string>&, const std::set<std::string>&) {
         notif_badge_lbl->setText(std::to_string(unseen));
         notif_badge_box->setVisibility(unseen > 0);
+        notif_tbar_btn->setAccessibilityLabel(tr("Notifications") + (unseen ? ", " + std::to_string(unseen) : ""));
     });
     notif_tbar_btn->setPadding(6);
     notif_tbar_btn->setBackgroundColor(kTransparent); // reassignment reset styling

@@ -60,6 +60,7 @@ void buildUpdatesButtonPanel(ShellContext& ctx) {
             updates_btn->setVisibility(false);
         } else {
             upd_badge_lbl->setText(std::to_string(n));
+            updates_btn->setAccessibilityLabel(tr("Updates") + ", " + std::to_string(n));
             upd_badge_box->setVisibility(true);
             updates_btn->setVisibility(true);
         }
