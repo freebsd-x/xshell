@@ -21,6 +21,9 @@ TEST(Find, BestFirst) {
     EXPECT_EQ(m("휴가", "가족 휴가.txt"), 75);
     EXPECT_EQ(m("휴가", "가족 \u1112\u1172\u1100\u1161.txt"), 75);              // (as a Mac writes it)
     EXPECT_EQ(m("\u1112\u1161\u11AB", "한"), 100);
+    EXPECT_EQ(m("café", "cafe\u0301"), 100);
+    EXPECT_EQ(m("がっこう", "\u304B\u3099っこう"), 100);
+    EXPECT_EQ(find::folded("VIE\u0323\u0302T"), "việt");
     EXPECT_EQ(find::folded("A\u1112\u1161\u11AB\u1100\u1173\u11AF ㅎㅏ \u1100 é"), "a한글 ㅎㅏ \u1100 é");
     EXPECT_EQ(find::folded("ÉÀÞ×Ÿ ŁÓDŹ ΑΆΏ ЁЖ Ҋ ƯẾ Ａ İı"), "éàþ×ÿ łódź αάώ ёж ҋ ưế ａ İı");
     for (char32_t c = 0x80; c < 0x10000; ++c) {      // as long as it was, and small only once
