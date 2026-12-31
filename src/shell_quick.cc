@@ -10,6 +10,7 @@
 #include "xkit/render_node.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <format>
 
@@ -56,6 +57,8 @@ struct Quick {
     std::shared_ptr<TextWidget> battery = std::make_shared<TextWidget>("", textSize(TextRole::Body));
     bool vpn = false, game = false, remote = false;
     bool remote_password = false;
+    ModemStatus modem{};                             // the mobile modem there is (present_ 0: none)
+    bool modem_busy = false;
 
     Tile* tile(const std::string& id) {
         const auto it = std::ranges::find(tiles, id, &Tile::id);
@@ -63,9 +66,91 @@ struct Quick {
     }
     bool isOn(const Tile& t) const {
         if (t.sw) return t.sw->value() != t.inverse;
-        return t.id == "vpn" ? vpn : t.id == "game" ? game : t.id == "remote" ? remote : false;
+        return t.id == "vpn" ? vpn : t.id == "game" ? game : t.id == "remote" ? remote : t.id == "mobile" ? modem.connected_ != 0 : false;
     }
-    bool has(const Tile& t) const { return t.id == "keylight" ? light : t.id != "wifi" || wifi; }
+    bool has(const Tile& t) const {
+        if (t.id == "mobile") return modem.present_ != 0;      // (only with a modem, as Windows' Cellular)
+        return t.id == "keylight" ? light : t.id != "wifi" || wifi;
+    }
+
+    std::string signal() const { return iconAt(ICON_SIGNAL, std::max<int>(modem.bars_, 0) / 4.0); }
+
+    // The taskbar's signal bars: there with a modem; its tooltip names the network and
+    // says whether it's online through it.
+    void taskbar() {
+        if (!parts.mobile) return;
+        parts.mobile->setVisibility(modem.present_ != 0);
+        if (!modem.present_) return;
+        parts.mobile->setText(signal());
+        std::string says;
+        const std::string net(modem.provider_, ::strnlen(modem.provider_, sizeof(modem.provider_)));
+        if (modem.sim_ == 4) says = tr("No SIM card");
+        else if (modem.sim_ == 2) says = tr("The SIM card is locked");
+        else if (modem.sim_ == 3) says = tr("The SIM card is blocked");
+        else {
+            says = net.empty() ? tr("Mobile network") : net;
+            says += ", " + tr(modem.connected_ ? "Connected" : "Not connected");
+        }
+        if (parts.mobile_says) *parts.mobile_says = says;
+        parts.mobile->setAccessibilityLabel(trf("Mobile network: {0}", {says}));
+    }
+
+    // Mobile data on or off: with what Settings keeps (the APN, its user name, roaming). A SIM
+    // that wants its PIN, a modem that can't go online here, or a connection that fails: to
+    // Settings, which says why.
+    void mobile() {
+        if (!g_shell_xbus || modem_busy) return;
+        const bool ready = modem.sim_ == 1 || modem.kind_ == 0;
+        if (!modem.can_connect_ || !ready) { settings("mobile"); return; }
+        ModemConnectRequest r{};
+        std::memcpy(r.interface_, modem.interface_, sizeof(r.interface_));
+        r.interface_[sizeof(r.interface_) - 1] = '\0';
+        modem_busy = true;
+        const auto done = [this](const XBusMessage& m) {
+            modem_busy = false;
+            heard(m);
+            ModemStatus st{};
+            std::memcpy(&st, m.payload_, sizeof(st));
+            if (st.result_ != 0) settings("mobile");
+        };
+        if (modem.connected_) {
+            g_shell_xbus->Call("com.freebsdx.Modem", static_cast<uint32_t>(ModemOpcode::Disconnect),
+                               {reinterpret_cast<const uint8_t*>(&r), sizeof(r)}, done);
+            return;
+        }
+        if (modem.kind_ != 1) {                      // (a network card: no APN of ours)
+            g_shell_xbus->Call("com.freebsdx.Modem", static_cast<uint32_t>(ModemOpcode::Connect),
+                               {reinterpret_cast<const uint8_t*>(&r), sizeof(r)}, done);
+            return;
+        }
+        // The APN, its user name and roaming, one after another, then online.
+        const auto key = [](const char* name) {
+            std::array<char, 256> k{};
+            std::strncpy(k.data(), name, k.size() - 1);
+            return k;
+        };
+        const auto value = [](const XBusMessage& m) {
+            const char* v = reinterpret_cast<const char*>(m.payload_);
+            return std::string(v, ::strnlen(v, sizeof(m.payload_)));
+        };
+        auto apn = key("modem.apn");
+        g_shell_xbus->Call("com.freebsdx.Configuration", 0x01, {reinterpret_cast<const uint8_t*>(apn.data()), apn.size()},
+                           [r, key, value, done](const XBusMessage& a) mutable {
+            std::strncpy(r.apn_, value(a).c_str(), sizeof(r.apn_) - 1);
+            auto user = key("modem.user");
+            g_shell_xbus->Call("com.freebsdx.Configuration", 0x01, {reinterpret_cast<const uint8_t*>(user.data()), user.size()},
+                               [r, key, value, done](const XBusMessage& u) mutable {
+                std::strncpy(r.username_, value(u).c_str(), sizeof(r.username_) - 1);
+                auto roam = key("modem.roaming");
+                g_shell_xbus->Call("com.freebsdx.Configuration", 0x01, {reinterpret_cast<const uint8_t*>(roam.data()), roam.size()},
+                                   [r, value, done](const XBusMessage& o) mutable {
+                    r.roaming_ = value(o) == "1" ? 1 : 0;
+                    g_shell_xbus->Call("com.freebsdx.Modem", static_cast<uint32_t>(ModemOpcode::Connect),
+                                       {reinterpret_cast<const uint8_t*>(&r), sizeof(r)}, done);
+                });
+            });
+        });
+    }
 
     void press(Tile& t) {
         if (t.sw) {
@@ -112,6 +197,7 @@ struct Quick {
         const auto hear = [this](const XBusMessage& m) { heard(m); };
         g_shell_xbus->Call("com.freebsdx.Network", static_cast<uint32_t>(NetworkOpcode::GetStatus), {}, hear);
         g_shell_xbus->Call("com.freebsdx.VPN", static_cast<uint32_t>(VpnOpcode::GetStatus), {}, hear);
+        g_shell_xbus->Call("com.freebsdx.Modem", static_cast<uint32_t>(ModemOpcode::GetStatus), {}, hear);
         g_shell_xbus->Call("com.freebsdx.GameMode", static_cast<uint32_t>(GameModeOpcode::GetState), {}, hear);
         g_shell_xbus->Call("com.freebsdx.RemoteDesktop", static_cast<uint32_t>(RemoteDesktopOpcode::GetStatus), {}, hear);
         g_shell_xbus->Call("com.freebsdx.KeyboardBacklight", static_cast<uint32_t>(KeyboardBacklightOpcode::GetState), {}, hear);
@@ -220,7 +306,7 @@ struct Quick {
     }
     std::shared_ptr<Widget> one(Tile& t) {
         const bool arrow = t.more && !editing;
-        t.sign = text(t.icon, textSize(TextRole::Title));
+        t.sign = text(t.id == "mobile" ? signal() : t.icon, textSize(TextRole::Title));
         auto name = text(t.name, textSize(TextRole::Caption));
         auto inside = std::make_shared<FlexColumn>(Widgets{t.sign, name});
         inside->setGap(4);
@@ -297,7 +383,14 @@ struct Quick {
             if (loaded && std::string_view(kv.value_, ::strnlen(kv.value_, sizeof(kv.value_))) != (pieces.empty() ? std::string() : pieces[0])) load();
             return;
         }
-        if (from == "com.freebsdx.VPN" && (is(VpnOpcode::GetStatus) || is(VpnOpcode::VpnChanged))) {
+        if (from == "com.freebsdx.Modem" && (is(ModemOpcode::GetStatus) || is(ModemOpcode::ModemChanged) ||
+                                             is(ModemOpcode::Connect) || is(ModemOpcode::Disconnect))) {
+            const bool was = modem.present_ != 0;
+            read(modem);
+            if (Tile* t = tile("mobile"); t && t->sign) t->sign->setText(signal());
+            taskbar();
+            if (was != (modem.present_ != 0) && window->isVisible() && at == At::Home) show();
+        } else if (from == "com.freebsdx.VPN" && (is(VpnOpcode::GetStatus) || is(VpnOpcode::VpnChanged))) {
             VpnStatus s{};
             read(s);
             vpn = s.connected_ != 0;
@@ -348,6 +441,8 @@ QuickWidgets buildQuick(QuickParts parts) {
     q->tiles = {
         {.id = "wifi", .icon = ICON_WIRELESS, .name = "Wi-Fi", .sw = p.wifi, .more = [q] { q->go(Quick::At::Wifi); }, .first = true},
         {.id = "bluetooth", .icon = ICON_BLUETOOTH, .name = "Bluetooth", .sw = p.bluetooth, .more = [q] { q->go(Quick::At::Bluetooth); }, .first = true},
+        {.id = "mobile", .icon = ICON_SIGNAL, .name = "Mobile Data", .press = [q] { q->mobile(); },
+         .more = [q] { q->settings("mobile"); }, .first = true},
         {.id = "airplane", .icon = ICON_AIRPLANE, .name = "Airplane Mode", .sw = p.airplane, .first = true},
         {.id = "dnd", .icon = ICON_BELL_OFF, .name = "Do Not Disturb", .sw = p.quiet, .first = true},
         {.id = "nightlight", .icon = ICON_SUN, .name = "Night Light", .sw = p.night, .first = true},

@@ -652,6 +652,12 @@ int main(int argc, char** argv) {
     quick_says->setGap(6);
     auto quick_bt_says = std::make_shared<FlexColumn>(std::vector<std::shared_ptr<Widget>>{bt_state_lbl, bt_status_lbl});
     quick_bt_says->setGap(4);
+    // The mobile signal on the taskbar: shown with a modem (shell_quick.cc keeps it).
+    auto mobile_btn = std::make_shared<ButtonWidget>(ICON_SIGNAL, nullptr);
+    auto mobile_says = std::make_shared<std::string>();
+    mobile_btn->setPadding(6);
+    mobile_btn->setBackgroundColor(kTransparent);
+    mobile_btn->setVisibility(false);
     ctx.quick = buildQuick({
         .wifi = qs_wifi_switch, .bluetooth = qs_bt_switch, .airplane = ap_switch, .quiet = qs_dnd_switch, .night = nl_switch, .dark = qs_dark_switch,
         .saver = bat_saver_switch, .microphone_off = mic_mute_switch, .awake = wl_switch, .filter = cf_switch, .mono = monoaud_sw,
@@ -662,8 +668,13 @@ int main(int argc, char** argv) {
         .network_says = quick_says, .wifi_password = wifi_connect_col, .networks = qp_net_list,
         .bluetooth_says = quick_bt_says, .bluetooth_scan = bt_scan_btn, .devices = bt_devices_col,
         .scan = [do_scan_page] { if (do_scan_page && *do_scan_page) (*do_scan_page)(0, false); },
+        .mobile = mobile_btn, .mobile_says = mobile_says,
     });
     const auto qs_panel = ctx.quick.window;
+    mobile_btn->setOnPressed([qs_panel, next = ctx.quick.next] {      // Quick Settings, on its tiles
+        if (!qs_panel->isVisible() && next) next(0);
+        qs_panel->setVisibility(!qs_panel->isVisible());
+    });
 
     // Network indicator button — shows signal bars + SSID; opens Quick Settings on
     // Wi-Fi's networks (the sound icon on the sound outputs; battery on its tiles).
@@ -789,6 +800,8 @@ int main(int argc, char** argv) {
         tray_row,  std::make_shared<Spacer>(8, 1),
         tip(vol_btn, "Sound"), std::make_shared<Spacer>(8, 1),
         tip(bt_btn, "Bluetooth"),  std::make_shared<Spacer>(8, 1),
+        tip(mobile_btn, "Mobile network", [mobile_says] { return mobile_says->empty() ? tr("Mobile network") : *mobile_says; }),
+        std::make_shared<Spacer>(8, 1),
         tip(vkb_btn, "On-screen keyboard"), std::make_shared<Spacer>(8, 1),
         tip(net_btn, "Network", [qp_conn_w, after_sign] {
             const std::string now = after_sign(qp_conn_w->getText());
@@ -1073,6 +1086,9 @@ int main(int argc, char** argv) {
         // filter. (shell_initial_state.cc)
         askInitialState(xbus, {rebuild_bt_devices, update_bt_ui, update_nl_ui, update_kb_bl_ui, update_ap_ui, rebuild_aout,
                                update_mic_mute_ui, update_reduce_motion_ui, update_wl_ui, update_monoaud_ui, update_cf_ui, qs_dnd_switch});
+        // The modem, for the taskbar's signal (Quick Settings hears it, and its changes after).
+        xbus.Call("com.freebsdx.Modem", static_cast<uint32_t>(ModemOpcode::GetStatus), {},
+                  [&ctx](const XBusMessage& r) { if (ctx.quick.heard) ctx.quick.heard(r); });
         loadAppUses();
 
         lap("state and sound");

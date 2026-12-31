@@ -220,6 +220,10 @@ struct QuickParts {
     std::shared_ptr<TextWidget> media_title;                      // nothing plays: empty
     std::shared_ptr<Widget> network_says, wifi_password, networks, bluetooth_says, bluetooth_scan, devices;
     std::function<void()> scan;                                   // for networks
+    // The taskbar's mobile signal (hidden without a modem), and what its tooltip says:
+    // kept up to date by Quick Settings, which hears the modem.
+    std::shared_ptr<ButtonWidget> mobile;
+    std::shared_ptr<std::string> mobile_says;
 };
 struct QuickWidgets {
     std::shared_ptr<Widget> window;
