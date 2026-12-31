@@ -41,7 +41,7 @@ std::string signalBars(int32_t) noexcept { return {}; }
 void launchApp(const std::string&, const std::string&) noexcept {}
 bool g_shell_dark = true;
 void noticeHere(const std::string&, const std::string&, const std::string&) {}
-void postNotice(const std::string&, const std::string&, const std::string&, const std::string&, const std::string&) {}
+void postNotice(const std::string&, const std::string&, const std::string&, const std::string&, const std::string&, std::vector<std::pair<std::string, std::function<void()>>>) {}
 void openPath(const std::string&) {}
 int fbx::xshell::sandbox::openFile(const std::string&) noexcept { return -1; }
 fbx::xshell::sandbox::Room fbx::xshell::sandbox::roomAt(const std::string&) noexcept { return {}; }

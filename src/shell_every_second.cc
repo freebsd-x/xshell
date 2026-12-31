@@ -154,7 +154,7 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
             });
         }
         // Programs that ended, and how.
-        std::vector<std::string> crashed, no_memory;
+        std::vector<Started> crashed, no_memory;
         {
             std::lock_guard<std::mutex> lk(g_child_pids_mtx);
             // Apps exit as children of the launcher, which reports them; login items
@@ -170,21 +170,29 @@ void startEverySecond(XBusClient& xbus, const SecondWidgets& w) {
                     // Something ended it, or asked it to end (Task Manager, an app's reset, a tab
                     // that was closed, the system when memory runs out): it didn't crash.
                     if (for_memory) no_memory.push_back(it->second);
-                    const std::string what = std::format("App was ended{}: {} (pid {})", for_memory ? ", as memory had run out" : "", it->second, pid);
+                    const std::string what = std::format("App was ended{}: {} (pid {})", for_memory ? ", as memory had run out" : "", it->second.program, pid);
                     if (by == SIGKILL) fbx::event::warn(what);
                     else fbx::event::info(what);
                 } else if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
                     crashed.push_back(it->second);
-                    fbx::event::warn(std::format("App ended badly: {} (pid {}, {})", it->second, pid,
+                    fbx::event::warn(std::format("App ended badly: {} (pid {}, {})", it->second.program, pid,
                                                  WIFSIGNALED(status) ? std::string(strsignal(WTERMSIG(status)))
                                                                      : "exit status " + std::to_string(WEXITSTATUS(status))));
                 }
                 g_child_pids.erase(it);
             }
         }
-        for (const auto& name : crashed) postNotice("System", trf("App crashed: {0}", {name}), tr("The application exited unexpectedly."));
-        for (const auto& name : no_memory)
-            postNotice("System", trf("{0} was closed", {name}), tr("The computer ran out of memory. Closing apps you don't need leaves more for the others."));
+        // Told with a way back to it, on what it was opened with. (Not Terminal's: that's a script,
+        // which would run again.)
+        const auto tell = [](const Started& a, const std::string& title, const std::string& message) {
+            const std::string name = nameOfApp(a.id);
+            const std::string file = a.id == "com.freebsdx.terminal" || a.file.size() >= sizeof(NotificationOpens{}.what_) ? "" : a.file;
+            if (name.empty()) return postNotice("System", trf(title, {a.program}), message);
+            postNotice("System", trf(title, {name}), message, a.id, file, {{"Open Again", [id = a.id, file] { launchApp(id, file); }}});
+        };
+        for (const auto& a : crashed) tell(a, "App crashed: {0}", tr("The application exited unexpectedly."));
+        for (const auto& a : no_memory)
+            tell(a, "{0} was closed", tr("The computer ran out of memory. Closing apps you don't need leaves more for the others."));
 
         // (Some minutes after signing in, with the network up; and every hour, for the day to pass.)
         static const uint32_t first_look = std::getenv("FBX_LOOK_AFTER") ? static_cast<uint32_t>(std::atoi(std::getenv("FBX_LOOK_AFTER"))) : 180;

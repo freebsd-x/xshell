@@ -210,7 +210,7 @@ struct Notices {
             Notices& here = *this;
             here.take(number);
             if (act) act();
-            if (which) here.openById(which);
+            else if (which) here.openById(which);
         });
         body->setBackgroundColor(kNone);
         body->setPadding(0);
@@ -308,18 +308,32 @@ void noticeAsks(const std::string& app, const std::string& title, const std::str
     notices().card(0, app, title, message, 15000, std::move(buttons));
 }
 
-void noticeCame(const NotificationPayload& p) {
+// The buttons of those the shell posts itself, till their cards come (they come by way of the
+// desktop, which numbers them): by what they say.
+static std::map<std::string, std::vector<std::pair<std::string, std::function<void()>>>> g_buttons;
+static std::string saysOf(const NotificationPayload& p) {
     const auto s = [](const auto& field) { return std::string(field, ::strnlen(field, sizeof(field))); };
-    if (p.timeout_ms_ == kNotificationNoCard || notices().looking) return;       // (it's in the list)
-    notices().card(p.id_, s(p.app_name_), s(p.title_), s(p.message_), p.timeout_ms_);
+    return s(p.app_name_) + "\n" + s(p.title_) + "\n" + s(p.message_);
 }
 
-void postNotice(const std::string& app, const std::string& title, const std::string& message, const std::string& opens, const std::string& what) {
+void noticeCame(const NotificationPayload& p) {
+    const auto s = [](const auto& field) { return std::string(field, ::strnlen(field, sizeof(field))); };
+    auto own = g_buttons.extract(saysOf(p));
+    if (p.timeout_ms_ == kNotificationNoCard || notices().looking) return;       // (it's in the list)
+    std::vector<std::pair<std::string, std::function<void()>>> buttons;
+    if (own) for (auto& [text, does] : own.mapped()) buttons.emplace_back(tr(text), [id = p.id_, does = std::move(does)] { does(); notices().clear(id); });
+    notices().card(p.id_, s(p.app_name_), s(p.title_), s(p.message_), p.timeout_ms_, std::move(buttons));
+}
+
+void postNotice(const std::string& app, const std::string& title, const std::string& message, const std::string& opens, const std::string& what,
+                std::vector<std::pair<std::string, std::function<void()>>> buttons) {
     if (!g_shell_xbus) return;
     NotificationPayload p{};
+    if (!buttons.empty()) p.timeout_ms_ = 15000;             // (time to press one)
     personal::put(p.app_name_, app);
     personal::put(p.title_, title);
     personal::put(p.message_, message);
+    if (!buttons.empty()) g_buttons[saysOf(p)] = std::move(buttons);
     g_shell_xbus->Call(kService, static_cast<uint32_t>(NotificationOpcode::Post), {reinterpret_cast<const uint8_t*>(&p), sizeof(p)}, [opens, what](const XBusMessage& m) {
         NotificationOpens o{};
         std::memcpy(&o.id_, m.payload_, sizeof(o.id_));

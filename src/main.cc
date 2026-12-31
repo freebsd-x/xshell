@@ -151,7 +151,7 @@ int  g_ns_sched_end      =  7; // hour to disable (default 7 AM)
 
 // ── App child-process crash tracking ─────────────────────────────────────────
 std::mutex               g_child_pids_mtx;
-std::map<pid_t, std::string> g_child_pids; // pid → display name (capped at 64)
+std::map<pid_t, Started> g_child_pids; // (capped at 64)
 
 // ── Screen Time "Time's up" card ──────────────────────────────────────────────
 // Set once the card is built; the AppTimeLimit LimitReached broadcast shows it.
@@ -253,16 +253,21 @@ std::string signalBars(int32_t dbm) noexcept {
 // the app as XAPP_ID so it announces itself to the compositor (per-app
 // permissions are keyed by it).
 static std::map<std::string, std::string> g_app_ids;
+static std::map<std::string, std::string> g_app_names;   // by identifier, in the desktop's language
+std::string nameOfApp(const std::string& id) {
+    const auto it = g_app_names.find(id);
+    return it == g_app_names.end() ? std::string() : it->second;
+}
 
 // As they're shown and started from here on; `apps`' names are put in the desktop's language.
 static std::vector<SearchApp> listApps(std::vector<AppMetadata>& apps) {
     const std::string mine = fbx::shared::appdata::dataRoot() + "/apps/";   // (the person's own: they may uninstall it)
     std::vector<SearchApp> out;
-    g_app_ids.clear();
+    g_app_ids.clear(), g_app_names.clear();
     for (auto& a : apps) {
         const std::string english = std::exchange(a.name, tr(a.name));
         out.push_back({a.name, a.executable_path, a.identifier, a.icon_path, english, a.bundle_path.starts_with(mine)});
-        if (!a.identifier.empty()) g_app_ids[a.executable_path] = a.identifier;
+        if (!a.identifier.empty()) g_app_ids[a.executable_path] = a.identifier, g_app_names[a.identifier] = a.name;
     }
     return out;
 }
@@ -328,10 +333,11 @@ void launchApp(const std::string& exec_or_id,
     if (pid <= 0) LOG_WARN("Launching {}: the launcher refused or failed", exec_path);
     if (pid > 0) {
         // Parent: track child for crash detection (cap at 64 to avoid unbounded growth)
-        std::string display = std::filesystem::path(exec_path).filename().string();
+        const auto id = g_app_ids.find(exec_path);
+        Started started{std::filesystem::path(exec_path).filename().string(), id == g_app_ids.end() ? "" : id->second, file_path};
         std::lock_guard<std::mutex> lk(g_child_pids_mtx);
         if (g_child_pids.size() < 64) {
-            g_child_pids.emplace(pid, std::move(display));
+            g_child_pids.emplace(pid, std::move(started));
             g_child_launch_times.emplace(pid, std::time(nullptr));
         }
     }

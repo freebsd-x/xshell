@@ -137,7 +137,8 @@ void stickEvent(const fbx::shared::StickEvent& e);                        // a U
 // One that stays in the list. `opens`, `what`: as openIn, for when it's clicked.
 // Those of `app` still in the list are out of date: they go. (Not one put off: that was asked for.)
 void clearNoticesOf(const std::string& app);
-void postNotice(const std::string& app, const std::string& title, const std::string& message, const std::string& opens = {}, const std::string& what = {});
+void postNotice(const std::string& app, const std::string& title, const std::string& message, const std::string& opens = {}, const std::string& what = {},
+                std::vector<std::pair<std::string, std::function<void()>>> buttons = {});   // (on its card, while that's there)
 void noticesLookedAt(bool open);                                          // the list is on the screen, or not any more
 void onNotices(std::function<void(uint32_t unseen, const std::vector<std::string>& apps, const std::set<std::string>& muted)> told);
 extern std::function<void()> g_close_notices;                             // the list goes away
@@ -418,8 +419,12 @@ struct InitialStateHandles {
 void askInitialState(XBusClient& xbus, const InitialStateHandles& h);
 extern int g_vol_preset;              // (main.cc) the volume preset chosen, -1 none
 void saveVolPreset() noexcept;
-extern std::mutex g_child_pids_mtx;                   // (main.cc) programs started, pid → name
-extern std::map<pid_t, std::string> g_child_pids;
+struct Started {
+    std::string program, id, file;                    // ("texteditor", "com.freebsdx.texteditor", what it was opened with)
+};
+extern std::mutex g_child_pids_mtx;                   // (main.cc) programs started
+extern std::map<pid_t, Started> g_child_pids;
+std::string nameOfApp(const std::string& id);         // as it's shown; "": it isn't installed
 extern std::atomic<bool> g_freeze_for_test;           // (main.cc) SIGUSR2: freeze, for a test
 struct ClipboardLoaders {
     std::shared_ptr<std::function<void()>> rebuild;   // draws the entries there are
