@@ -433,6 +433,20 @@ bool list(const std::string& dir, std::vector<Entry>& out) noexcept {
     return true;
 }
 
+std::vector<std::string> drivesIn(const std::string& dir) noexcept {
+    std::vector<std::string> out;
+    std::vector<Entry> found;
+    struct stat top{}, st{};
+    auto [base, rel] = at(dir);
+    if (::fstatat(base, rel.c_str(), &top, 0) != 0 || !list(dir, found)) return out;
+    for (const auto& e : found) {
+        auto [b, r] = at(dir + "/" + e.name);
+        if (e.is_dir && ::fstatat(b, r.c_str(), &st, 0) == 0 && st.st_dev != top.st_dev) out.push_back(e.name);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 bool exists(const std::string& path) noexcept {
     auto [base, rel] = at(path);
     struct stat st{};

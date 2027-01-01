@@ -407,6 +407,19 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 return;
             }
 
+            // The picker goes with the app that asked for it, as it was.
+            static bool fc_away = false;
+            if (std::strcmp(msg.service_name_, "com.freebsdx.FileChooser") == 0 &&
+                msg.opcode_ == static_cast<uint32_t>(FileChooserOpcode::Aside)) {
+                FileChooserAside a{};
+                std::memcpy(&a, msg.payload_, sizeof(a));
+                if (a.request_id_ != *fc_request_id || (!fc_away && !fc_overlay->isVisible())) return;
+                fc_away = a.now_ == FileChooserAside::Now::Away;
+                if (a.now_ == FileChooserAside::Now::Gone) *fc_request_id = 0;
+                fc_overlay->setVisibility(a.now_ == FileChooserAside::Now::Back);
+                return;
+            }
+
             // File Chooser — service asks xshell to present a native picker
             if (std::strcmp(msg.service_name_, "com.freebsdx.FileChooser") == 0 &&
                 msg.opcode_ == static_cast<uint32_t>(FileChooserOpcode::Show)) {
@@ -417,7 +430,7 @@ void dispatchShellBroadcast(ShellContext& ctx, const XBusMessage& msg) {
                 req.initial_path_[sizeof(req.initial_path_) - 1] = '\0';
 
                 // One picker at a time: whoever was waiting gets an answer.
-                if (fc_overlay->isVisible() && *fc_request_id != 0 && g_shell_xbus) {
+                if ((fc_overlay->isVisible() || std::exchange(fc_away, false)) && *fc_request_id != 0 && g_shell_xbus) {
                     FileChooserResponse gone{};
                     gone.opcode_     = static_cast<uint32_t>(FileChooserOpcode::Respond);
                     gone.request_id_ = *fc_request_id;

@@ -80,6 +80,8 @@ struct Entry {
 bool list(const std::string& dir, std::vector<Entry>& out) noexcept;
 bool exists(const std::string& path) noexcept;
 bool isDir(const std::string& path) noexcept;
+// The folders in `dir` that are drives of their own: what's mounted there.
+std::vector<std::string> drivesIn(const std::string& dir) noexcept;
 // The file, for reading, or -1: the caller closes it.
 [[nodiscard]] int openFile(const std::string& path) noexcept;
 // The disk `path` is on: where it's mounted and how full it is, in percent; -1 if that can't be told.

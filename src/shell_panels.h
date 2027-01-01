@@ -305,6 +305,7 @@ struct FileChooserWidgets {
     std::shared_ptr<TextWidget>      sel_w;
     std::shared_ptr<std::string>     selected;
     std::shared_ptr<std::function<void(const std::string&)>> rebuild;
+    std::shared_ptr<Widget>          list;     // has the keys as it opens
     std::function<void(bool several)> begin;   // asked anew: nothing marked, and whether any number may be
 };
 FileChooserWidgets buildFileChooser();

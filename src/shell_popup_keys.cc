@@ -13,7 +13,7 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
     const auto& search = k.search; auto search_portal = search.window; auto search_input = search.input;
     auto action_center = k.action_center; const auto qs_panel = ctx.quick.window;
     auto fc_overlay = k.fc.overlay; auto fc_save_mode = k.fc.save_mode; auto fc_save_field = k.fc.save_field;
-    auto fc_back_btn = k.fc.back_btn; auto fc_cancel_btn = k.fc.cancel_btn;
+    auto fc_list = k.fc.list; auto fc_cancel_btn = k.fc.cancel_btn;
     auto taskbar = k.taskbar; auto start_row = k.start_row; auto start_btn = k.start_btn; auto start_place = k.start_place;
     auto logo_on_dark = k.logo_on_dark; auto logo_on_light = k.logo_on_light;
     const auto& bar = k.bar; const auto& capture = k.capture; const auto& snap = k.snap;
@@ -28,7 +28,7 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
     // The three that open from the taskbar: one at a time.
     auto open_panel = std::make_shared<std::shared_ptr<Widget>>();
     XApplication::setOnFrame([quick = ctx.quick, calendar = ctx.calendar, start, behind, open_panel, qs_panel, search_for, kb_popups, grabbed, emoji, emoji_was_open, search_was_open, search_portal, search_input, search, action_center,
-                              fc_was_open, fc_overlay, fc_save_mode, fc_save_field, fc_back_btn,
+                              fc_was_open, fc_overlay, fc_save_mode, fc_save_field, fc_list,
                               taskbar, start_row, start_btn, start_place, start_lit = std::make_shared<int>(-1), logo_on_dark, logo_on_light, bar, capture,
                               tb_design, tb_applied_dark, snap, board = ctx.widgets]() {
         bar.frame();
@@ -112,7 +112,7 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
         const bool fc_open = fc_overlay->isVisible();
         if (fc_open && !*fc_was_open) {
             if (*fc_save_mode) (void)XApplication::focusWidget(fc_save_field);
-            else               (void)XApplication::focusWidget(fc_back_btn);
+            else               (void)XApplication::focusWidget(fc_list);
         }
         *fc_was_open = fc_open;
     });

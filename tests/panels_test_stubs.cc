@@ -47,6 +47,8 @@ int fbx::xshell::sandbox::openFile(const std::string&) noexcept { return -1; }
 fbx::xshell::sandbox::Room fbx::xshell::sandbox::roomAt(const std::string&) noexcept { return {}; }
 bool fbx::xshell::sandbox::list(const std::string&, std::vector<fbx::xshell::sandbox::Entry>&) noexcept { return false; }
 bool fbx::xshell::sandbox::exists(const std::string&) noexcept { return false; }
+bool fbx::xshell::sandbox::isDir(const std::string&) noexcept { return false; }
+std::vector<std::string> fbx::xshell::sandbox::drivesIn(const std::string&) noexcept { return {}; }
 std::string fbx::xshell::sandbox::statePath(std::string_view) noexcept { return {}; }
 void noticeAsks(const std::string&, const std::string&, const std::string&, std::vector<std::pair<std::string, std::function<void()>>>) {}
 void openIn(const std::string&, const std::string&) {}
