@@ -9,6 +9,7 @@
 #include <climits>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #ifdef __FreeBSD__
 #include <sys/types.h>
 #include <sys/sysctl.h>
@@ -89,6 +90,9 @@ std::vector<std::string> AppDiscoveryService::appsFolders() noexcept {
     return folders;
 }
 
+// The compositor's kReservedIdPrefix (xserver/desktop_services.h).
+static constexpr std::string_view kSystemIdPrefix = "com.freebsdx.";
+
 std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& apps_dir) noexcept {
     std::vector<AppMetadata> apps;
     
@@ -97,6 +101,13 @@ std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& ap
             std::cerr << "[xshell] Apps directory does not exist: " << apps_dir << std::endl;
             return apps;
         }
+
+        // The person's own folder, which anything they run can write: an app there is never
+        // one of the system's, whatever its manifest says (the compositor's rule too,
+        // desktop_services.cc). Or it would be started where Files or Terminal is meant.
+        std::error_code same_ec;
+        const std::string persons_dir = fbx::shared::appdata::dataRoot() + "/apps";
+        const bool persons = std::filesystem::equivalent(apps_dir, persons_dir, same_ec);
 
         for (const auto& entry : std::filesystem::directory_iterator(apps_dir)) {
             if (entry.is_directory() && entry.path().extension() == ".xapp") {
@@ -127,6 +138,10 @@ std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& ap
                 if (app.name.empty()) app.name = stem;   // manifest-less bundle
                 app.version = getJsonValue(content, "version");
                 app.identifier = getJsonValue(content, "identifier");
+                if (persons && app.identifier.starts_with(kSystemIdPrefix)) {
+                    std::cerr << "[xshell] Not listed: " << entry.path().string() << " has an identifier only the system's apps may have\n";
+                    continue;
+                }
 
                 // Resolve the app's runnable binary. The base name comes from the
                 // manifest's "executable" basename (e.g. "bin/settings" →
@@ -147,11 +162,14 @@ std::vector<AppMetadata> AppDiscoveryService::discoverApps(const std::string& ap
                 // than listed as a dead icon.
                 std::filesystem::path exec_path;
                 static const std::filesystem::path own = ownFolder();
+                // (The person's own app has its program in its bundle and nowhere else: it
+                // doesn't get a system program by naming it.)
+                const bool beside = !persons && !own.empty();
                 std::filesystem::path candidates[] = {
-                    own.empty() ? std::filesystem::path{} : own / base,
-                    own.empty() ? std::filesystem::path{} : own / (base + "_app"),
-                    std::filesystem::path("out") / base,
-                    std::filesystem::path("out") / (base + "_app"),
+                    beside ? own / base : std::filesystem::path{},
+                    beside ? own / (base + "_app") : std::filesystem::path{},
+                    persons ? std::filesystem::path{} : std::filesystem::path("out") / base,
+                    persons ? std::filesystem::path{} : std::filesystem::path("out") / (base + "_app"),
                     exec_field.empty() ? std::filesystem::path{} : entry.path() / exec_field,
                 };
                 for (const auto& cand : candidates) {

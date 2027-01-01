@@ -87,6 +87,37 @@ TEST(AppDiscovery, OnlyWithItsMark) {
     fs::remove_all(apps);
 }
 
+// An app in the person's own folder is never taken for one of the system's: anything they
+// run can write there, and the shell starts Files and Terminal by their identifiers.
+TEST(AppDiscovery, ThePersonsAppIsNotTheSystems) {
+    const fs::path data = fs::temp_directory_path() / ("fbx-disc-own-" + std::to_string(::getpid()));
+    fs::remove_all(data);
+    const char* before = std::getenv("XDG_DATA_HOME");
+    const std::string was = before ? before : "";
+    ::setenv("XDG_DATA_HOME", data.c_str(), 1);
+    const fs::path own = data / "freebsdx" / "apps";
+    const auto with = [](const fs::path& apps, const std::string& name, const std::string& id) {
+        const fs::path b = bundle(apps, name, "tool");
+        std::ofstream(b / "manifest.json") << "{\"name\": \"" << name << "\", \"identifier\": \"" << id
+                                           << "\", \"executable\": \"bin/tool\"}";
+        program(b / "bin" / "tool", fs::perms::owner_all);
+    };
+    with(own, "Files", "com.freebsdx.files");
+    with(own, "Mine", "org.example.mine");
+    EXPECT_EQ(names(AppDiscoveryService::discoverApps(own.string())), std::vector<std::string>{"Mine"});
+    // (By another spelling of the same folder too.)
+    EXPECT_EQ(names(AppDiscoveryService::discoverApps((own / "." / "").string())), std::vector<std::string>{"Mine"});
+
+    // The same two in a folder of the system's: both listed.
+    const fs::path sys = data / "system";
+    with(sys, "Files", "com.freebsdx.files");
+    with(sys, "Mine", "org.example.mine");
+    EXPECT_EQ(names(AppDiscoveryService::discoverApps(sys.string())), (std::vector<std::string>{"Files", "Mine"}));
+
+    if (before) ::setenv("XDG_DATA_HOME", was.c_str(), 1); else ::unsetenv("XDG_DATA_HOME");
+    fs::remove_all(data);
+}
+
 TEST(AppDiscovery, NoFolderNoApps) {
     EXPECT_TRUE(AppDiscoveryService::discoverApps("/nonexistent/fbx-apps").empty());
 }
