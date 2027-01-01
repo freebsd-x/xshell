@@ -200,7 +200,7 @@ StartWidgets buildStart(std::vector<SearchApp> apps, TaskbarWidgets bar, std::fu
 // only begun, and what was open is opened again.
 void keepIcon(const std::string& path);                          // an icon's file, read for drawing it in the sandbox
 void shellSettingsApps(std::vector<SearchApp> apps);              // those there are now
-void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<void(const std::string& exec)> open);
+void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<void(const std::string& exec, const std::vector<std::string>& files)> open);
 void lookForUpdates();                                               // asks for the daily look (every hour)
 void updateState(const XBusMessage& m);                              // com.freebsdx.PkgUpdates told
 void shellSettingChanged(const XBusMessage& m);                    // com.freebsdx.Configuration told

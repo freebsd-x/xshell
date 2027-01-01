@@ -1,4 +1,5 @@
 #include "xkit/toast.h"
+#include "xkit/open_files.h"
 #include "shared/app_data.h"
 #include "xkit/translator.h"
 #include "xkit/local_time.h"
@@ -309,8 +310,8 @@ static pid_t spawnChild(std::vector<std::string> args,
     return pid;
 }
 
-void launchApp(const std::string& exec_or_id,
-                      const std::string& file_path) noexcept {
+static void startApp(const std::string& exec_or_id, const std::vector<std::string>& files, bool again) noexcept {
+    const std::string file_path = files.empty() ? "" : files.front();
     // Callers that open a file pass the MIME handler's app identifier
     // ("com.freebsdx.imageviewer"), not an executable path: resolve it to the
     // bundle's binary (identifiers never contain '/'). Without this,
@@ -329,11 +330,21 @@ void launchApp(const std::string& exec_or_id,
     // The launcher starts it (and sets its XAPP_ID): the shell is sandboxed
     // and can't run programs itself (shell_sandbox.h).
     if (XBusClient::noteRequest("launch " + std::filesystem::path(exec_path).filename().string())) return;   // (a test)
-    pid_t pid = fbx::xshell::sandbox::launch(exec_path, file_path);
+    // The desktop is told which app gets the file: it's one the person opened there.
+    const auto id = g_app_ids.find(exec_path);
+    if (g_shell_xbus && id != g_app_ids.end())
+        for (const auto& f : files) {
+            if (!f.starts_with('/')) continue;
+            const std::string text = id->second + "\n" + f;
+            const auto size = static_cast<uint32_t>(text.size());
+            if (auto fd = fbx::xkit::OpenFilesNow::beside(text))
+                g_shell_xbus->Call("com.freebsdx.OpenFiles", static_cast<uint32_t>(OpenFilesOpcode::Given),
+                                   {reinterpret_cast<const uint8_t*>(&size), sizeof(size)}, nullptr, std::move(fd));
+        }
+    pid_t pid = again ? fbx::xshell::sandbox::launchAgain(exec_path, files) : fbx::xshell::sandbox::launch(exec_path, file_path);
     if (pid <= 0) LOG_WARN("Launching {}: the launcher refused or failed", exec_path);
     if (pid > 0) {
         // Parent: track child for crash detection (cap at 64 to avoid unbounded growth)
-        const auto id = g_app_ids.find(exec_path);
         Started started{std::filesystem::path(exec_path).filename().string(), id == g_app_ids.end() ? "" : id->second, file_path};
         std::lock_guard<std::mutex> lk(g_child_pids_mtx);
         if (g_child_pids.size() < 64) {
@@ -341,6 +352,10 @@ void launchApp(const std::string& exec_or_id,
             g_child_launch_times.emplace(pid, std::time(nullptr));
         }
     }
+}
+
+void launchApp(const std::string& exec_or_id, const std::string& file_path) noexcept {
+    startApp(exec_or_id, file_path.empty() ? std::vector<std::string>{} : std::vector{file_path}, false);
 }
 
 // Launch the user's enabled XDG autostart entries (~/.config/autostart, managed
@@ -1054,9 +1069,9 @@ int main(int argc, char** argv) {
         if (const char* no = std::getenv("FBX_NO_SANDBOX"); !(no && std::strcmp(no, "1") == 0))
             XApplication::sandboxShell();
         lap("sandbox");
-        startShellSettings(session_begins, listed, [](const std::string& exec) {
+        startShellSettings(session_begins, listed, [](const std::string& exec, const std::vector<std::string>& files) {
             const auto id = g_app_ids.find(exec);
-            if (id == g_app_ids.end() || !g_autostarted.contains(id->second)) launchApp(exec);
+            if (id == g_app_ids.end() || !g_autostarted.contains(id->second)) startApp(exec, files, true);
         });
         lap("settings");
         // The desktop's icons (#39): Files, on a surface of its own under the windows. Not

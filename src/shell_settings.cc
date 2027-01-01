@@ -10,7 +10,9 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <set>
 #include <sstream>
+#include <unistd.h>
 
 namespace sandbox = fbx::xshell::sandbox;
 
@@ -48,7 +50,7 @@ void tell(const char* service, uint32_t op, const T& what) {
 }
 
 struct Kept {
-    std::function<void(const std::string& id)> open;
+    std::function<void(const std::string& id, const std::vector<std::string>& files)> open;
     // What was open
     bool restore = false, first = false;             // first: the session has only begun
     std::vector<std::string> windows, kept;          // the apps with a window now; those in the file
@@ -68,7 +70,7 @@ struct Kept {
         if (key == "shell.updates") { updates = v != "0"; return; }
         if (key == "shell.restore") {
             restore = v == "1";
-            if (std::exchange(first, false) && restore) for (const auto& id : std::vector(kept)) open(id);
+            if (std::exchange(first, false) && restore) again();
         } else if (key == "shell.rotate") {
             const size_t a = v.find('|'), b = a == v.npos ? a : v.find('|', a + 1);
             if (b == v.npos) return;
@@ -84,6 +86,29 @@ struct Kept {
         first_look = first_look && key != "shell.rotate";
     }
     bool first_look = true;
+
+    // What was open in the last session: each program with the files it had, and the apps that
+    // had none, once.
+    void again() {
+        g_shell_xbus->Call("com.freebsdx.OpenFiles", static_cast<uint32_t>(OpenFilesOpcode::Last), {}, [this, apps = kept](const XBusMessage& m) {
+            uint32_t size = 0;
+            std::memcpy(&size, m.payload_, sizeof(size));
+            const auto fd = g_shell_xbus->takeIncomingFd();
+            std::string text(fd ? size : 0, '\0');
+            if (!text.empty() && ::pread(fd.get(), text.data(), text.size(), 0) != static_cast<ssize_t>(text.size())) text.clear();
+            std::set<std::string> opened;
+            std::istringstream in(text);
+            for (std::string line; std::getline(in, line);) {
+                std::vector<std::string> parts;
+                std::istringstream cut(line);
+                for (std::string one; std::getline(cut, one, '\t');) parts.push_back(one);
+                if (parts.size() < 2) continue;
+                opened.insert(parts[0]);
+                open(parts[0], {parts.begin() + 1, parts.end()});
+            }
+            for (const auto& id : apps) if (!opened.contains(id)) open(id, {});
+        });
+    }
 
     void look() {
         pictures.clear();
@@ -148,15 +173,15 @@ Kept& kept() { static Kept k; return k; }
 namespace { const auto g_all = std::make_shared<std::vector<SearchApp>>(); }
 void shellSettingsApps(std::vector<SearchApp> apps) { *g_all = std::move(apps); }
 
-void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<void(const std::string& exec)> open) {
+void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<void(const std::string& exec, const std::vector<std::string>& files)> open) {
     if (!g_shell_xbus) return;
     Kept& k = kept();
     const auto all = g_all;
     *all = std::move(apps);
     k.first = first;
-    k.open = [all, open = std::move(open)](const std::string& id) {
+    k.open = [all, open = std::move(open)](const std::string& id, const std::vector<std::string>& files) {
         const auto it = std::ranges::find(*all, id, &SearchApp::id);
-        if (it != all->end()) open(it->exec);
+        if (it != all->end()) open(it->exec, files);
     };
     auto session = linesOf("session");
     if (!session.empty()) k.kept.assign(session.begin() + 1, session.end());
@@ -184,7 +209,7 @@ void startShellSettings(bool first, std::vector<SearchApp> apps, std::function<v
             std::strncpy(r.app_name_, it->name.c_str(), sizeof(r.app_name_) - 1);
             r.enabled_ = 1;
             tell("com.freebsdx.LoginItems", static_cast<uint32_t>(LoginItemOpcode::SetItem), r);
-            if (first) k.open(id);                   // (the login items have been started)
+            if (first) k.open(id, {});                   // (the login items have been started)
         }
         sandbox::writeState("startup-apps", "");
     }

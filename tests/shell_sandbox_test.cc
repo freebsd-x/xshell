@@ -72,6 +72,14 @@ TEST(ShellSandbox, LauncherStartsOnlyInstalledApps) {
     EXPECT_EQ(WEXITSTATUS(status), 3);
     EXPECT_EQ(slurp(s.dir / "out.txt"), "com.test.echo --open /some/file.txt\n");
 
+    // As it was in the last session: each file it had.
+    fs::remove(s.dir / "out.txt");
+    ASSERT_GT(sb::launchAgain(app, {"/a b.txt", "/c.txt"}), 0);
+    for (int i = 0; i < 100 && sb::exited().empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_EQ(slurp(s.dir / "out.txt"), "com.test.echo --again --open /a b.txt --open /c.txt\n");
+    EXPECT_EQ(sb::launchAgain(app, {"/a", "--install"}), -1);
+    EXPECT_EQ(sb::launchAgain("/bin/sh", {}), -1);
+
     // Anything that isn't an installed app is refused, and so is a file
     // argument that would read as an option.
     EXPECT_EQ(sb::launch("/bin/sh", ""), -1);

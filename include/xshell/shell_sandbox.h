@@ -36,6 +36,8 @@ bool startLauncher() noexcept;
 // gives it), with `--open file_path` when that isn't empty. The launcher
 // refuses anything else. Returns the app's pid, or -1.
 pid_t launch(const std::string& exec_path, const std::string& file_path) noexcept;
+// The same, as it was in the last session: `--again`, and `--open` for each file it had.
+pid_t launchAgain(const std::string& exec_path, const std::vector<std::string>& files) noexcept;
 // The second screen's taskbar: this program again, with --second-bar.
 pid_t launchSecondBar() noexcept;
 // (What both send: the request, then its "P<pid>" waited for.)

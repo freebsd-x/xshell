@@ -82,6 +82,7 @@ void sendText(int fd, const std::string& s) {
 // The launcher's loop: single-threaded, outside the sandbox. It starts only
 // the apps it found itself, so a shell that was taken over can't make it run
 // anything else.
+constexpr size_t kMostRequest = 16384;           // bytes of what the launcher is asked
 [[noreturn]] void launcherMain(int fd) {
     std::map<std::string, std::string> apps;      // executable → identifier
     const auto look = [&apps](const std::function<void(const AppMetadata&)>& each) {
@@ -105,7 +106,7 @@ void sendText(int fd, const std::string& s) {
     }
 #endif
 
-    std::vector<char> buf(16384);
+    std::vector<char> buf(kMostRequest);
     for (;;) {
         pollfd p{fd, POLLIN, 0};
         const int r = ::poll(&p, 1, 250);
@@ -121,9 +122,11 @@ void sendText(int fd, const std::string& s) {
                 sendText(fd, "Z");
                 continue;
             }
-            std::string exec, file;
+            std::string exec;
+            std::vector<std::string> files;
             const bool second_bar = n == 1 && buf[0] == 'B';
-            bool ok = buf[0] == 'L';
+            const bool again = buf[0] == 'R';    // (as it was in the last session: any number of files)
+            bool ok = buf[0] == 'L' || again;
             if (ok) {
                 const char* m = buf.data() + 1;
                 const size_t len = static_cast<size_t>(n) - 1;
@@ -132,14 +135,21 @@ void sendText(int fd, const std::string& s) {
                 if (ok) {
                     const size_t el = static_cast<const char*>(nul) - m;
                     exec.assign(m, el);
-                    file.assign(m + el + 1, len - el - 1);
+                    std::string rest(m + el + 1, len - el - 1);
+                    for (size_t at = 0; again && at < rest.size();) {
+                        const size_t end = std::min(rest.find('\0', at), rest.size());
+                        files.push_back(rest.substr(at, end - at));
+                        at = end + 1;
+                    }
+                    if (!again && !rest.empty()) files.push_back(std::move(rest));
                 }
             }
             auto it = ok ? apps.find(exec) : apps.end();
             // A file argument is a path, never another option.
             ok = second_bar ? !self.empty()
-                            : it != apps.end() && (file.empty() || file[0] != '-') &&
-                              file.find('\0') == std::string::npos;
+                            : it != apps.end() && std::ranges::all_of(files, [](const std::string& f) {
+                                  return !f.empty() && f[0] != '-' && f.find('\0') == std::string::npos;
+                              });
             if (!ok) {
                 sendText(fd, "E");
             } else {
@@ -148,7 +158,8 @@ void sendText(int fd, const std::string& s) {
                 std::vector<std::string> env_strs = childEnv(extra);
                 std::vector<std::string> args{second_bar ? self : exec};
                 if (second_bar) args.push_back("--second-bar");
-                else if (!file.empty()) { args.push_back("--open"); args.push_back(file); }
+                if (again) args.push_back("--again");
+                for (auto& f : files) { args.push_back("--open"); args.push_back(std::move(f)); }
                 std::vector<char*> envp, argv;
                 for (auto& e : env_strs) envp.push_back(e.data());
                 envp.push_back(nullptr);
@@ -254,6 +265,16 @@ pid_t launch(const std::string& exec_path, const std::string& file_path) noexcep
     std::string req = "L" + exec_path;
     req.push_back('\0');
     req += file_path;
+    return ask(req);
+}
+
+pid_t launchAgain(const std::string& exec_path, const std::vector<std::string>& files) noexcept {
+    std::string req = "R" + exec_path;
+    req.push_back('\0');
+    for (const auto& f : files) {
+        if (req.size() + f.size() + 1 > kMostRequest) break;       // (the rest stay closed)
+        (req += f).push_back('\0');
+    }
     return ask(req);
 }
 
