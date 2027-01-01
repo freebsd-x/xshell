@@ -412,5 +412,6 @@ FileChooserWidgets buildFileChooser() {
                 *fc_multi = several;
                 *fc_all = false;
                 fc_marked->clear();
-            }};
+            },
+            fc_path_w, fc_find_w};
 }

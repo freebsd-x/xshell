@@ -307,6 +307,7 @@ struct FileChooserWidgets {
     std::shared_ptr<std::function<void(const std::string&)>> rebuild;
     std::shared_ptr<Widget>          list;     // has the keys as it opens
     std::function<void(bool several)> begin;   // asked anew: nothing marked, and whether any number may be
+    std::shared_ptr<TextInputWidget> path_field, find_field;   // where it is; and the filter by name
 };
 FileChooserWidgets buildFileChooser();
 // Quick Note Scratchpad overlay (Super+N) (shell_quick_note.cc): what main() and the XBus handler use of it.

@@ -14,6 +14,7 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
     auto action_center = k.action_center; const auto qs_panel = ctx.quick.window;
     auto fc_overlay = k.fc.overlay; auto fc_save_mode = k.fc.save_mode; auto fc_save_field = k.fc.save_field;
     auto fc_list = k.fc.list; auto fc_cancel_btn = k.fc.cancel_btn;
+    auto fc_path_field = k.fc.path_field; auto fc_find_field = k.fc.find_field;
     auto taskbar = k.taskbar; auto start_row = k.start_row; auto start_btn = k.start_btn; auto start_place = k.start_place;
     auto logo_on_dark = k.logo_on_dark; auto logo_on_light = k.logo_on_light;
     const auto& bar = k.bar; const auto& capture = k.capture; const auto& snap = k.snap;
@@ -119,7 +120,7 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
     // Esc closes the topmost open popup (not the permission / Time's-up
     // cards: those need an answer) and cancels the file chooser. In search, ↓ / ↑
     // move through the results (Enter opens one).
-    XApplication::setOnShortcut([cards = k.cards, esc_order, start, emoji, search_portal, search, fc_overlay, fc_cancel_btn, capture, snap, board = ctx.widgets](const InputMessage& in) {
+    XApplication::setOnShortcut([cards = k.cards, esc_order, start, emoji, search_portal, search, fc_overlay, fc_cancel_btn, fc_path_field, fc_find_field, capture, snap, board = ctx.widgets](const InputMessage& in) {
         if (in.type_ != InputEventType::KeyPress || in.value_b_ == 0 || (in.modifiers_ & (2u | 4u | 8u)))
             return false;
         // Tab goes to a card's answers, not the taskbar's buttons under it; Enter or Space gives
@@ -139,6 +140,19 @@ void installPopupKeys(ShellContext& ctx, const PopupKeys& k) {
                     else if (w == board.window) board.tabbed();
                     return moved;
                 }
+        }
+        // The picker, with the keys in its list or on a button: a letter typed goes to the filter,
+        // and "/" or "~" begins a path, as in Files. (One had to click the field first.)
+        if (fc_overlay->isVisible() && OverlayManager::question(OverlayManager::instance().overlays()) < 0 &&
+            static_cast<uint32_t>(in.char_value_) > 32 && static_cast<uint32_t>(in.char_value_) != 127) {
+            const auto focused = XApplication::getFocusedElement();
+            const bool in_a_field = focused && focused->getRenderNode() && focused->getRenderNode()->cursor() == CursorShape::Text;
+            if (!in_a_field) {
+                const bool path = in.char_value_ == '/' || in.char_value_ == '~';
+                (void)XApplication::focusWidget(path ? fc_path_field : fc_find_field);
+                if (path) fc_path_field->selectAll();
+                return false;               // (the key itself is the field's now)
+            }
         }
         constexpr int kEsc = 1, kUp = 103, kDown = 108, kLeft = 105, kRight = 106, kEnter = 28, kPadEnter = 96, kMenu = 127, kF10 = 68;
         // The widgets board: arrows between widgets, Enter opens one, Menu (Shift+F10) its menu.
